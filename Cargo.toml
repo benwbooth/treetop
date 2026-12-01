@@ -32,8 +32,14 @@ strip = true
 
 # Dev builds: our code lightly optimized, dependencies fully, so reading
 # /proc and building rows is fast even while iterating.
+# Optimized for everyday use (devloop runs the app from this build): -O3,
+# no debug info, assertions or overflow checks; incremental.
 [profile.dev]
-opt-level = 1
+opt-level = 3
+debug = false
+debug-assertions = false
+overflow-checks = false
+incremental = true
 
 [profile.dev.package."*"]
 opt-level = 3
