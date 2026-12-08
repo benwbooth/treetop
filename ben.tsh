@@ -1,0 +1,8 @@
+# benOS tile manifest (flake.nix equivalent)
+def tile {pkgs} =
+  name = treetop
+  description = "Treetop: process & system monitor (Rust + Qt Quick)"
+  kind = rust
+  build_cmd = "cargo build --release"
+  # Binary Nix closure fallback until native benOS Qt/Rust toolchain is self-hosted
+  nix_flake = .
