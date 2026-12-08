@@ -405,7 +405,7 @@ impl System {
             if !matches!(fstype, "ext4" | "ext3" | "btrfs" | "xfs" | "vfat" | "exfat" | "f2fs" | "zfs" | "bcachefs" | "ntfs3" | "ntfs" | "fuseblk") {
                 continue;
             }
-            if mnt.starts_with("/nix/store") || mnt.starts_with("/var/lib/docker") || !seen.insert(dev.to_string()) {
+            if mnt.starts_with("/nix/store") || mnt.starts_with("/ben/store") || mnt.starts_with("/var/lib/docker") || !seen.insert(dev.to_string()) {
                 continue;
             }
             if let Some((used, total)) = statvfs(&mnt) {

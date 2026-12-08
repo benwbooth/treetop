@@ -34,24 +34,43 @@ fn nix32(c: u8) -> bool {
     c.is_ascii_digit() || (c.is_ascii_lowercase() && !matches!(c, b'e' | b'o' | b't' | b'u'))
 }
 
-/// /nix/store/<32-char hash>-name -> /nix/store/<first 5>…-name: short,
-/// but different builds of the same package stay distinguishable.
+fn ben32(c: u8) -> bool {
+    c.is_ascii_digit() || c.is_ascii_lowercase()
+}
+
+/// Shorten `/nix/store/<32-char hash>-name` -> `/nix/store/<first 5>…-name` (or `/n…/s…/<first 5>…-name`)
+/// and `/ben/store/<name>-<32-char hash>` -> `/ben/store/<name>-<first 5>…` (or `/b…/s…/<name>-<first 5>…`).
 pub fn tidy(s: &str, style: StoreStyle) -> String {
     if style == StoreStyle::Full {
         return s.to_string();
     }
-    const P: &str = "/nix/store/";
+    const NIX_P: &str = "/nix/store/";
+    const BEN_P: &str = "/ben/store/";
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
-        if s[i..].starts_with(P) {
-            let h = i + P.len();
+        if s[i..].starts_with(NIX_P) {
+            let h = i + NIX_P.len();
             if h + 33 <= b.len() && b[h..h + 32].iter().all(|&c| nix32(c)) && b[h + 32] == b'-' {
-                out.push_str(if style == StoreStyle::Compact { "/n…/s…/" } else { P });
+                out.push_str(if style == StoreStyle::Compact { "/n…/s…/" } else { NIX_P });
                 out.push_str(&s[h..h + 5]);
                 out.push_str("…-");
                 i = h + 33;
+                continue;
+            }
+        } else if s[i..].starts_with(BEN_P) {
+            let start = i + BEN_P.len();
+            let seg_end = s[start..].find(['/', ':', ' ']).map_or(s.len(), |e| start + e);
+            if seg_end >= start + 34 && b[seg_end - 33] == b'-' && b[seg_end - 32..seg_end].iter().all(|&c| ben32(c)) {
+                let name_end = seg_end - 33;
+                let h = seg_end - 32;
+                out.push_str(if style == StoreStyle::Compact { "/b…/s…/" } else { BEN_P });
+                out.push_str(&s[start..name_end]);
+                out.push('-');
+                out.push_str(&s[h..h + 5]);
+                out.push('…');
+                i = seg_end;
                 continue;
             }
         }
@@ -207,7 +226,7 @@ fn push(out: &mut Spans, k: Kind, t: &str) {
     }
 }
 
-/// Where each /nix/store entry's "name-version" sits in `s` (byte ranges),
+/// Where each /nix/store or /ben/store entry's "name-version" sits in `s` (byte ranges),
 /// for full or shortened (tidy) paths.
 fn store_entries(s: &str) -> Vec<(usize, usize)> {
     let b = s.as_bytes();
@@ -215,28 +234,49 @@ fn store_entries(s: &str) -> Vec<(usize, usize)> {
     let mut i = 0;
     while i < s.len() {
         let rest = &s[i..];
-        let Some(p) = ["/nix/store/", "/n…/s…/"].iter().find(|p| rest.starts_with(**p)) else {
-            i += rest.chars().next().map_or(1, char::len_utf8);
+        if let Some(p) = ["/nix/store/", "/n…/s…/"].iter().find(|p| rest.starts_with(**p)) {
+            let h = i + p.len();
+            let hash_end = if h + 33 <= b.len() && b[h..h + 32].iter().all(|&c| nix32(c)) && b[h + 32] == b'-' {
+                Some(h + 33)
+            } else if s[h..].len() >= 9 && b[h..h + 5].iter().all(|&c| nix32(c)) && s[h + 5..].starts_with("…-") {
+                Some(h + 5 + "…-".len())
+            } else {
+                None
+            };
+            match hash_end {
+                Some(start) => {
+                    let end = s[start..].find(['/', ':', ' ']).map_or(s.len(), |e| start + e);
+                    if end > start {
+                        found.push((start, end));
+                    }
+                    i = end;
+                }
+                None => i = h,
+            }
             continue;
-        };
-        let h = i + p.len();
-        let hash_end = if h + 33 <= b.len() && b[h..h + 32].iter().all(|&c| nix32(c)) && b[h + 32] == b'-' {
-            Some(h + 33)
-        } else if s[h..].len() >= 9 && b[h..h + 5].iter().all(|&c| nix32(c)) && s[h + 5..].starts_with("…-") {
-            Some(h + 5 + "…-".len())
-        } else {
-            None
-        };
-        match hash_end {
-            Some(start) => {
-                let end = s[start..].find(['/', ':', ' ']).map_or(s.len(), |e| start + e);
+        }
+        if let Some(p) = ["/ben/store/", "/b…/s…/"].iter().find(|p| rest.starts_with(**p)) {
+            let start = i + p.len();
+            let seg_end = s[start..].find(['/', ':', ' ']).map_or(s.len(), |e| start + e);
+            let ell = "…".len();
+            let name_end = if seg_end >= start + 34 && b[seg_end - 33] == b'-' && b[seg_end - 32..seg_end].iter().all(|&c| ben32(c)) {
+                Some(seg_end - 33)
+            } else if seg_end >= start + 7 + ell && s[..seg_end].ends_with('…') && b[seg_end - ell - 6] == b'-' && b[seg_end - ell - 5..seg_end - ell].iter().all(|&c| ben32(c)) {
+                Some(seg_end - ell - 6)
+            } else {
+                None
+            };
+            if let Some(end) = name_end {
                 if end > start {
                     found.push((start, end));
                 }
-                i = end;
+                i = seg_end;
+            } else {
+                i = start;
             }
-            None => i = h,
+            continue;
         }
+        i += rest.chars().next().map_or(1, char::len_utf8);
     }
     found
 }
@@ -497,6 +537,26 @@ mod tests {
         // Not a store path: untouched.
         assert_eq!(k("/usr/lib/foo-1.2/x", StoreStyle::Full)[0], s(Kind::Dir, "/usr/lib/foo-1.2/"));
         assert_eq!(text(&highlight(c, StoreStyle::Hash)), tidy(c, StoreStyle::Hash));
+    }
+
+    #[test]
+    fn benos_store_paths() {
+        let b = "/ben/store/systemd-260.5-y3fqx697649kqv1a9c0z1jsk4wy2zlqa/bin/systemd-run";
+        assert_eq!(tidy(b, StoreStyle::Compact), "/b…/s…/systemd-260.5-y3fqx…/bin/systemd-run");
+        assert_eq!(tidy(b, StoreStyle::Hash), "/ben/store/systemd-260.5-y3fqx…/bin/systemd-run");
+        assert_eq!(tidy(b, StoreStyle::Full), b);
+
+        let k = |c: &str, st| -> Vec<(Kind, String)> { highlight(c, st).into_iter().filter(|(k, _)| *k != Kind::Space).collect() };
+        let s = |k: Kind, t: &str| (k, t.to_string());
+        assert_eq!(k(b, StoreStyle::Compact), vec![
+            s(Kind::Dir, "/b…/s…/"),
+            s(Kind::StoreName, "systemd"),
+            s(Kind::Dir, "-"),
+            s(Kind::StoreVersion, "260.5"),
+            s(Kind::Dir, "-y3fqx…/bin/"),
+            s(Kind::Prog, "systemd-run"),
+        ]);
+        assert_eq!(text(&highlight(b, StoreStyle::Hash)), tidy(b, StoreStyle::Hash));
     }
 
     #[test]
