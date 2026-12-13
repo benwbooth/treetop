@@ -1,0 +1,207 @@
+## Auto-ported from main.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import crossterm
+from crossterm import crossterm_terminal_enable_raw_mode, crossterm_terminal_disable_raw_mode, crossterm_terminal_size, crossterm_cursor_position, crossterm_event_poll
+import libc
+import term
+
+## treetop-tui: treetop in a terminal. The same engine, settings, columns,
+## keys and behaviour as the Qt app, drawn with ratatui.
+# mod app
+# mod input
+# mod theme
+# mod ui
+# mod widgets
+# use app::{App,Msg}
+# use crossterm::event::{self,DisableMouseCapture,EnableMouseCapture,Event}
+# use crossterm::execute
+# use crossterm::terminal::{disable_raw_mode,enable_raw_mode,EnterAlternateScreen,LeaveAlternateScreen}
+# use ratatui::backend::CrosstermBackend
+# use ratatui::Terminal
+# use std::io::Write
+# use std::sync::mpsc
+# use std::time::{Duration,Instant}
+# use treetop_core::root
+# use treetop_core::Engine
+# rs:main.rs:22
+def HELP -> String
+  "treetop-tui — an htop-style system monitor in your terminal\n\nUSAGE: treetop-tui [--help] [--version] [--self-test]\n\nProcess tree with folding and ×N totals, CPU/memory/GPU/disk/network graphs,\nevery temperature and fan, Docker/Podman containers, per-process GPU use,\nand root access (polkit, or sudo over SSH). Press h inside for the keys.\n\nSettings are shared with the treetop window (~/.config/treetop/treetop.conf)."
+# rs:main.rs:32
+def enter -> Result[i64]
+  enable_raw_mode?
+  execute_macro stdout EnterAlternateScreen EnableMouseCapture crossterm_cursor_Hide
+
+# rs:main.rs:37
+def leave -> i64
+  execute_macro stdout DisableMouseCapture LeaveAlternateScreen crossterm_cursor_Show
+  disable_raw_mode
+
+## One sample, printed: a check that sampling works here (used in CI).
+# rs:main.rs:43
+def self_test -> i64
+  mut e = Engine_new
+  _tup0 = mpsc_channel
+  mut tx = _tup0[0]
+  mut rx = _tup0[1]
+  e.start (fn (v) = (tx.send v).is_some)
+  mut last = serde_json_Value_Null
+  for _ in 0..2
+    _m1 = rx.recv_timeout (rs_compat.Duration_from_secs 10)
+    match _m1
+      Ok ->
+        mut v = _m1.unwrap
+        last = v
+      Err ->
+        print "no sample within 10 s"
+        return 1
+  for l in treetop_core_layout_summary last []
+    print "$l"
+  print ("" + (last["procs"]["tasks"]) + " processes in " + (last["rows"]["count"]) + " rows")
+  if (var_os "TREETOP_DEBUG_TOP").is_some
+    print ("" + (last["top"]) + "")
+    for g in last["gpus"].as_array.flatten
+      print ("" + (g["pdev"]) + " busy " + (g["busy"]) + " unattributed " + (g["unattributed"]) + " rocm " + (g["rocm"]) + "")
+  if last["rows"]["count"].as_u64 ?? 0 == 0
+    return 1
+  0
+
+## Root over sudo: ask for the password on the terminal (outside the
+## screen), then start the helper with the cached credentials.
+# rs:main.rs:75
+def sudo_then_root inout app:App -> i64
+  leave
+  print "treetop-tui: root access asks for your password (sudo)."
+  mut ok = (((rs_compat.default_new root_which_sudo).arg "-v").status |> map (fn (s) = s.success)) ?? false
+  enter
+  if ok
+    app.engine.set_root_mode_with true root_Launcher_Sudo
+  else
+    app.notify "Root access: sudo didn't authorize"
+    app.opts.root_mode = false
+
+# rs:main.rs:88
+def QUIT -> AtomicBool
+  rs_compat.atomic_new false
+# rs:main.rs:90
+def on_quit_signal _:c_int -> i64
+  QUIT.store true 0
+
+## Makes sure we leave when asked (TERM/HUP/INT) or when our terminal is
+## gone, even if the terminal library is stuck reading a dead terminal (it
+## can spin there forever). The main loop gets a moment to save and leave
+## properly first.
+# rs:main.rs:98
+def watchdog -> i64
+  (rs_compat.default_new.name "treetop-watchdog").spawn fn () -> i64
+    while true
+      sleep (rs_compat.Duration_from_millis 500)
+      mut t: termios = rs_compat.zeroed
+      if libc.tcgetattr libc.STDIN_FILENO t != 0
+        QUIT.store true 0
+      if QUIT.load 0
+        sleep (rs_compat.Duration_from_millis 1500)
+        exit 0
+    0
+  0
+
+# rs:main.rs:115
+def run -> Result[i64]
+  for sig in [libc.SIGTERM, libc.SIGHUP, libc.SIGINT]
+    libc.signal sig on_quit_signal
+  mut engine = Engine_new
+  _tup2 = mpsc_sync_channel 8
+  mut tx = _tup2[0]
+  mut rx = _tup2[1]
+  mut app = App_new engine tx
+  if true
+    mut tx = tx
+    engine.start (fn (v) = not (rs_compat.matches_pat (tx.try_send (Msg.Update v))))
+  watchdog
+  if app.opts.root_mode
+    mut on = true
+    app.set_root on
+  enter?
+  mut term = Terminal_new (CrosstermBackend_new stdout)?
+  term.clear?
+  mut geo = None
+  mut redraw = true
+  mut last_draw = rs_compat.now
+  while true
+    if QUIT.load 0
+      app.quit = true
+    app.update_hold
+    while true
+      _wl3 = rx.try_recv
+      if _wl3.is_none
+        break
+      mut m = _wl3.unwrap
+      app.on_msg m
+      redraw = true
+    if app.want_sudo
+      app.want_sudo = false
+      sudo_then_root app
+      term.clear?
+      redraw = true
+    if (app.mouse_moved.elapsed < rs_compat.Duration_from_millis 1500) and (last_draw.elapsed > rs_compat.Duration_from_millis 100)
+      redraw = true
+    if redraw
+      mut g = None
+      draw_cb = fn (f) -> Option[i64]
+        g = Some (ui_draw f app)
+        g
+      term.draw draw_cb?
+      geo = g
+      redraw = false
+      last_draw = rs_compat.now
+    if app.quit
+      break
+    if crossterm.event_poll (rs_compat.Duration_from_millis 50)?
+      _m4 = crossterm.event_read?
+      match _m4
+        Event.Key(k) ->
+          if k.kind != crossterm.KeyEventKind.Release
+            input_key app k
+        Event.Mouse(m) ->
+          _if5 = geo
+          if _if5.is_some
+            mut g = _if5.unwrap
+            input_mouse app g m
+        Event.Resize ->
+          0
+        _ -> continue
+      redraw = true
+  app.save
+  leave
+  Ok 
+
+# rs:main.rs:191
+def main -> i64
+  mut args = args.skip 1
+  _m6 = args.first |> map String_as_str
+  match _m6
+    Some -> return root_helper_main
+    Some -> return root_inspect_main (((args.get 1).and_then (fn (p) = p.parse.ok)) ?? 0)
+    Some ->
+      print "$HELP"
+      return 0
+    Some ->
+      print ("treetop-tui " + (env_macro "CARGO_PKG_VERSION") + "")
+      return 0
+    Some -> exit self_test
+    _ ->
+      0
+  mut hook = take_hook
+  set_hook (Box_new fn (info)
+    leave
+    hook info)
+  match run
+    Err e ->
+      leave
+      stderr += "treetop-tui: $e" + "\n"
+      exit 1
+    _ -> 0
+

@@ -1,0 +1,69 @@
+## Direct 1-to-1 port of treetop/crates/core/src/format.rs
+## Human-readable formatting for bytes, rates, percentages, uptime, and table cells.
+import string
+
+def bytes_human b:i64 -> String
+  if b < 1024
+    return "${b} B"
+  if b < 1048576
+    k = (b * 10) / 1024
+    return "${k / 10}.${k % 10} KiB"
+  if b < 1073741824
+    m = (b * 10) / 1048576
+    return "${m / 10}.${m % 10} MiB"
+  g = (b * 10) / 1073741824
+  "${g / 10}.${g % 10} GiB"
+
+def kib_human kib:i64 -> String
+  bytes_human (kib * 1024)
+
+def rate_human bps:i64 -> String
+  if bps <= 0
+    return "0 B/s"
+  if bps < 1024
+    return "${bps} B/s"
+  if bps < 1048576
+    k = (bps * 10) / 1024
+    return "${k / 10}.${k % 10} KiB/s"
+  if bps < 1073741824
+    m = (bps * 10) / 1048576
+    return "${m / 10}.${m % 10} MiB/s"
+  g = (bps * 10) / 1073741824
+  "${g / 10}.${g % 10} GiB/s"
+
+def pct_x10 x10:i64 -> String
+  mut v = x10
+  if v < 0
+    v = 0
+  "${v / 10}.${v % 10}"
+
+def uptime_human secs:i64 -> String
+  days = secs / 86400
+  hours = (secs % 86400) / 3600
+  mins = (secs % 3600) / 60
+  if days > 0
+    return "${days}d ${hours}h ${mins}m"
+  if hours > 0
+    return "${hours}h ${mins}m"
+  "${mins}m"
+
+def pad_left s:String width:i64 -> String
+  if s.length >= width
+    return s
+  pad = string.repeat " " (width - s.length)
+  "$pad$s"
+
+def pad_right s:String width:i64 -> String
+  if s.length >= width
+    return s[0:width]
+  pad = string.repeat " " (width - s.length)
+  "$s$pad"
+
+def trunc s:String width:i64 -> String
+  if width <= 0
+    return ""
+  if s.length <= width
+    return s
+  if width <= 2
+    return s[0:width]
+  "${s[0:(width - 1)]}…"

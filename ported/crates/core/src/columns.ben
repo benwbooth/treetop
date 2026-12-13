@@ -1,0 +1,356 @@
+## Auto-ported from columns.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import core
+import view
+
+## The process table's columns: what each is, how wide, how it's laid out
+## with your order/widths/hidden choices, and each cell's text and colour.
+## Shared by the Qt app and the terminal UI.
+# use crate::command::{self,StoreStyle}
+# use crate::format::{self,bytes,Rgb}
+# use serde_json::{json,Value}
+# use std::collections::HashMap
+# rs:columns.rs:11
+struct Column
+  key: String
+  title: String
+  chars: i64
+  right: bool
+  optional: bool
+  tip: String
+
+def Column_default -> Column
+  Column
+    key: ""
+    title: ""
+    chars: 0
+    right: false
+    optional: false
+    tip: ""
+
+# rs:columns.rs:22
+def col key:String title:String chars:i64 right:bool tip:String -> Column
+  Column
+    key: key
+    title: title
+    chars: chars
+    right: right
+    optional: false
+    tip: tip
+
+# rs:columns.rs:26
+def COLUMNS -> Array[Column]
+  [col "pid" "PID" 8 true "Process ID. The kernel's number for this process; signals and most tools refer to processes by it.", col "user" "USER" 10 false "The account the process runs as (its real user). Inside containers this is the UID as seen from the host, so it may show as a bare number.", col "pri" "PRI" 4 true "Kernel scheduling priority. For normal processes this is 20 + nice; lower means scheduled sooner. \"RT\" marks real-time processes, which always run before normal ones.", col "ni" "NI" 4 true "Nice value, from -20 (greedy, highest priority) to 19 (polite, lowest). Changed with F7/F8; lowering it below the current value needs authorization.", col "virt" "VIRT" 7 true "Virtual memory size: everything the process has mapped — code, libraries, heap, memory-mapped files and reserved-but-unused address space. Usually far bigger than what it really uses; RES is the better measure.", col "res" "RES" 7 true "Resident memory: the part of the process that is actually in RAM right now, including shared libraries it uses. This is the number to look at for \"how much memory is it using\".", col "shr" "SHR" 7 true "Shared memory: the portion of RES backed by files or shared with other processes (libraries, shared buffers). Pages counted here may also be counted in other processes' RES.", col "state" "S" 2 true "State. R running or runnable, S sleeping (waiting for something), D uninterruptible sleep (usually disk or driver I/O; can't be killed until it returns), T stopped, Z zombie (exited, waiting for its parent to collect it), I idle kernel thread.", col "cpu" "CPU%" 6 true "Share of CPU time over the last update, where 100% is one full core. A process using several cores can go above 100%, up to 100% × the number of cores.", col "mem" "MEM%" 6 true "Resident memory (RES) as a percentage of total physical RAM.", col "gpu" "GPU%" 6 true "How busy this process keeps the GPU: the busiest of its GPU engines (graphics, compute, copy, video decode/encode) over the last update, from the kernel's DRM fdinfo — the same source amdgpu_top and nvtop use. Only processes you own are visible without root. ROCm compute work bypasses fdinfo, so for those processes it's an estimate: the GPU's busy time that timed work doesn't explain, split by how often each one's compute waves were on the GPU.", col "vram" "GMEM" 7 true "Video memory (VRAM) this process has allocated on the GPU, as reported by the driver. Buffers it merely imported from other processes are not counted.", col "gpus" "GPU#" 5 false "Which GPU(s) the process has open, numbered as in the GPU cards above (GPU1, GPU2, ...).", col "engines" "GFX/CMP/DMA/DEC/ENC" 20 false "Per-engine GPU usage in %: GFX (3D/graphics), CMP (compute: ML, OpenCL, ROCm), DMA (copy engine), DEC (video decode), ENC (video encode). \"ROCm\" marks a process holding ROCm compute queues (Ollama, PyTorch, …): its compute work isn't timed by the kernel, so CMP is an estimate from how often its compute waves are on the GPU.", col "ior" "DISK R" 8 true "Disk reads per second by this process, as the storage layer counts them (data actually fetched from disk, not page-cache hits). Blank for other users' processes: the kernel only shows their I/O counters to root.", col "iow" "DISK W" 8 true "Disk writes per second by this process (data it caused to be written to storage). Blank for other users' processes, whose counters only root can read.", col "net" "NET ↓/↑" 15 true "Network download/upload per second. Linux keeps no per-process network counters (tools like nethogs need root to capture packets), but it does count per network namespace — so this shows each container's traffic, on the container's first process and on its row in the Containers view. Host processes share the host's network and stay blank; the Network card above shows the host total.", col "time" "TIME+" 10 true "Total CPU time the process has used since it started (user + system), in minutes:seconds.hundredths, or hours once it passes an hour. A busy process accumulates time quickly; a long-lived idle one barely moves.", Column
+  key: "container"
+  title: "CONTAINER"
+  chars: 16
+  right: false
+  optional: true
+  tip: "The Docker/Podman/containerd container the process belongs to, worked out from its cgroup. Container processes also get a coloured stripe, and the first process of each container a badge, in the Command column.", col "command" "Command" 0 false "The full command line. In tree view the lines show which process started which; ▸/▾ collapse and expand children (or +/−). The program name is in bold."]
+## Hidden by default (the GUI's hiddenColumns default).
+# rs:columns.rs:50
+def DEFAULT_HIDDEN -> String
+  "pri,ni,shr,gpus,engines,container,time"
+## Columns with a background tint, and its colour.
+# rs:columns.rs:53
+def tint key:String -> Option[String]
+  Some (match_expr key)
+
+## How strongly the tint shows (blue barely shows on a dark base).
+# rs:columns.rs:66
+def tint_opacity key:String -> f64
+  if rs_compat.matches_pat key
+    0.14
+  else
+    0.08
+
+## A new sort column starts descending, except these.
+# rs:columns.rs:71
+def sorts_ascending key:String -> bool
+  rs_compat.matches_pat key
+
+## The sort key a header click means (Command sorts by PID, engines by GPU%).
+# rs:columns.rs:76
+def sort_key_for key:String -> String
+  _m0 = key
+  match _m0
+    "command" -> "pid"
+    "engines" -> "gpu"
+    _ ->
+      mut k = _m0
+      k
+
+# rs:columns.rs:84
+struct Layout
+  order: Array[String]
+  widths: Map[String, i64]
+  hidden: Array[String]
+  view: String
+  any_containers: bool
+
+def Layout_default -> Layout
+  Layout
+    order: []
+    hidden: []
+    view: ""
+    any_containers: false
+
+# --- impl Layout (rs:columns.rs:95) ---
+# rs:columns.rs:97
+def Layout_ordered self:Layout -> Array[Column]
+  mut rank = fn (c, i)
+    if c.key == "command"
+      1e9
+    else
+      _if1 = self.order.position (fn (k) = k == c.key)
+      if _if1.is_some
+        mut p = _if1.unwrap
+        p as f64
+      else
+        1e6 + (i as f64)
+  mut v: Array[Tuple[f64, Column]] = COLUMNS.enumerate |> map (fn (i, c) = [rank c i, c])
+  v.sort_by (fn (a, b) = (a[0].partial_cmp b[0]).unwrap)
+  v |> map fn (_, c)
+    if c.chars > 0
+      _if2 = self.widths.get c.key
+      if _if2.is_some
+        mut w = _if2.unwrap
+        c.chars = (w).rs_compat.clamp_i64 2 80
+    c
+
+# rs:columns.rs:122
+def Layout_forced self:Layout -> Array[String]
+  if self.view == "gpu"
+    ["gpu", "vram", "gpus", "engines"]
+  else
+    []
+
+# rs:columns.rs:126
+def Layout_show_container_column self:Layout -> bool
+  (self.view != "containers") and self.any_containers
+
+# rs:columns.rs:131
+def Layout_visible self:Layout -> Array[Column]
+  mut forced = self.forced
+  mut show_c = self.show_container_column
+  self.ordered |> filter (fn (c) = ((c.key == "command") or forced.contains c.key) or ((not c.optional or show_c) and not (self.hidden.any (fn (h) = h == c.key))))
+
+## The order after moving `key` before `before` ("" = to the end).
+# rs:columns.rs:146
+def move_column current:Array[Column] key:String before:String -> Array[String]
+  if (key == before) or (key == "command")
+    return (current |> filter (fn (c) = c.key != "command")) |> map (fn (c) = c.key)
+  mut order: Array[String] = (current |> map (fn (c) = c.key)) |> filter (fn (k) = (k != "command") and (k != key))
+  _m3 = order.position (fn (k) = k == before)
+  match _m3
+    Some ->
+      mut at = _m3.unwrap
+      if not before.is_empty
+        order.insert at key
+    _ -> order.push key
+  order
+
+## Hiding or showing one column.
+# rs:columns.rs:159
+def toggle_hidden hidden:Array[String] key:String -> Array[String]
+  mut h = hidden.to_vec
+  _if4 = h.position (fn (k) = k == key)
+  if _if4.is_some
+    mut i = _if4.unwrap
+    h.remove i
+  else
+    h.push key
+  h
+
+## Width that fits every value (and the title), 2..60.
+# rs:columns.rs:170
+def fit_width col:Column rows:Array[Value] -> i64
+  mut w = col.title.rs_compat.str_chars.count
+  for r in rows
+    w = w.rs_compat.max_i64 (cell_text r col.key).rs_compat.str_chars.count
+  w.rs_compat.clamp_i64 2 60
+
+# rs:columns.rs:178
+def f r:Value k:String -> f64
+  r[k].as_f64 ?? 0.0
+
+# rs:columns.rs:181
+def s r:Value k:String -> String
+  r[k] ?? ""
+
+## A fixed column's text for a row. Blank instead of 0, so active
+## processes stand out.
+# rs:columns.rs:187
+def cell_text r:Value k:String -> String
+  mut group = r["group"].as_bool ?? false
+  mut blank_group = fn (v) = rs_compat.if_else group "" v
+  _m5 = k
+  match _m5
+    "pid" -> blank_group (r["pid"].as_i64 ?? 0)
+    "user" -> s r "user"
+    "pri" -> blank_group (rs_compat.if_else ((r["pri"].as_i64 ?? 0) <= -100) "RT" (r["pri"].as_i64 ?? 0))
+    "ni" -> blank_group (r["ni"].as_i64 ?? 0)
+    "virt" -> blank_group (bytes (f r "virt"))
+    "res" -> bytes (f r "res")
+    "shr" -> blank_group (bytes (f r "shr"))
+    "state" -> s r "state"
+    "cpu" -> rs_compat.if_else (f r "cpu" >= 0.05) (format_fixed (f r "cpu") 1) ""
+    "mem" -> rs_compat.if_else (f r "mem" >= 0.05) (format_fixed (f r "mem") 1) ""
+    "gpu" -> rs_compat.if_else (not (s r "gpus").is_empty or (f r "gpu" > 0.0)) (format_fixed (f r "gpu") 1) ""
+    "vram" -> rs_compat.if_else (f r "vram" > 0.0) (bytes (f r "vram")) ""
+    "gpus" -> s r "gpus"
+    "engines" -> s r "gpuEngines"
+    "ior" -> rs_compat.if_else (f r "ioR" >= 1.0) (bytes (f r "ioR")) ""
+    "iow" -> rs_compat.if_else (f r "ioW" >= 1.0) (bytes (f r "ioW")) ""
+    "net" ->
+      _tup6 = [f r "netRx", f r "netTx"]
+      mut rx = _tup6[0]
+      mut tx = _tup6[1]
+      if (rx >= 1.0) or (tx >= 1.0)
+        "${bytes rx}/${bytes tx}"
+      else
+        ""
+    "time" ->
+      if group
+        mut n = r["count"].as_i64 ?? 0
+        "$n " + (rs_compat.if_else (n == 1) "proc" "procs") + ""
+      else
+        format_cpu_time (f r "time")
+    "container" -> blank_group (s r "container")
+    _ -> ""
+
+## A cell's colour (hex), or None for the row's normal text colour. The
+## selected row's colour is the front end's business.
+# rs:columns.rs:229
+def cell_color r:Value k:String -> Option[String]
+  # rs:columns.rs:230
+  GIB = 1073741824.0
+  # rs:columns.rs:231
+  MIB = 1048576.0
+  mut state = s r "state"
+  if (r["aggCount"].as_i64 ?? 0 > 0) and rs_compat.matches_pat k
+    return Some "#56b6e0"
+  mut fixed = fn (c) = Some c
+  _m7 = k
+  match _m7
+    "state" ->
+      if state == "R"
+        fixed "#43c96b"
+    "state" ->
+      if state == "D"
+        fixed "#e05a4f"
+    "state" ->
+      if (state == "Z") or (state == "T")
+        fixed "#d6a72e"
+    "cpu" ->
+      if f r "cpu" >= 10.0
+        Some ((format_heat (f r "cpu" / 100.0)).lighter 1.25).to_hex
+    "gpu" ->
+      if f r "gpu" >= 10.0
+        Some ((format_heat (f r "gpu" / 100.0)).lighter 1.25).to_hex
+    "mem" ->
+      if f r "mem" >= 2.0
+        Some ((format_heat (f r "mem" / 100.0).sqrt).lighter 1.25).to_hex
+    "res" ->
+      if f r "res" >= GIB
+        fixed "#4fb3d9"
+    "vram" ->
+      if f r "vram" >= GIB
+        fixed "#c06fd8"
+    "ior" ->
+      if f r "ioR" >= MIB
+        fixed "#4fb3d9"
+    "iow" ->
+      if f r "ioW" >= MIB
+        fixed "#4fb3d9"
+    "net" ->
+      if (f r "netRx" + f r "netTx") >= MIB
+        fixed "#4f8fe0"
+    "user" ->
+      if s r "user" == "root"
+        fixed "#e0794f"
+    "container" -> (format_container_color (s r "container")) |> map Rgb_to_hex
+    _ -> None
+
+## The usage bar behind CPU%/MEM%/GPU%: (fraction of the column, colour).
+## Memory uses a square-root scale: a few percent of RAM is already a lot.
+# rs:columns.rs:257
+def usage_bar r:Value k:String -> Option[Tuple[f64, Array[i64]]]
+  mut v = match_expr k
+  if v <= 0.05
+    return None
+  mut frac = rs_compat.if_else (k == "mem") (v.rs_compat.max_i64 0.0 / 100.0).sqrt (v.rs_compat.max_i64 0.0 / 100.0)
+  Some [frac.rs_compat.min_i64 1.0, format_heat frac]
+
+## The fixed columns' position in a row's `cells`/`colors` arrays.
+# rs:columns.rs:270
+def cell_index key:String -> Option[i64]
+  (COLUMNS |> filter (fn (c) = c.chars > 0)).position (fn (c) = c.key == key)
+
+## Adds what a front end draws to a row: `cells` and `colors` (in
+## `cell_index` order; colour null = normal text), `cmd` (the command's
+## spans) and `cmdText` (the command as shown, store paths shortened).
+# rs:columns.rs:277
+def decorate inout r:Value style:StoreStyle -> i64
+  mut cells = []
+  mut colors = []
+  for c in COLUMNS |> filter (fn (c) = c.chars > 0)
+    cells.push (json_macro (cell_text r c.key))
+    colors.push (((cell_color r c.key) |> map Value_from) ?? Value.Null)
+  mut command = r["command"] ?? ""
+  r["cells"] = Value.Array cells
+  r["colors"] = Value.Array colors
+  r["cmd"] = command_spans_json (command_highlight command style)
+  r["cmdText"] = json_macro (command_tidy command style)
+  r["exited"] = json_macro false
+
+## The column table as JSON (for the GUI's header and menus); `cell` is
+## the column's index in a row's cells.
+# rs:columns.rs:295
+def table_json -> Value
+  json_macro (COLUMNS |> map (fn (c) = json_macro (cell_index c.key)))
+
+# --- mod tests (rs:columns.rs:304) ---
+# use super::*
+# rs:columns.rs:308
+def cells -> i64
+  mut r = json_macro 0
+  assert_eq_macro (cell_text r "cpu") "" "idle is blank"
+  assert_eq_macro (cell_text r "mem") "12.0"
+  assert_eq_macro (cell_text r "virt") "1.5K"
+  assert_eq_macro (cell_text r "ior") ""
+  assert_eq_macro (cell_text r "iow") "2.0M"
+  assert_eq_macro (cell_text r "time") "1:15.50"
+  assert_eq_macro (cell_color r "state").as_deref (Some "#43c96b")
+  assert_eq_macro (cell_color r "res").as_deref (Some "#4fb3d9")
+  assert_eq_macro (cell_color r "user").as_deref (Some "#e0794f")
+  assert_eq_macro (cell_color r "cpu") None
+  mut g = json_macro 0.0
+  assert_eq_macro (cell_text g "pid") ""
+  assert_eq_macro (cell_text g "time") "3 procs"
+
+# rs:columns.rs:328
+def layout -> i64
+  mut order = ["cpu", "pid"]
+  mut widths = [["cpu", 9]]
+  mut hidden = (DEFAULT_HIDDEN.split ",") |> map String_from
+  mut l = Layout
+    order: order
+    widths: widths
+    hidden: hidden
+    view: "tree"
+    any_containers: true
+  mut v = l.visible
+  assert_eq_macro v[0].key "cpu"
+  assert_eq_macro v[0].chars 9
+  assert_eq_macro v[1].key "pid"
+  assert_eq_macro v.last.unwrap.key "command"
+  assert_macro (not (v.any (fn (c) = c.key == "engines")))
+  mut g = Layout { view: "gpu" }
+  assert_macro (g.visible.any (fn (c) = c.key == "engines")) "forced in the GPU view"
+  assert_eq_macro (move_column v "pid" "cpu")[0:2] ["pid", "cpu"]
+

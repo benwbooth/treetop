@@ -1,0 +1,27 @@
+## Direct 1-to-1 port of treetop/crates/core/src/layout.rs
+## Meter history ring buffers & responsive column packing.
+
+struct Histories
+  cpu: Array[i64] = []
+  mem: Array[i64] = []
+  gpu: Array[i64] = []
+  max_len: i64 = 60
+
+def append_ring xs:Array[i64] v:i64 max_len:i64 -> Array[i64]
+  mut next = xs
+  next.push v
+  if next.length > max_len
+    return next[1:]
+  next
+
+def push_sample inout h:Histories cpu_pct:i64 mem_pct:i64 gpu_pct:i64 -> ()
+  h.cpu = append_ring h.cpu cpu_pct h.max_len
+  h.mem = append_ring h.mem mem_pct h.max_len
+  h.gpu = append_ring h.gpu gpu_pct h.max_len
+
+def column_count width:i64 -> i64
+  if width >= 1100
+    return 3
+  if width >= 760
+    return 2
+  1

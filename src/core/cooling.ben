@@ -1,0 +1,171 @@
+## Direct 1-to-1 port of treetop/crates/core/src/cooling.rs
+## Reads live hwmon temperature/fan sensors with friendly device names,
+## lights-out cooler JSON (/run/lights-out/cooler.json), and liquidctl CLI JSON telemetry.
+import fs
+import string
+import json
+import process
+
+struct Sensor
+  dev: String
+  label: String
+  kind: String
+  value: i64
+
+def list_dir_entries dir:String -> Array[String]
+  r = fs_list_dir dir
+  if r.is_ok
+    return r.unwrap
+  []
+
+def friendly_dev chip:String hw_path:String -> String
+  if chip == "k10temp" or chip == "coretemp" or chip == "zenpower" or chip == "cpu_thermal"
+    return "CPU"
+  if chip == "amdgpu" or chip == "nouveau" or chip == "radeon"
+    return "GPU"
+  if chip == "nvme"
+    m = ((fs.read_text "$hw_path/device/model") ?? "").trim
+    if not m.is_empty
+      return m
+    return "NVMe"
+  if chip == "spd5118" or chip == "jc42"
+    return "RAM"
+  if (chip.starts_with "iwlwifi") or (chip.starts_with "mt7") or (chip.starts_with "ath")
+    return "Wi-Fi"
+  if (chip.starts_with "nct6") or (chip.starts_with "it87") or (chip.starts_with "it86") or (chip.starts_with "f718") or (chip.starts_with "w836")
+    return "Motherboard"
+  chip
+
+def friendly_label raw_lbl:String kind:String num:i64 -> String
+  if raw_lbl.is_empty
+    if kind == "fan"
+      return "Fan $num"
+    return "Temp $num"
+  if raw_lbl == "SYSTIN"
+    return "System"
+  if raw_lbl == "CPUTIN"
+    return "CPU socket"
+  if raw_lbl == "TSI0_TEMP"
+    return "CPU"
+  if raw_lbl == "SMBUSMASTER 0"
+    return "SMBus master"
+  raw_lbl
+
+def parse_lights_out raw:String -> Array[Sensor]
+  mut out: Array[Sensor] = []
+  if raw.is_empty
+    return out
+  j = json.parse raw
+  dev = (j.get "device").as_str ?? "Cooler"
+  cpu_t = (j.get "cpu").as_i64 ?? 0
+  if cpu_t > 0
+    out.push Sensor { dev, label: "Cooler CPU", kind: "temp", value: cpu_t }
+  out
+
+def read_lights_out -> Array[Sensor]
+  p = "/run/lights-out/cooler.json"
+  if not (fs.path_exists p)
+    return []
+  raw = (fs.read_text p) ?? ""
+  parse_lights_out raw
+
+def find_liquidctl -> String
+  cands = ["/run/current-system/sw/bin/liquidctl", "/usr/bin/liquidctl", "/usr/local/bin/liquidctl"]
+  for c in cands
+    if fs.path_exists c
+      return c
+  path_str = env.PATH ?? ""
+  for d in path_str.split ":"
+    cand = "$d/liquidctl"
+    if fs.path_exists cand
+      return cand
+  ""
+
+def parse_liquidctl raw:String -> Array[Sensor]
+  mut out: Array[Sensor] = []
+  if raw.is_empty or (not (raw.contains "\"status\""))
+    return out
+  ## Split device blocks on `"description"`
+  blocks = raw.split "\"description\""
+  mut bi: i64 = 1
+  while bi < blocks.length
+    blk = "\"description\"${blocks[bi]}"
+    jb = json.parse "{$blk}"
+    dev = (jb.get "description").as_str ?? "liquidctl"
+    items = blk.split "{\"key\""
+    mut ii: i64 = 1
+    while ii < items.length
+      obj = "{\"key\"${items[ii]}"
+      jo = json.parse obj
+      key = (jo.get "key").as_str ?? ""
+      unit = (jo.get "unit").as_str ?? ""
+      val_raw = (jo.get "value").as_str ?? ""
+      mut val: i64 = 0
+      if not val_raw.is_empty
+        dot = str_index_of val_raw "."
+        if dot > 0
+          val = val_raw[0:dot].to_i64 ?? 0
+        else
+          val = val_raw.to_i64 ?? 0
+      if unit == "rpm" and val > 0
+        mut lbl = key
+        if lbl.ends_with " speed"
+          lbl = lbl[0:(lbl.length - 6)]
+        out.push Sensor { dev, label: lbl, kind: "fan", value: val }
+      elif (unit == "°C" or unit == "C") and val > 0
+        mut lbl = key
+        if lbl.ends_with " temperature"
+          lbl = lbl[0:(lbl.length - 12)]
+        out.push Sensor { dev, label: lbl, kind: "temp", value: val }
+      ii += 1
+    bi += 1
+  out
+
+def read_liquidctl -> Array[Sensor]
+  bin = find_liquidctl
+  if bin.is_empty
+    return []
+  res = process.run_cmd bin ["status", "--json"]
+  if res.is_err
+    return []
+  parse_liquidctl res.unwrap
+
+def read_sensors -> Array[Sensor]
+  mut out: Array[Sensor] = []
+  entries = list_dir_entries "/sys/class/hwmon"
+  for h in entries
+    hp = "/sys/class/hwmon/$h"
+    chip = ((fs.read_text "$hp/name") ?? h).trim
+    dev = friendly_dev chip hp
+    mut ti: i64 = 1
+    while ti <= 8
+      tp = "$hp/temp${ti}_input"
+      if fs.path_exists tp
+        mc = ((fs.read_text tp) ?? "").to_i64 ?? 0
+        c = mc / 1000
+        if c > 0 and c < 180
+          raw_lbl = ((fs.read_text "$hp/temp${ti}_label") ?? "").trim
+          out.push Sensor
+            dev
+            label: friendly_label raw_lbl "temp" ti
+            kind: "temp"
+            value: c
+      ti += 1
+    mut fi: i64 = 1
+    while fi <= 8
+      fp = "$hp/fan${fi}_input"
+      if fs.path_exists fp
+        rpm = ((fs.read_text fp) ?? "").to_i64 ?? 0
+        if rpm > 0
+          raw_lbl = ((fs.read_text "$hp/fan${fi}_label") ?? "").trim
+          out.push Sensor
+            dev
+            label: friendly_label raw_lbl "fan" fi
+            kind: "fan"
+            value: rpm
+      fi += 1
+  for lo in read_lights_out
+    out.push lo
+  for lq in read_liquidctl
+    out.push lq
+  out

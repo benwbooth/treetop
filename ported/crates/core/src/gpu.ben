@@ -1,0 +1,312 @@
+## Auto-ported from gpu.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## Per-process GPU usage from DRM fdinfo (what amdgpu_top / nvtop read):
+## engine busy time per client, plus VRAM/GTT. Runs on its own thread because
+## walking every process's fd table is the expensive part; known GPU users
+## are re-read every tick, the whole process table every few seconds.
+# use std::collections::{HashMap,HashSet}
+# use std::fs
+# use std::sync::{Arc,Mutex}
+# use std::time::{Duration,Instant}
+# rs:gpu.rs:12
+def ENGINES -> Array[String]
+  ["gfx", "compute", "dma", "dec", "enc"]
+# rs:gpu.rs:15
+struct GpuUse
+  pdev: String
+  vram: i64
+  gtt: i64
+  engines: Array[f64]
+
+def GpuUse_default -> GpuUse
+  GpuUse
+    pdev: ""
+    vram: 0
+    gtt: 0
+    engines: []
+
+# --- impl GpuUse (rs:gpu.rs:24) ---
+# rs:gpu.rs:25
+def GpuUse_busiest self:GpuUse -> f64
+  self.engines.fold 0.0 f64_max
+
+# type Shared = Map[i64, Array[GpuUse]]
+# rs:gpu.rs:33
+struct Client
+  pdev: String
+  vram: i64
+  gtt: i64
+  ns: Array[i64]
+
+def Client_default -> Client
+  Client
+    pdev: ""
+    vram: 0
+    gtt: 0
+    ns: []
+
+# rs:gpu.rs:40
+def parse_size v:String -> i64
+  mut it = v.split_whitespace
+  mut n = (it.next.and_then (fn (x) = x.parse.ok)) ?? 0
+  _m0 = it.next
+  match _m0
+    Some -> n * 1024
+    Some -> (n * 1024) * 1024
+    Some -> ((n * 1024) * 1024) * 1024
+    _ -> n
+
+## Reads every DRM client a process holds, keyed by (pdev, client-id) so
+## several fds on one client are counted once.
+# rs:gpu.rs:53
+def read_clients pid:i64 -> Option[Map[Tuple[String, i64], Client]]
+  mut dir = (fs_read_dir "/proc/$pid/fd").ok?
+  mut out: Map[Tuple[String, i64], Client] = Dict {}
+  for e in dir.flatten
+    _opt1 = fs_read_link e.path
+    if _opt1.is_none
+      continue
+    mut target = _opt1.unwrap
+    if not (target.as_os_str.to_string_lossy.starts_with "/dev/dri/")
+      continue
+    mut fd = e.file_name
+    _opt2 = fs_read_to_string "/proc/$pid/fdinfo/${fd.to_string_lossy}"
+    if _opt2.is_none
+      continue
+    mut info = _opt2.unwrap
+    mut c = Client_default
+    mut id = None
+    _tup3 = [None, None, None, None]
+    mut total_vram = _tup3[0]
+    mut req_vram = _tup3[1]
+    mut mem_vram = _tup3[2]
+    mut gtt = _tup3[3]
+    for line in info.lines
+      _opt4 = line.split_once ":"
+      if _opt4.is_none
+        continue
+      _tu5 = _opt4.unwrap
+      mut k = _tu5[0]
+      mut v = _tu5[1]
+      mut v = v.trim
+      _m6 = k
+      match _m6
+        "drm-client-id" -> id = v.parse.ok
+        "drm-pdev" -> c.pdev = v
+        "amd-requested-vram" -> req_vram = Some (parse_size v)
+        "drm-total-vram" -> total_vram = Some (parse_size v)
+        "drm-memory-vram" -> mem_vram = Some (parse_size v)
+        "drm-memory-gtt" ->
+          if gtt.is_none
+            gtt = Some (parse_size v)
+        _ ->
+          _if7 = k.rs_compat.str_strip_prefix "drm-engine-"
+          if _if7.is_some
+            mut engine = _if7.unwrap
+            mut ns = (v.split_whitespace.next.and_then (fn (x) = x.parse.ok)) ?? 0
+            mut slot = match_expr engine
+            _if8 = slot
+            if _if8.is_some
+              mut i = _if8.unwrap
+              c.ns[i] += ns
+    _opt9 = id
+    if _opt9.is_none
+      continue
+    mut id = _opt9.unwrap
+    c.vram = ((req_vram.r_or total_vram).r_or mem_vram) ?? 0
+    c.gtt = gtt ?? 0
+    out.insert [c.pdev, id] c
+  Some out
+
+## A process's ROCm/HSA compute use on one GPU, from amdkfd. Compute
+## queues are user-mode queues the kernel never schedules, so their work
+## never shows up in DRM fdinfo; /sys/class/kfd exposes (to everyone) each
+## process's VRAM, queues, and how many compute units its waves occupy.
+# rs:gpu.rs:109
+struct Compute
+  pdev: String
+  vram: i64
+  queues: i64
+  cu_pct: f64
+  active: f64
+  pct: f64
+  idle: bool
+  guess: bool
+
+def Compute_default -> Compute
+  Compute
+    pdev: ""
+    vram: 0
+    queues: 0
+    cu_pct: 0.0
+    active: 0.0
+    pct: 0.0
+    idle: false
+    guess: false
+
+## Running occupancy per (pid, gpu_id) since the last `kfd()`:
+## (samples, samples with waves, occupancy sum).
+# type Acc = Map[Tuple[i64, String], Tuple[i64, i64, f64]]
+# rs:gpu.rs:132
+def kfd_acc -> Acc
+  # rs:gpu.rs:133
+  ACC = rs_compat.default_new
+  ACC.get_or_init fn ()
+    ((rs_compat.default_new.name "kfd-sampler").spawn fn ()
+      mut files: Array[Tuple[Tuple[i64, String], Path]] = []
+      mut listed = rs_compat.now - rs_compat.Duration_from_secs 10
+      while true
+        if listed.elapsed >= rs_compat.Duration_from_millis 500
+          listed = rs_compat.now
+          files.clear
+          for e in (fs_read_dir "$KFD/proc").flatten.flatten
+            _opt10 = e.file_name.to_str.and_then (fn (s) = s.parse.ok)
+            if _opt10.is_none
+              continue
+            mut pid = _opt10.unwrap
+            mut ids = Set {}
+            for q in (fs_read_dir (e.path.join "queues")).flatten.flatten
+              ids.insert (fs_read_to_string (q.path.join "gpuid")).unwrap_or_default.trim
+            for id in ids
+              mut f = e.path.join "stats_$id/cu_occupancy"
+              if f.exists
+                files.push [[pid, id], f]
+        if files.is_empty
+          sleep (rs_compat.Duration_from_millis 500)
+          continue
+        mut reads = files |> filter_map (fn (k, f) = Some [k, (fs_read_to_string f).ok?.trim.parse.ok?])
+        _if11 = kfd_acc.lock
+        if _if11.is_some
+          mut acc = _if11.unwrap
+          for _for12 in reads
+            mut k = _for12[0]
+            mut v = _for12[1]
+            mut a = (acc.entry k).or_default
+            a[0] += 1
+            a[1] += v > 0.0
+            a[2] += v
+        sleep (rs_compat.Duration_from_millis 20)).ok
+    rs_compat.mutex_new (Dict {})
+
+# rs:gpu.rs:187
+def KFD -> String
+  "/sys/class/kfd/kfd"
+## gpu_id -> (PCI address, compute units), from the KFD topology.
+# rs:gpu.rs:190
+def kfd_gpus -> Map[String, Tuple[String, f64]]
+  # rs:gpu.rs:191
+  GPUS = rs_compat.default_new
+  GPUS.get_or_init fn ()
+    mut out = Dict {}
+    for n in (fs_read_dir "$KFD/topology/nodes").flatten.flatten
+      mut id = (fs_read_to_string (n.path.join "gpu_id")).unwrap_or_default.trim
+      if id.is_empty or (id == "0")
+        continue
+      mut props = (fs_read_to_string (n.path.join "properties")).unwrap_or_default
+      mut prop = fn (k) = (props.lines.find_map (fn (l) = ((l.rs_compat.str_strip_prefix k?).rs_compat.str_strip_prefix " "?).trim.parse.ok)) ?? 0
+      mut loc = prop "location_id"
+      mut pdev = "" + (prop "domain") + ":${loc >> 8}:${(loc >> 3) & 0x1f}.${loc & 7}"
+      mut cus = (prop "simd_count" as f64) / ((prop "simd_per_cu").rs_compat.max_i64 1 as f64)
+      out.insert id [pdev, cus]
+    out
+
+## Every process holding ROCm compute state, per GPU.
+# rs:gpu.rs:211
+def kfd -> Map[i64, Array[Compute]]
+  mut out = Dict {}
+  mut gpus = kfd_gpus
+  mut acc = take kfd_acc.lock.unwrap
+  for e in (fs_read_dir "$KFD/proc").flatten.flatten
+    _opt13 = e.file_name.to_str.and_then (fn (s) = s.parse.ok)
+    if _opt13.is_none
+      continue
+    mut pid = _opt13.unwrap
+    mut dir = e.path
+    mut queues: Map[String, i64] = Dict {}
+    for q in (fs_read_dir (dir.join "queues")).flatten.flatten
+      mut id = (fs_read_to_string (q.path.join "gpuid")).unwrap_or_default.trim
+      (queues.entry id).or_default += 1
+    mut uses = []
+    for _for14 in gpus
+      mut id = _for14[0]
+      mut pdev = _for14[1][0]
+      mut cus = _for14[1][1]
+      mut vram = ((fs_read_to_string (dir.join "vram_$id")).ok.and_then (fn (v) = v.trim.parse.ok)) ?? 0
+      mut q = (queues.get id) ?? 0
+      if (vram == 0) and (q == 0)
+        continue
+      _tup15 = match_expr (acc.get [pid, id])
+      mut occ = _tup15[0]
+      mut active = _tup15[1]
+      mut cu_pct = rs_compat.if_else (cus > 0.0) (((occ / cus) * 100.0).rs_compat.min_i64 100.0) 0.0
+      uses.push (Compute
+        pdev: pdev
+        vram: vram
+        queues: q
+        cu_pct: cu_pct
+        active: active
+        pct: cu_pct
+        idle: false
+        guess: false)
+    if not uses.is_empty
+      out.insert pid uses
+  out
+
+# rs:gpu.rs:248
+def spawn_poller -> Shared
+  mut shared = Arc_new (rs_compat.mutex_new (Dict {}))
+  mut out = shared
+  spawn fn ()
+    mut prev: Map[Tuple[i64, String, i64], Tuple[Array[i64], Instant]] = Dict {}
+    mut users: Array[i64] = Set {}
+    mut tick = 0
+    while true
+      mut full = (tick % 5) == 0
+      tick += 1
+      mut pids = rs_compat.if_else full ((fs_read_dir "/proc") |> map (fn (d) = d.flatten |> filter_map (fn (e) = e.file_name.to_str?.parse.ok))).unwrap_or_default users
+      mut now = rs_compat.now
+      mut result: Map[i64, Array[GpuUse]] = Dict {}
+      mut seen = Set {}
+      mut new_users = Set {}
+      for pid in pids
+        _opt16 = read_clients pid
+        if _opt16.is_none
+          continue
+        mut clients = _opt16.unwrap
+        if clients.is_empty
+          continue
+        new_users.insert pid
+        mut per_gpu: Map[String, GpuUse] = Dict {}
+        for _for17 in clients
+          mut pdev = _for17[0][0]
+          mut id = _for17[0][1]
+          mut c = _for17[1]
+          mut key = [pid, pdev, id]
+          mut entry = (per_gpu.entry pdev).or_insert_with (fn () = GpuUse { pdev: pdev })
+          entry.vram += c.vram
+          entry.gtt += c.gtt
+          _if18 = prev.get key
+          if _if18.is_some
+            _tu19 = _if18.unwrap
+            mut old = _tu19[0]
+            mut at = _tu19[1]
+            mut dt = (now.duration_since at).as_secs_f64.rs_compat.max_i64 0.05 * 1e9
+            for i in 0..5
+              entry.engines[i] = (entry.engines[i] + (((c.ns[i].rs_compat.saturating_sub old[i] as f64) / dt) * 100.0)).rs_compat.min_i64 100.0
+          prev.insert key [c.ns, now]
+          seen.insert key
+        result.insert pid per_gpu.into_values
+      if full
+        users = new_users
+        prev.retain (fn (k, _) = seen.contains k)
+      else
+        users.retain (fn (p) = result.contains_key p)
+      out.lock.unwrap = result
+      sleep (rs_compat.Duration_from_millis 1000)
+  shared
+

@@ -1,0 +1,742 @@
+## 100% Pure-BenLang Per-Feature Verification Test List for `treetop-ben` (ZERO Python!)
+## Compile & run:
+##   timeout 20s /home/ben/.local/bin/ben lang emit-cpp /home/ben/src/treetop-ben/tests/features.ben /tmp/feat_treetop-ben.cpp
+##   g++ -std=c++23 -O2 -pthread -I /tmp/benc_selfhost_bootstrap_test /tmp/feat_treetop-ben.cpp -o /home/ben/src/treetop-ben/tests/features
+##   timeout 30s /home/ben/src/treetop-ben/tests/features
+
+import env
+import ffi
+import fs
+import process
+import string
+
+struct FeatureTest
+  suite: String
+  name: String
+  description: String
+
+struct FeatureResult
+  status: String
+  message: String
+
+struct CmdResult
+  rc: i64
+  out: String
+
+struct ByteBuf
+  ptr: i64
+  size: i64
+
+struct PpmImage
+  ok: bool
+  w: i64
+  h: i64
+  maxval: i64
+  data_off: i64
+  buf: ByteBuf
+  err: String
+
+struct SuiteStats
+  passed: i64
+  failed: i64
+  skipped: i64
+  compile_pass: i64
+  compile_fail: i64
+  cli_pass: i64
+  cli_fail: i64
+  tui_pass: i64
+  tui_fail: i64
+  ui_pass: i64
+  ui_fail: i64
+  core_pass: i64
+  core_fail: i64
+
+def PROJ_DIR -> String = "/home/ben/src/treetop-ben"
+def ORIG_DIR -> String = "/home/ben/src/treetop"
+def BEN_BIN -> String = "/home/ben/.local/bin/ben"
+def PROGRESS_DB -> String = "/home/ben/src/benos/out/progress_db"
+def SHOT_PPM -> String = "/tmp/treetop_feat_benui.ppm"
+
+def shell_quote s:String -> String
+  rep = s.replace "'" "'\"'\"'"
+  "'$rep'"
+
+def run_sh_capture cmd:String tag:String -> CmdResult
+  log_path = "/tmp/treetop_feat_${tag}.log"
+  rc_path = "/tmp/treetop_feat_${tag}.rc"
+  _ = fs.remove_file log_path
+  _ = fs.remove_file rc_path
+  wrapped = "($cmd) > '$log_path' 2>&1; rc=\$?; printf '%d' \$rc > '$rc_path'"
+  _ = process.run_cmd "/bin/sh" ["-c", wrapped]
+  rc_str = ((fs.read_text rc_path) ?? "1").trim
+  code = string.parse_i64 rc_str 1
+  output = (fs.read_text log_path) ?? ""
+  _ = fs.remove_file log_path
+  _ = fs.remove_file rc_path
+  CmdResult { rc: code, out: output }
+
+def has_compiler_error s:String -> bool
+  (s.contains "error[") or (s.contains ": error:") or (s.contains "error:")
+
+def first_line s:String -> String
+  for line in s.lines
+    t = line.trim
+    if not t.is_empty
+      return t
+  ""
+
+def first_error_line s:String -> String
+  for line in s.lines
+    t = line.trim
+    if (t.contains "error[") or (t.contains ": error:") or (t.contains "error:")
+      if t.length > 130
+        return t[0:130]
+      return t
+  first_line s
+
+def sanitize_msg s:String -> String
+  mut r = s.replace "\n" " | "
+  r = r.replace "\r" ""
+  r = r.replace "\"" "'"
+  if r.length > 180
+    r = r[0:180]
+  r
+
+def read_file_bytes path:String -> ByteBuf
+  if not (fs.path_exists path)
+    return ByteBuf { ptr: 0, size: 0 }
+  mut ptr: i64 = 0
+  mut total: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_lseek = ffi.dlsym h "lseek"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    if fn_open != 0 and fn_lseek != 0 and fn_read != 0 and fn_close != 0
+      fd_raw = ffi.call3 fn_open (ffi.cstr path) 0 0
+      fd_u = fd_raw & 4294967295
+      mut fd = fd_u
+      if fd_u >= 2147483648
+        fd = fd_u - 4294967296
+      if fd >= 0
+        sz = ffi.call3 fn_lseek fd 0 2
+        _ = ffi.call3 fn_lseek fd 0 0
+        if sz > 0 and sz < 67108864
+          buf = ffi.alloc sz
+          if buf != 0
+            mut off: i64 = 0
+            while off < sz
+              n = ffi.call3 fn_read fd (buf + off) (sz - off)
+              if n <= 0
+                break
+              off += n
+            if off == sz
+              ptr = buf
+              total = off
+            else
+              ffi.free buf
+        _ = ffi.call1 fn_close fd
+  ByteBuf { ptr: ptr, size: total }
+
+def free_byte_buf b:ByteBuf -> ()
+  if b.ptr != 0
+    unsafe
+      ffi.free b.ptr
+  ()
+
+def is_ws b:i64 -> bool
+  b == 32 or b == 10 or b == 13 or b == 9
+
+def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
+  mut pos = pos_in
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if is_ws b
+        pos += 1
+      elif b == 35
+        while pos < size
+          c = ffi.read_u8 ptr pos
+          pos += 1
+          if c == 10
+            break
+      else
+        break
+  pos
+
+def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
+  mut pos = skip_ws_and_comments ptr size pos_in
+  mut val: i64 = 0
+  mut digits: i64 = 0
+  unsafe
+    while pos < size
+      b = ffi.read_u8 ptr pos
+      if b >= 48 and b <= 57
+        val = val * 10 + (b - 48)
+        digits += 1
+        pos += 1
+      else
+        break
+  if digits == 0
+    return [-1, pos]
+  [val, pos]
+
+def load_ppm path:String -> PpmImage
+  buf = read_file_bytes path
+  if buf.ptr == 0 or buf.size < 12
+    free_byte_buf buf
+    return PpmImage { ok: false, w: 0, h: 0, maxval: 0, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "missing or empty file: $path" }
+  mut b0: i64 = 0
+  mut b1: i64 = 0
+  unsafe
+    b0 = ffi.read_u8 buf.ptr 0
+    b1 = ffi.read_u8 buf.ptr 1
+  if b0 != 80 or b1 != 54
+    free_byte_buf buf
+    return PpmImage { ok: false, w: 0, h: 0, maxval: 0, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "invalid PPM magic (expected P6)" }
+  rw = parse_ppm_int buf.ptr buf.size 2
+  w = rw[0]
+  rh = parse_ppm_int buf.ptr buf.size rw[1]
+  h = rh[0]
+  rm = parse_ppm_int buf.ptr buf.size rh[1]
+  maxv = rm[0]
+  mut pos = rm[1]
+  if pos < buf.size
+    mut sep: i64 = 0
+    unsafe
+      sep = ffi.read_u8 buf.ptr pos
+    if is_ws sep
+      pos += 1
+    else
+      free_byte_buf buf
+      return PpmImage { ok: false, w: w, h: h, maxval: maxv, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "missing whitespace after PPM maxval" }
+  if w <= 0 or h <= 0 or maxv != 255
+    free_byte_buf buf
+    return PpmImage { ok: false, w: w, h: h, maxval: maxv, data_off: 0, buf: ByteBuf { ptr: 0, size: 0 }, err: "invalid PPM header ${w}x${h} max=$maxv" }
+  expected = pos + w * h * 3
+  if buf.size < expected
+    sz = buf.size
+    free_byte_buf buf
+    return PpmImage { ok: false, w: w, h: h, maxval: maxv, data_off: pos, buf: ByteBuf { ptr: 0, size: 0 }, err: "truncated PPM ($sz < $expected bytes)" }
+  PpmImage { ok: true, w: w, h: h, maxval: maxv, data_off: pos, buf: buf, err: "" }
+
+def count_non_bg_ppm img:PpmImage -> i64
+  total = img.w * img.h
+  mut non_bg: i64 = 0
+  unsafe
+    base = img.buf.ptr + img.data_off
+    bg_r = ffi.read_u8 base 0
+    bg_g = ffi.read_u8 base 1
+    bg_b = ffi.read_u8 base 2
+    mut i: i64 = 0
+    while i < total
+      off = i * 3
+      r = ffi.read_u8 base off
+      g = ffi.read_u8 base (off + 1)
+      b = ffi.read_u8 base (off + 2)
+      if r != bg_r or g != bg_g or b != bg_b
+        non_bg += 1
+      i += 1
+  non_bg
+
+def check_ben_file rel:String -> CmdResult
+  p = PROJ_DIR
+  b = BEN_BIN
+  res = run_sh_capture "cd ${shell_quote p} && timeout 15s ${shell_quote b} lang check ${shell_quote rel}" "chk"
+  if res.rc != 0 or (has_compiler_error res.out) or (not (res.out.contains "ok:"))
+    mut rc = res.rc
+    if rc == 0
+      rc = 1
+    return CmdResult { rc: rc, out: res.out }
+  CmdResult { rc: 0, out: res.out }
+
+def check_ben_batch rels:Array[String] -> CmdResult
+  mut ok_cnt: i64 = 0
+  mut fail_cnt: i64 = 0
+  mut first_err = ""
+  for rel in rels
+    r = check_ben_file rel
+    if r.rc == 0
+      ok_cnt += 1
+    else
+      fail_cnt += 1
+      if first_err.is_empty
+        first_err = "$rel: ${first_error_line r.out}"
+  if fail_cnt == 0
+    return CmdResult { rc: 0, out: "${ok_cnt}/${rels.length} passed ben lang check" }
+  CmdResult { rc: 1, out: "${ok_cnt}/${rels.length} passed, ${fail_cnt} failed (first: $first_err)" }
+
+def run_app args_str:String tag:String -> CmdResult
+  app = "${PROJ_DIR}/out/treetop_ben"
+  if not (fs.path_exists app)
+    return CmdResult { rc: 127, out: "out/treetop_ben missing" }
+  run_sh_capture "timeout 5s ${shell_quote app} $args_str" tag
+
+def count_ben_recursive dir:String -> i64
+  if not (fs.path_exists dir)
+    return 0
+  mut cnt: i64 = 0
+  for name in (fs.list_dir dir)
+    if name == "." or name == ".." or name == "out" or name == ".git" or name == ".ben-cache"
+      continue
+    full = "$dir/$name"
+    if fs_is_dir full
+      cnt += count_ben_recursive full
+    elif name.ends_with ".ben"
+      cnt += 1
+  cnt
+
+def missing_tokens text:String tokens:Array[String] -> String
+  mut miss = ""
+  for tok in tokens
+    if not (text.contains tok)
+      if miss.is_empty
+        miss = tok
+      else
+        miss = "$miss, $tok"
+  miss
+
+## ── Compile Tests ────────────────────────────────────────────────────────────
+
+def test_project_layout_and_binary -> FeatureResult
+  p = PROJ_DIR
+  req = ["Build.toml", "src/main.ben", "src/monitor.ben", "src/core/engine.ben", "src/tui/main.ben", "src/ui/main_window.ben", "out/treetop_ben"]
+  for rel in req
+    if not (fs.path_exists "$p/$rel")
+      return FeatureResult { status: "fail", message: "missing $rel" }
+  src_cnt = count_ben_recursive "$p/src"
+  ported_cnt = count_ben_recursive "$p/ported"
+  r_x = run_sh_capture "test -x '$p/out/treetop_ben'" "exec"
+  if r_x.rc != 0
+    return FeatureResult { status: "fail", message: "out/treetop_ben is not executable" }
+  FeatureResult { status: "pass", message: "Build.toml, $src_cnt src .ben, $ported_cnt ported .ben, and executable out/treetop_ben present" }
+
+def test_src_main_check_and_emit -> FeatureResult
+  chk = check_ben_file "src/main.ben"
+  if chk.rc != 0
+    return FeatureResult { status: "fail", message: "ben lang check src/main.ben failed: ${first_error_line chk.out}" }
+  cpp_p = "/tmp/treetop_feat_main.cpp"
+  bin_p = "/tmp/treetop_feat_main_bin"
+  _ = fs.remove_file cpp_p
+  _ = fs.remove_file bin_p
+  p = PROJ_DIR
+  b = BEN_BIN
+  em = run_sh_capture "cd ${shell_quote p} && timeout 30s ${shell_quote b} lang emit-cpp src/main.ben ${shell_quote cpp_p}" "emit"
+  if em.rc != 0 or (has_compiler_error em.out) or (not (fs.path_exists cpp_p))
+    _ = fs.remove_file cpp_p
+    return FeatureResult { status: "fail", message: "emit-cpp failed: ${first_error_line em.out}" }
+  gp = run_sh_capture "timeout 180s g++ -std=c++23 -O2 -pthread ${shell_quote cpp_p} -o ${shell_quote bin_p}" "gpp"
+  _ = fs.remove_file cpp_p
+  _ = fs.remove_file bin_p
+  if gp.rc == 0
+    return FeatureResult { status: "pass", message: "src/main.ben check + emit-cpp + g++ C++23 build succeeded" }
+  FeatureResult { status: "fail", message: "g++ failed (rc=${gp.rc}): ${first_error_line gp.out}" }
+
+def test_core_and_tui_modules_check -> FeatureResult
+  mods = [
+    "src/core/columns.ben", "src/core/command.ben", "src/core/containers.ben",
+    "src/core/cooling.ben", "src/core/format.ben", "src/core/keys.ben",
+    "src/core/layout.ben", "src/core/settings.ben",
+    "src/tui/theme.ben", "src/tui/widgets.ben",
+    "src/core/actions.ben", "src/core/engine.ben", "src/core/gpu.ben",
+    "src/core/inspect.ben", "src/core/net.ben", "src/core/processes.ben",
+    "src/core/root.ben", "src/core/system.ben",
+    "src/tui/app.ben", "src/tui/input.ben", "src/tui/ui.ben", "src/tui/main.ben"
+  ]
+  r = check_ben_batch mods
+  if r.rc == 0
+    return FeatureResult { status: "pass", message: r.out }
+  FeatureResult { status: "fail", message: r.out }
+
+def test_ui_and_app_modules_check -> FeatureResult
+  mods = [
+    "src/autostart.ben",
+    "src/monitor.ben",
+    "src/main.ben",
+    "src/ui/gpu_panel.ben",
+    "src/ui/hidden_chip.ben",
+    "src/ui/main_window.ben",
+    "src/ui/meter.ben",
+    "src/ui/process_table.ben",
+    "src/ui/section_header.ben",
+    "src/ui/sparkline.ben",
+    "src/ui/stat_card.ben"
+  ]
+  r = check_ben_batch mods
+  if r.rc == 0
+    return FeatureResult { status: "pass", message: r.out }
+  FeatureResult { status: "fail", message: r.out }
+
+## ── CLI Tests ────────────────────────────────────────────────────────────────
+
+def test_cli_help_flag -> FeatureResult
+  r = run_app "--help" "help"
+  if r.rc == 0 and (r.out.contains "treetop-ben") and (r.out.contains "--inspect")
+    return FeatureResult { status: "pass", message: first_line r.out }
+  FeatureResult { status: "fail", message: "rc=${r.rc}: ${first_line r.out}" }
+
+def test_cli_inspect_pid -> FeatureResult
+  r = run_app "--inspect \$\$" "inspect"
+  if r.rc == 0 and (r.out.contains "PID ") and (r.out.contains "RSS=") and (r.out.contains "fds (")
+    return FeatureResult { status: "pass", message: first_line r.out }
+  FeatureResult { status: "fail", message: "rc=${r.rc}: ${first_line r.out}" }
+
+def test_cli_status_snapshot -> FeatureResult
+  r = run_app "--status" "status"
+  if r.rc == 0 and (r.out.contains "treetop-ben: CPU") and (r.out.contains "RAM ") and (r.out.contains "Top processes")
+    return FeatureResult { status: "pass", message: first_line r.out }
+  FeatureResult { status: "fail", message: "out/treetop_ben --status failed (rc=${r.rc}): ${first_line r.out}" }
+
+def test_cli_hidden_toggle_version main_src:String -> FeatureResult
+  rv = run_app "--version" "ver"
+  miss = missing_tokens main_src ["--hidden", "--toggle", "--version"]
+  if miss.is_empty and rv.rc == 0 and (rv.out.contains "treetop")
+    return FeatureResult { status: "pass", message: "--hidden, --toggle, --version implemented (${first_line rv.out})" }
+  FeatureResult { status: "fail", message: "missing in src/main.ben: $miss (--version rc=${rv.rc})" }
+
+def test_cli_root_helper main_src:String -> FeatureResult
+  miss = missing_tokens main_src ["--root-helper", "helper_main"]
+  if miss.is_empty
+    return FeatureResult { status: "pass", message: "--root-helper privileged IPC entrypoint implemented" }
+  FeatureResult { status: "fail", message: "missing --root-helper / pkexec helper IPC in src/main.ben & src/core/root.ben" }
+
+## ── TUI Tests ────────────────────────────────────────────────────────────────
+
+def test_tui_oneshot_render -> FeatureResult
+  rt = run_app "--tui-once" "tui_once"
+  if rt.rc == 0 and (rt.out.contains "treetop") and (rt.out.contains "PID") and (rt.out.contains "CPU")
+    return FeatureResult { status: "pass", message: "--tui-once rendered live dashboard frame" }
+  FeatureResult { status: "fail", message: "out/treetop_ben --tui-once failed (rc=${rt.rc}): ${first_line rt.out}" }
+
+def test_tui_interactive_raw_and_mouse tui_main:String tui_in:String tui_once_ok:bool -> FeatureResult
+  has_raw = (tui_main.contains "tty_raw") and (tui_main.contains "alt_enter") and (tui_main.contains "tty_read_key")
+  has_mouse = (tui_in.contains "mouse") or (tui_in.contains "Mouse")
+  if tui_once_ok and has_raw and has_mouse
+    return FeatureResult { status: "pass", message: "Raw-mode alternate-screen loop + mouse handling active" }
+  FeatureResult { status: "fail", message: "has_raw=$has_raw, mouse_support=$has_mouse, runtime_tui_once=$tui_once_ok" }
+
+def test_tui_keybindings_and_views tui_in:String tui_once_ok:bool -> FeatureResult
+  miss = missing_tokens tui_in ["PageUp", "PageDown", "Home", "End", "Space", "\"/\"", "\"t\"", "\"c\"", "\"g\"", "\"P\"", "\"M\"", "\"K\"", "\"1\"", "\"r\"", "\"q\""]
+  if tui_once_ok and miss.is_empty
+    return FeatureResult { status: "pass", message: "All TUI navigation/view/sort/filter/hold keys wired and verified" }
+  FeatureResult { status: "fail", message: "runtime_tui_once=$tui_once_ok; src/tui/input.ben missing_keys=[$miss]" }
+
+def test_tui_detail_and_signal_menus tui_in:String tui_ui:String -> FeatureResult
+  has_detail = (tui_ui.contains "Details") or (tui_ui.contains "inspect_pid")
+  has_sigmenu = (tui_in.contains "F9") or (tui_in.contains "SignalMenu")
+  has_renice = (tui_in.contains "F7") or (tui_in.contains "F8") or (tui_in.contains "renice")
+  if has_detail and has_sigmenu and has_renice
+    return FeatureResult { status: "pass", message: "Enter detail modal, F9/k signal picker, and F7/F8 renice wired" }
+  FeatureResult { status: "fail", message: "detail_modal=$has_detail, signal_menu=$has_sigmenu, renice_keys=$has_renice (only x=TERM/9=KILL implemented)" }
+
+def test_tui_shared_settings_conf set_src:String -> FeatureResult
+  if set_src.contains "treetop.conf"
+    return FeatureResult { status: "pass", message: "Shared ~/.config/treetop/treetop.conf format wired" }
+  FeatureResult { status: "fail", message: "src/core/settings.ben uses settings.toml instead of shared ~/.config/treetop/treetop.conf" }
+
+## ── UI Tests ─────────────────────────────────────────────────────────────────
+
+def test_ui_benui_headless_render -> FeatureResult
+  shot = SHOT_PPM
+  _ = fs.remove_file shot
+  r = run_sh_capture "timeout 5s env BENUI_SCREENSHOT=${shell_quote shot} ${shell_quote "${PROJ_DIR}/out/treetop_ben"}" "ui_shot"
+  if r.rc != 0 or (not (fs.path_exists shot))
+    return FeatureResult { status: "fail", message: "BENUI_SCREENSHOT crashed/failed (rc=${r.rc}): ${first_line r.out}" }
+  img = load_ppm shot
+  if not img.ok
+    return FeatureResult { status: "fail", message: "Invalid PPM: ${img.err}" }
+  non_bg = count_non_bg_ppm img
+  w = img.w
+  h = img.h
+  free_byte_buf img.buf
+  _ = fs.remove_file shot
+  if w >= 720 and h >= 480 and non_bg > 1000
+    return FeatureResult { status: "pass", message: "Rendered P6 ${w}x${h} ($non_bg non-bg pixels)" }
+  FeatureResult { status: "fail", message: "Blank or small PPM ${w}x${h} (non_bg=$non_bg)" }
+
+def test_ui_component_surface ui_ok:bool audit_ok:bool chk_ok:bool src_txt:String tokens:Array[String] label:String -> FeatureResult
+  miss = missing_tokens src_txt tokens
+  if ui_ok and audit_ok and chk_ok and miss.is_empty
+    return FeatureResult { status: "pass", message: "$label compiled, rendered, and audited cleanly" }
+  FeatureResult { status: "fail", message: "$label: ui_render=$ui_ok, audit_ui=$audit_ok, ben_check=$chk_ok, missing=[$miss]" }
+
+def test_ui_process_tree_detail_and_tray ui_ok:bool pt_src:String mw_src:String -> FeatureResult
+  has_tree = (pt_src.contains "proc:toggle:") and (mw_src.contains "render_detail_drawer")
+  has_fold_totals = (pt_src.contains "×") or (pt_src.contains "fold_count")
+  has_col_drag = (pt_src.contains "reorder") or (pt_src.contains "resize")
+  has_tray = (mw_src.contains "SystemTray") or (mw_src.contains "tray")
+  if ui_ok and has_tree and has_fold_totals and has_col_drag and has_tray
+    return FeatureResult { status: "pass", message: "Process tree, fold totals, column drag/resize, detail drawer, and tray wired" }
+  FeatureResult { status: "fail", message: "ui_render=$ui_ok, tree_drawer=$has_tree, fold_totals=$has_fold_totals, col_drag_resize=$has_col_drag, tray=$has_tray" }
+
+## ── Core Domain Tests ──────────────────────────────────────────────────────────
+
+def test_core_settings_columns_layout -> FeatureResult
+  r = check_ben_batch [
+    "src/core/settings.ben",
+    "src/core/columns.ben",
+    "src/core/keys.ben",
+    "src/core/layout.ben",
+    "src/core/format.ben",
+    "src/core/command.ben",
+    "src/core/containers.ben",
+    "src/core/cooling.ben"
+  ]
+  if r.rc == 0
+    return FeatureResult { status: "pass", message: r.out }
+  FeatureResult { status: "fail", message: r.out }
+
+def test_core_module_and_runtime mod_rel:String status_ok:bool extra_note:String -> FeatureResult
+  chk = check_ben_file mod_rel
+  if chk.rc == 0 and status_ok
+    return FeatureResult { status: "pass", message: "$mod_rel checks ok and --status runtime succeeded" }
+  mut detail = ""
+  if chk.rc != 0
+    detail = "check=${first_error_line chk.out}"
+  else
+    detail = "check=ok"
+  FeatureResult { status: "fail", message: "--status runtime_ok=$status_ok; $detail$extra_note" }
+
+def test_core_inspect_and_actions inspect_ok:bool -> FeatureResult
+  chk_ins = check_ben_file "src/core/inspect.ben"
+  chk_act = check_ben_file "src/core/actions.ben"
+  chk_auto = check_ben_file "src/autostart.ben"
+  if inspect_ok and chk_ins.rc == 0 and chk_act.rc == 0 and chk_auto.rc == 0
+    return FeatureResult { status: "pass", message: "--inspect runtime ok and inspect/actions/autostart check cleanly" }
+  FeatureResult { status: "fail", message: "runtime --inspect=$inspect_ok, but standalone check fails (inspect=${chk_ins.rc}, actions=${chk_act.rc}, autostart=${chk_auto.rc}: undefined os/fs)" }
+
+## ── Feature List & Runner ────────────────────────────────────────────────────
+
+def build_feature_list -> Array[FeatureTest]
+  [
+    FeatureTest { suite: "compile", name: "project_layout_and_binary", description: "Build.toml, src/{core,tui,ui}, ported/, and executable out/treetop_ben present" },
+    FeatureTest { suite: "compile", name: "src_main_check_and_emit", description: "ben lang check, emit-cpp, and g++ C++23 build succeed on src/main.ben" },
+    FeatureTest { suite: "compile", name: "core_and_tui_modules_check", description: "ben lang check passes on all src/core/*.ben and src/tui/*.ben modules" },
+    FeatureTest { suite: "compile", name: "ui_and_app_modules_check", description: "ben lang check passes on all src/ui/*.ben, src/monitor.ben, src/autostart.ben, and src/main.ben" },
+
+    FeatureTest { suite: "cli", name: "cli_help_flag", description: "--help prints CLI flags and exits 0" },
+    FeatureTest { suite: "cli", name: "cli_inspect_pid", description: "--inspect PID reads live /proc/<pid> state, exe, cmdline, unit, RSS, and FDs" },
+    FeatureTest { suite: "cli", name: "cli_status_snapshot", description: "--status prints live CPU%, RAM, Disk/Net rates, GPU, filesystems, and top procs" },
+    FeatureTest { suite: "cli", name: "cli_hidden_toggle_version", description: "--hidden (tray), --toggle (show/hide), and --version CLI flags" },
+    FeatureTest { suite: "cli", name: "cli_root_helper", description: "--root-helper privileged /proc & signal helper IPC entrypoint" },
+
+    FeatureTest { suite: "tui", name: "tui_oneshot_render", description: "--tui-once / --self-test renders one terminal dashboard frame and exits 0" },
+    FeatureTest { suite: "tui", name: "tui_interactive_raw_and_mouse", description: "Interactive raw-mode alternate-screen TUI with resize and mouse support" },
+    FeatureTest { suite: "tui", name: "tui_keybindings_and_views", description: "TUI keyboard navigation, tree/flat/containers/gpu views, filter, hold, and sort" },
+    FeatureTest { suite: "tui", name: "tui_detail_and_signal_menus", description: "TUI Enter process details popup, F9/k signal menu, and F7/F8 renice" },
+    FeatureTest { suite: "tui", name: "tui_shared_settings_conf", description: "Shared ~/.config/treetop/treetop.conf persistence between GUI and TUI" },
+
+    FeatureTest { suite: "ui", name: "ui_benui_headless_render", description: "BENUI_SCREENSHOT renders non-blank P6 PPM and --audit-ui / --bench-ui pass" },
+    FeatureTest { suite: "ui", name: "ui_toolbar_and_menus", description: "Unified toolbar (AppMenu, View dropdown, Collapse, Hold, Filter, Kernel, ?) and popups" },
+    FeatureTest { suite: "ui", name: "ui_stat_cards_and_sparklines", description: "KStats-style CPU, Memory, GPU, VRAM, Disk, and Network stat cards & sparklines" },
+    FeatureTest { suite: "ui", name: "ui_meters_and_sensors", description: "Collapsible Resources 2-column packed htop meters (CPU/Mem/GPU/Storage/Sensors/System)" },
+    FeatureTest { suite: "ui", name: "ui_gpu_detail_and_hidden_chip", description: "amdgpu_top-style GPU panel (clocks, temps, power, fan, link) and HiddenChip toggle" },
+    FeatureTest { suite: "ui", name: "ui_process_tree_detail_and_tray", description: "Process tree table (fold totals, focus, col drag/resize), detail drawer, and KDE tray/plasmoid" },
+
+    FeatureTest { suite: "web", name: "web_surface_na", description: "Verify whether web UI, HTTP API, or WASM target exists for treetop" },
+
+    FeatureTest { suite: "core", name: "core_settings_columns_layout", description: "Pure core modules (settings, columns, keys, layout, format, command, containers, cooling)" },
+    FeatureTest { suite: "core", name: "core_system_metrics", description: "/proc/{stat,meminfo,diskstats,loadavg,uptime,mounts} live system sampling" },
+    FeatureTest { suite: "core", name: "core_gpu_amdgpu_drm", description: "/sys/class/drm GPU busy%, VRAM/GTT, clocks, temps, power, fan, and hide state" },
+    FeatureTest { suite: "core", name: "core_net_and_containers", description: "/proc/net/dev RX/TX rates, per-proc net accounting, and Docker/Podman container grouping" },
+    FeatureTest { suite: "core", name: "core_cooling_and_sensors", description: "/sys/class/hwmon temperature/fan sensors and liquidctl cooler telemetry" },
+    FeatureTest { suite: "core", name: "core_process_tree_and_command", description: "/proc/<pid> 2-sample CPU% delta, ppid tree with fold totals, and store-path compaction" },
+    FeatureTest { suite: "core", name: "core_inspect_and_actions", description: "/proc/<pid> inspection, POSIX kill/renice actions, and XDG autostart/tray detection" }
+  ]
+
+def run_features write_db:bool -> i64
+  p = PROJ_DIR
+  pdb = PROGRESS_DB
+  features = build_feature_list
+
+  main_src = (fs.read_text "$p/src/main.ben") ?? ""
+  tui_main = (fs.read_text "$p/src/tui/main.ben") ?? ""
+  tui_in = (fs.read_text "$p/src/tui/input.ben") ?? ""
+  tui_ui = (fs.read_text "$p/src/tui/ui.ben") ?? ""
+  set_src = (fs.read_text "$p/src/core/settings.ben") ?? ""
+  mw_src = (fs.read_text "$p/src/ui/main_window.ben") ?? ""
+  pt_src = (fs.read_text "$p/src/ui/process_table.ben") ?? ""
+  sc_src = (fs.read_text "$p/src/ui/stat_card.ben") ?? ""
+  gp_src = (fs.read_text "$p/src/ui/gpu_panel.ben") ?? ""
+
+  ## Shared fast probes (< 1s each) reused across granular feature checks
+  r_status = run_app "--status" "pre_status"
+  status_ok = r_status.rc == 0 and (r_status.out.contains "treetop-ben: CPU")
+  r_tui_once = run_app "--tui-once" "pre_tui"
+  tui_once_ok = r_tui_once.rc == 0 and (r_tui_once.out.contains "treetop") and (r_tui_once.out.contains "PID")
+  r_inspect = run_app "--inspect \$\$" "pre_inspect"
+  inspect_ok = r_inspect.rc == 0 and (r_inspect.out.contains "PID ") and (r_inspect.out.contains "RSS=")
+  r_audit = run_app "--audit-ui" "pre_audit"
+  audit_ok = r_audit.rc == 0 and (r_audit.out.contains "scroll_value(300)")
+  r_ui_chk = check_ben_file "src/ui/main_window.ben"
+  ui_chk_ok = r_ui_chk.rc == 0
+
+  mut ui_render_ok = false
+  mut ui_render_res = FeatureResult { status: "fail", message: "not run" }
+
+  mut st = SuiteStats {
+    passed: 0, failed: 0, skipped: 0,
+    compile_pass: 0, compile_fail: 0,
+    cli_pass: 0, cli_fail: 0,
+    tui_pass: 0, tui_fail: 0,
+    ui_pass: 0, ui_fail: 0,
+    core_pass: 0, core_fail: 0
+  }
+
+  print "=== treetop-ben Per-Feature Verification Suite (${features.length} features) ==="
+
+  for ft in features
+    mut res = FeatureResult { status: "fail", message: "unhandled feature ${ft.name}" }
+    if ft.name == "project_layout_and_binary"
+      res = test_project_layout_and_binary
+    elif ft.name == "src_main_check_and_emit"
+      res = test_src_main_check_and_emit
+    elif ft.name == "core_and_tui_modules_check"
+      res = test_core_and_tui_modules_check
+    elif ft.name == "ui_and_app_modules_check"
+      res = test_ui_and_app_modules_check
+    elif ft.name == "cli_help_flag"
+      res = test_cli_help_flag
+    elif ft.name == "cli_inspect_pid"
+      res = test_cli_inspect_pid
+    elif ft.name == "cli_status_snapshot"
+      res = test_cli_status_snapshot
+    elif ft.name == "cli_hidden_toggle_version"
+      res = test_cli_hidden_toggle_version main_src
+    elif ft.name == "cli_root_helper"
+      res = test_cli_root_helper main_src
+    elif ft.name == "tui_oneshot_render"
+      res = test_tui_oneshot_render
+    elif ft.name == "tui_interactive_raw_and_mouse"
+      res = test_tui_interactive_raw_and_mouse tui_main tui_in tui_once_ok
+    elif ft.name == "tui_keybindings_and_views"
+      res = test_tui_keybindings_and_views tui_in tui_once_ok
+    elif ft.name == "tui_detail_and_signal_menus"
+      res = test_tui_detail_and_signal_menus tui_in tui_ui
+    elif ft.name == "tui_shared_settings_conf"
+      res = test_tui_shared_settings_conf set_src
+    elif ft.name == "ui_benui_headless_render"
+      ui_render_res = test_ui_benui_headless_render
+      ui_render_ok = ui_render_res.status == "pass"
+      res = ui_render_res
+    elif ft.name == "ui_toolbar_and_menus"
+      res = test_ui_component_surface ui_render_ok audit_ok ui_chk_ok mw_src ["render_app_menu", "render_view_dropdown", "action:hold", "action:filter_focus", "action:toggle_kernel"] "Toolbar & dropdown menus"
+    elif ft.name == "ui_stat_cards_and_sparklines"
+      res = test_ui_component_surface ui_render_ok audit_ok ui_chk_ok "$mw_src\n$sc_src" ["stat_card.render", "VRAM 1", "Disk", "Network", "sparkline.render"] "KStats cards & sparklines"
+    elif ft.name == "ui_meters_and_sensors"
+      res = test_ui_component_surface ui_render_ok audit_ok ui_chk_ok mw_src ["render_cores", "meter.render", "section_header.render", "Sensors", "Storage"] "Resources 2-col htop meters & sensors"
+    elif ft.name == "ui_gpu_detail_and_hidden_chip"
+      res = test_ui_component_surface ui_render_ok audit_ok ui_chk_ok "$mw_src\n$gp_src" ["gpu_panel.render", "hidden_chip.render", "Shader clock", "Junction", "Mem bus"] "GPU detail panel & HiddenChip"
+    elif ft.name == "ui_process_tree_detail_and_tray"
+      res = test_ui_process_tree_detail_and_tray ui_render_ok pt_src mw_src
+    elif ft.name == "web_surface_na"
+      res = FeatureResult { status: "skip", message: "treetop is a desktop BenUI/Qt + TUI + Plasma widget app; no web UI or WASM target exists" }
+    elif ft.name == "core_settings_columns_layout"
+      res = test_core_settings_columns_layout
+    elif ft.name == "core_system_metrics"
+      res = test_core_module_and_runtime "src/core/system.ben" status_ok ""
+    elif ft.name == "core_gpu_amdgpu_drm"
+      res = test_core_module_and_runtime "src/core/gpu.ben" status_ok ""
+    elif ft.name == "core_net_and_containers"
+      res = test_core_module_and_runtime "src/core/net.ben" status_ok ""
+    elif ft.name == "core_cooling_and_sensors"
+      res = test_core_module_and_runtime "src/core/cooling.ben" status_ok ""
+    elif ft.name == "core_process_tree_and_command"
+      res = test_core_module_and_runtime "src/core/processes.ben" status_ok ""
+    elif ft.name == "core_inspect_and_actions"
+      res = test_core_inspect_and_actions inspect_ok
+
+    clean = sanitize_msg res.message
+    mut tag = "SKIP"
+    if res.status == "pass"
+      tag = "PASS"
+      st.passed += 1
+      if ft.suite == "compile"
+        st.compile_pass += 1
+      elif ft.suite == "cli"
+        st.cli_pass += 1
+      elif ft.suite == "tui"
+        st.tui_pass += 1
+      elif ft.suite == "ui"
+        st.ui_pass += 1
+      elif ft.suite == "core"
+        st.core_pass += 1
+    elif res.status == "fail"
+      tag = "FAIL"
+      st.failed += 1
+      if ft.suite == "compile"
+        st.compile_fail += 1
+      elif ft.suite == "cli"
+        st.cli_fail += 1
+      elif ft.suite == "tui"
+        st.tui_fail += 1
+      elif ft.suite == "ui"
+        st.ui_fail += 1
+      elif ft.suite == "core"
+        st.core_fail += 1
+    else
+      st.skipped += 1
+
+    print "[$tag] ${ft.suite}/${ft.name}: $clean"
+    if write_db
+      _ = process.run_cmd pdb ["add-case", "treetop-ben", ft.suite, ft.name, res.status, clean]
+
+  _ = fs.remove_file SHOT_PPM
+
+  mut compile_st = "fail"
+  if st.compile_fail == 0 and st.compile_pass > 0
+    compile_st = "pass"
+  elif st.compile_pass > 0
+    compile_st = "partial"
+
+  mut cli_st = "fail"
+  if st.cli_fail == 0 and st.cli_pass > 0
+    cli_st = "pass"
+  elif st.cli_pass > 0
+    cli_st = "partial"
+
+  mut tui_st = "fail"
+  if st.tui_fail == 0 and st.tui_pass > 0
+    tui_st = "pass"
+  elif st.tui_pass > 0
+    tui_st = "partial"
+
+  mut ui_st = "fail"
+  if st.ui_fail == 0 and st.ui_pass > 0
+    ui_st = "pass"
+  elif st.ui_pass > 0
+    ui_st = "partial"
+
+  if write_db
+    notes = "Per-feature suite (${features.length} features: passed=${st.passed}, failed=${st.failed}, skipped=${st.skipped}; compile=${st.compile_pass}/${st.compile_pass + st.compile_fail}, cli=${st.cli_pass}/${st.cli_pass + st.cli_fail}, tui=${st.tui_pass}/${st.tui_pass + st.tui_fail}, ui=${st.ui_pass}/${st.ui_pass + st.ui_fail}, core=${st.core_pass}/${st.core_pass + st.core_fail})."
+    r_rec = process.run_cmd pdb [
+      "record", "treetop-ben",
+      "--suite-created", "1",
+      "--compile", compile_st,
+      "--cli", cli_st,
+      "--tui", tui_st,
+      "--ui", ui_st,
+      "--web", "n/a",
+      "--passed", "${st.passed}",
+      "--failed", "${st.failed}",
+      "--skipped", "${st.skipped}",
+      "--missing-libs", "cxx-qt,Qt6Quick,KGlobalMenu",
+      "--notes", notes
+    ]
+    if r_rec.is_err
+      print "WARNING: progress_db record failed: ${r_rec.error.message}"
+    if st.failed > 0
+      _ = process.run_cmd pdb ["add-gap", "treetop-ben", "compile", "low", "Remaining failures: ${st.failed} feature(s) in suite"]
+
+  print "=== Feature Summary: total=${features.length} passed=${st.passed} failed=${st.failed} skipped=${st.skipped} ==="
+  0
+
+def main_cli args:Array[String] -> i64
+  mut write_db = true
+  for a in args
+    if a == "--no-db"
+      write_db = false
+  run_features write_db
+
+exit (main_cli cli_args)

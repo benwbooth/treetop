@@ -1,0 +1,63 @@
+## Direct 1-to-1 port of treetop/crates/core/src/actions.rs
+## Native POSIX process signals (`kill`) and priority (`setpriority`) via FFI — zero CLI deps!
+import ffi
+
+struct SignalDef
+  num: i64
+  name: String
+  desc: String
+
+def signal_list -> Array[SignalDef]
+  [
+    SignalDef { num: 15, name: "TERM", desc: "Terminate gracefully" },
+    SignalDef { num: 9, name: "KILL", desc: "Force kill" },
+    SignalDef { num: 1, name: "HUP", desc: "Hangup / reload" },
+    SignalDef { num: 2, name: "INT", desc: "Interrupt" },
+    SignalDef { num: 3, name: "QUIT", desc: "Quit" },
+    SignalDef { num: 19, name: "STOP", desc: "Pause process" },
+    SignalDef { num: 18, name: "CONT", desc: "Resume process" },
+    SignalDef { num: 10, name: "USR1", desc: "User signal 1" },
+    SignalDef { num: 12, name: "USR2", desc: "User signal 2" },
+    SignalDef { num: 6, name: "ABRT", desc: "Abort" },
+    SignalDef { num: 14, name: "ALRM", desc: "Alarm" },
+    SignalDef { num: 28, name: "WINCH", desc: "Window change" },
+  ]
+
+def signal_name sig:i64 -> String
+  for s in signal_list
+    if s.num == sig
+      return s.name
+  "$sig"
+
+def posix_kill pid:i64 sig:i64 -> bool
+  mut ok = false
+  unsafe
+    h = ffi.dlopen ""
+    fn_k = ffi.dlsym h "kill"
+    if fn_k != 0
+      rc = (ffi.call2 fn_k pid sig) & 4294967295
+      ok = rc == 0
+  ok
+
+def posix_setpriority pid:i64 nice_val:i64 -> bool
+  mut ok = false
+  unsafe
+    h = ffi.dlopen ""
+    fn_sp = ffi.dlsym h "setpriority"
+    if fn_sp != 0
+      rc = (ffi.call3 fn_sp 0 pid nice_val) & 4294967295
+      ok = rc == 0
+  ok
+
+def send_signal pid:i64 sig:i64 -> String
+  if pid <= 1 and sig != 18 and sig != 19
+    return "Refusing to signal PID $pid"
+  sname = signal_name sig
+  if posix_kill pid sig
+    return "SIG$sname sent to PID $pid"
+  "Failed to send SIG$sname to PID $pid (permission denied or exited)"
+
+def renice pid:i64 nice_val:i64 -> String
+  if posix_setpriority pid nice_val
+    return "Set nice=$nice_val on PID $pid"
+  "Failed to set nice=$nice_val on PID $pid (permission denied)"

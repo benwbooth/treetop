@@ -1,0 +1,783 @@
+## Auto-ported from ProcessTable.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import QtQuick . Layouts
+# qml_import Fmt.js as Fmt
+# qml:ProcessTable.qml:10 (FocusScope)
+ui.FocusScope
+  id = table
+  mut monitor: Any = None
+  mut font: font = None
+  mut textColor: String = None
+  mut dimColor: String = None
+  mut baseColor: String = None
+  mut altColor: String = None
+  mut highlightColor: String = None
+  mut highlightTextColor: String = None
+  mut sortKey: String = "cpu"
+  mut sortDesc: bool = true
+  mut view: String = "tree"
+  mut currentKey: String = ""
+  mut currentPid: i64 = 0
+  mut tagged: Any = ({ }
+  mut letterHandler: Any = null
+  mut focusPid: i64 = 0
+  tipsBlocked: bool = menu.opened or columnMenu.opened or tipHold.running or !tipGate.armed
+  # qml:ProcessTable.qml:32 (TipGate)
+  ui.TipGate
+    id = tipGate
+  mut scrollShown: bool = false
+  # qml:ProcessTable.qml:35
+  def flashScrollbars -> Any
+    { scrollShown = true; scrollbarHide.restart() }
+  # qml:ProcessTable.qml:36 (Timer)
+  ui.Timer
+    id = scrollbarHide
+    interval = 1200
+    onTriggered = table.scrollShown = false
+  # qml:ProcessTable.qml:37 (Timer)
+  ui.Timer
+    id = tipHold
+    interval = 1200
+  # qml:ProcessTable.qml:38
+  def holdTips -> Any
+    { tipHold.restart(); touched() }
+  mut restoreKey: String = ""
+  mut restoreY: i64 = 0
+  mut restoreX: i64 = 0
+  mut restored: bool = false
+  scrollY: i64 = list.contentY - list.originY
+  # qml:ProcessTable.qml:49
+  def relY -> Any
+    { return list.contentY - list.originY }
+  # qml:ProcessTable.qml:50
+  def setRelY y:Any -> Any
+    { const maxY = Math.max(0, rows.count * rowHeight - list.height) list.contentY = list.originY + Math.max(0, Math.min(maxY, y)) }
+  scrollX: i64 = list.contentX
+  # signal scrollMoved()
+  # qml:ProcessTable.qml:56
+  def toggleFocus pid:Any -> Any
+    { if(pid > 0) monitor.set_focus(focusPid == = pid ? 0 : pid) }
+  mut hiddenColumns: Any = []
+  mut shortenStorePaths: bool = true
+  mut tintColumns: bool = true
+  tintColors: Any = ({ cpu : "#43c96b", time : "#43c96b", mem : "#d6b23e", res : "#d6b23e", virt : "#d6b23e", shr : "#d6b23e", gpu : "#c06fd8", vram : "#d070a8", ior : "#4fb3d9", iow : "#4fb3d9", net : "#4f8fe0" }
+  tintKeys: Any = tintColumns ? fixedColumns.map(c => c.key).filter(k => tintColors[k] != = undefined) :[]
+  mut storeStyle: String = "compact"
+  onStoreStyleChanged = maxLineChars = 0
+  effectiveStoreStyle: String = shortenStorePaths ? storeStyle : "full"
+  onEffectiveStoreStyleChanged = if(monitor) monitor.set_store_style(effectiveStoreStyle)
+  onMonitorChanged = if(monitor) { monitor.set_store_style(effectiveStoreStyle) monitor.set_palette(darkBase, String(textColor)) }
+  frozen: bool = listHover.hovered or interacting.running
+  onFrozenChanged = if(monitor) monitor.set_frozen(frozen)
+  # qml:ProcessTable.qml:86 (Timer)
+  ui.Timer
+    id = interacting
+    interval = 3000
+  # qml:ProcessTable.qml:87
+  def touched -> Any
+    { interacting.restart() }
+  # signal notice(string text)
+  # signal showDetails(int pid)
+  cw: i64 = cwProbe.implicitWidth > 0 ? cwProbe.implicitWidth / 100 : fm.advanceWidth("0")
+  # qml:ProcessTable.qml:95 (Text)
+  ui.Label
+    id = cwProbe
+    visible = false
+    font = table.font
+    text = "0".repeat(100)
+  rowHeight: i64 = Math.ceil(fm.height) + 3
+  # qml:ProcessTable.qml:97 (FontMetrics)
+  ui.FontMetrics
+    id = fm
+    font = table.font
+  columns: Any = monitor ? JSON.parse(monitor.columns()) :[]
+  cellIndex: Any = { const m = { } for(const c of columns) if(c.cell != = null and c.cell != = undefined) m[c.key] = c.cell return m }
+  mut showContainerColumn: bool = true
+  forcedColumns: Any = view == = "gpu" ?["gpu", "vram", "gpus", "engines"] :[]
+  mut widthOverride: Any = ({ }
+  mut columnOrder: Any = []
+  columnsEff: Any = { const rank =(c, i) => c.key == = "command" ? 1e9 :(columnOrder.indexOf(c.key) >= 0 ? columnOrder.indexOf(c.key) : 1e6 + i) return columns.map((c, i) =>({ c : c, r : rank(c, i) })).sort((a, b) => a.r - b.r).map(x => x.c.chars > 0 and widthOverride[x.c.key] ? Object.assign({ }, x.c, { chars : widthOverride[x.c.key] }) : x.c) }
+  # qml:ProcessTable.qml:121
+  def moveColumn key:Any beforeKey:Any -> Any
+    { if(key == = beforeKey or key == = "command") return const order = columnsEff.map(c => c.key).filter(k => k != = "command" and k != = key) const at = beforeKey ? order.indexOf(beforeKey) : - 1 if(at >= 0) order.splice(at, 0, key); else order.push(key) columnOrder = order }
+  mut dragKey: String = ""
+  mut dragX: i64 = 0
+  dropTarget: Any = { if(!dragKey) return null const cx = dragX + list.contentX for(const c of fixedColumns) { const st = columnStart[c.key] const left = 4 + st.at * cw, mid = left +(c.chars + 1) * cw / 2 if(cx < mid) return { before : c.key, x : left - 2 } } return { before : "", x : 4 + fixedChars * cw - 2 } }
+  visibleColumns: Any = columnsEff.filter(c => c.key == = "command" or forcedColumns.indexOf(c.key) >= 0 or((!c.optional or showContainerColumn) and hiddenColumns.indexOf(c.key) < 0))
+  # qml:ProcessTable.qml:146
+  def toggleColumn key:Any -> Any
+    { const h = hiddenColumns.slice() const i = h.indexOf(key) if(i >= 0) h.splice(i, 1); else h.push(key) hiddenColumns = h }
+  # qml:ProcessTable.qml:153
+  def colWidth c:Any -> Any
+    { return c.chars > 0 ?(c.chars + 1) * cw : Math.max(20 * cw, list.contentWidth - fixedWidth) }
+  fixedWidth: i64 = fixedChars * cw
+  fixedChars: i64 = { let n = 0 for(const c of visibleColumns) if(c.chars > 0) n += c.chars + 1 return n }
+  fixedColumns: Any = visibleColumns.filter(c => c.chars > 0)
+  dividerXs: Any = { const xs =[] let n = 0 for(const c of fixedColumns) { n += c.chars + 1; xs.push(4 + n * cw - cw * 0.5) } return xs }
+  mut dividerColor: String = Qt.rgba(textColor.r, textColor.g, textColor.b, 0.10)
+  columnStart: Any = { const m = { } let n = 0 for(const c of fixedColumns) { m[c.key] = { at : n, chars : c.chars }; n += c.chars + 1 } return m }
+  # qml:ProcessTable.qml:180
+  def cellFor r:Any k:Any -> Any
+    { const i = cellIndex[k] if(i == = undefined) return "" const arr = r.cellArr or String(r.cells or "").split("\u0001") return arr[i] or "" }
+  # qml:ProcessTable.qml:188
+  def colAt x:Any -> Any
+    { const idx = Math.floor((x - 4) / cw) for(const c of fixedColumns) { const st = columnStart[c.key] if(st and idx >= st.at and idx < st.at + c.chars + 1) return c } return null }
+  # qml:ProcessTable.qml:198
+  def autoFitColumns -> Any
+    { const w = { } for(const c of fixedColumns) w[c.key] = c.title.length + 1 for(let i = 0; i < rows.count; i + +) { const r = rows.get(i) for(const c of fixedColumns) { const n = String(cellFor(r, c.key)).length if(n > w[c.key]) w[c.key] = n } } const o = Object.assign({ }, widthOverride) for(const k in w) o[k] = Math.max(2, Math.min(60, w[k])) widthOverride = o }
+  # qml:ProcessTable.qml:212
+  def setColumnChars key:Any chars:Any -> Any
+    { const o = Object.assign({ }, widthOverride) o[key] = Math.max(2, Math.min(80, Math.round(chars))) widthOverride = o }
+  # qml:ProcessTable.qml:219
+  def heat f:Any -> Any
+    { f = Math.max(0, Math.min(1, f)) return f < 0.5 ? Qt.rgba(0.26 + f * 1.3, 0.79, 0.42 - f * 0.4, 1) : Qt.rgba(0.91, 0.79 -(f - 0.5) * 1.1, 0.22 -(f - 0.5) * 0.2, 1) }
+  # qml:ProcessTable.qml:227
+  def pad t:Any c:Any -> Any
+    { t = String(t) if(t.length > c.chars) t = t.slice(0, c.chars - 1) + "…" return(c.right ? t.padStart(c.chars) : t.padEnd(c.chars)) + " " }
+  darkBase: bool = baseColor.hslLightness < 0.5
+  paletteKey: String = darkBase + "|" + textColor
+  onPaletteKeyChanged = if(monitor) monitor.set_palette(darkBase, String(textColor))
+  maxRowCommand: i64 = 500
+  # qml:ProcessTable.qml:242
+  def prettyCommand command:Any exe:Any -> Any
+    { return monitor ? monitor.pretty_command(command, exe) : "" }
+  # qml:ProcessTable.qml:246 (ListModel)
+  ui.ListModel
+    id = rows
+  mut keys: Any = []
+  mut maxLineChars: i64 = 0
+  onViewChanged = maxLineChars = 0
+  onShortenStorePathsChanged = maxLineChars = 0
+  # qml:ProcessTable.qml:256
+  def currentRow -> Any
+    { return keys.indexOf(currentKey) }
+  # qml:ProcessTable.qml:257
+  def select i:Any reveal:Any -> Any
+    { if(i < 0 or i >= rows.count) return currentKey = keys[i] currentPid = rows.get(i).pid if(reveal) { const y = i * rowHeight if(y < relY()) setRelY(y) else if(y + rowHeight > relY() + list.height) setRelY(y + rowHeight - list.height) } }
+  userScrolling: bool = list.moving or list.flicking or ksV.active or ksH.active
+  # qml:ProcessTable.qml:270
+  def applyDiff d:Any -> Any
+    { applyDiffAnchored(d) if(!restored and d.count > 0) { const i = keys.indexOf(restoreKey) if(i >= 0) select(i, false) setRelY(restoreY) list.contentX = list.clampX(restoreX) restored = true } }
+  # qml:ProcessTable.qml:281
+  def applyDiffAnchored d:Any -> Any
+    { const scrolling = userScrolling const ry = relY() const atTop = ry <= 0 let anchorKey = "", offset = 0 if(!scrolling and !atTop) { const sel = keys.indexOf(currentKey) const selOffset = sel >= 0 ? sel * rowHeight - ry : - 1 const top = Math.max(0, Math.min(keys.length - 1, Math.floor(ry / rowHeight))) if(selOffset >= 0 and selOffset < list.height) { anchorKey = currentKey; offset = selOffset } else if(keys.length) { anchorKey = keys[top]; offset = top * rowHeight - ry } } const oldSel = keys.indexOf(currentKey) const k = keys let longest = maxLineChars for(const[i, row] of d.changed) { if(i < rows.count) rows.set(i, row); else rows.append(row) k[i] = row.key const n = row.prefix.length + 2 + Math.min(maxRowCommand + 2,(row.cmdText or "").length) +(row.container ? row.container.length + 6 : 0) if(n > longest) longest = n } if(longest != = maxLineChars) maxLineChars = longest if(rows.count > d.count) rows.remove(d.count, rows.count - d.count) k.length = d.count if(d.count > 0 and(currentKey == = "" or k.indexOf(currentKey) < 0)) { select(Math.min(Math.max(0, oldSel), d.count - 1), false) } if(atTop and !scrolling) { setRelY(0) } else if(anchorKey != = "") { const i = k.indexOf(anchorKey) if(i >= 0 and Math.abs(i * rowHeight - offset - relY()) > 0.5) setRelY(i * rowHeight - offset) } }
+  # qml:ProcessTable.qml:326 (Timer)
+  ui.Timer
+    interval = 700
+    repeat = true
+    running = rows.count > 0
+    onTriggered = { if(table.userScrolling or rows.count == = 0) return if(list.indexAt(10, list.contentY + 2) >= 0 or list.indexAt(10, list.contentY + list.height / 2) >= 0) return console.warn("treetop: list showed no rows; contentY", list.contentY, "originY", list.originY, "contentHeight", list.contentHeight, "rows", rows.count, "— recovering") list.forceLayout() const i = Math.max(0, table.currentRow()) table.setRelY(i * table.rowHeight - list.height / 3) }
+  # qml:ProcessTable.qml:339
+  def selectedPids -> Any
+    { const t = Object.keys(tagged).map(Number).filter(p => p > 0) return t.length > 0 ? t :(currentPid > 0 ?[currentPid] :[]) }
+  # qml:ProcessTable.qml:344
+  def signalSelected sig:Any -> Any
+    { const pids = selectedPids() if(pids.length == = 0) return notice(monitor.send_signal(pids.join(","), sig)) tagged =({ }) }
+  # qml:ProcessTable.qml:351
+  def renice delta:Any -> Any
+    { if(currentPid <= 0 or currentRow() < 0) return const r = rows.get(currentRow()) const nice = Math.max(- 20, Math.min(19, r.ni + delta)) notice(monitor.renice(selectedPids().join(","), nice)) }
+  # qml:ProcessTable.qml:358
+  def toggleCurrent -> Any
+    { if(currentRow() < 0) return const r = rows.get(currentRow()) if(r.hasChildren) monitor.toggle(r.key) }
+  # qml:ProcessTable.qml:364
+  def setCollapsed collapsed:Any -> Any
+    { if(currentRow() < 0) return const r = rows.get(currentRow()) if(r.hasChildren and r.expanded == = collapsed) monitor.toggle(r.key) }
+  # qml:ProcessTable.qml:370
+  def refreshRows -> Any
+    { monitor.refresh() }
+  # qml:ProcessTable.qml:372
+  def sortBy key:Any -> Any
+    { if(key == = sortKey) sortDesc = !sortDesc else { sortKey = key; sortDesc = !(key == = "user" or key == = "command" or key == = "pid" or key == = "container" or key == = "gpus") } monitor.set_sort(sortKey, sortDesc) }
+  # qml:ProcessTable.qml:378
+  def openMenu x:Any y:Any -> Any
+    { menu.openAt(table, x, y) }
+  # qml:ProcessTable.qml:382 (ColumnLayout)
+  ui.Column
+    anchors.fill = parent
+    spacing = 0
+    # qml:ProcessTable.qml:388 (Rectangle)
+    ui.Rect
+      id = headerBar
+      Layout.fillWidth = true
+      implicitHeight = table.rowHeight + 3
+      color = "#2e9e5b"
+      # qml:ProcessTable.qml:395 (MouseArea)
+      ui.MouseArea
+        anchors.fill = parent
+        z = - 1
+        hoverEnabled = true
+        acceptedButtons = Qt.NoButton
+        onPositionChanged = (m) => { if(table.dragKey and !(m.buttons & Qt.LeftButton)) table.dragKey = "" }
+      # qml:ProcessTable.qml:403 (Rectangle)
+      ui.Rect
+        z = 4
+        visible = table.dropTarget != = null
+        x = table.dropTarget ? table.dropTarget.x - list.contentX : 0
+        width = 3
+        height = parent.height
+        color = "#e0c14f"
+      # qml:ProcessTable.qml:411 (MouseArea)
+      ui.MouseArea
+        anchors.fill = parent
+        acceptedButtons = Qt.RightButton
+        onClicked = (mouse) => { const p = mapToItem(table, mouse.x, mouse.y); columnMenu.openAt(table, p.x, p.y) }
+      clip = true
+      # qml:ProcessTable.qml:418 (Rectangle)
+      ui.Rect
+        z = 2
+        anchors.right = parent.right
+        height = parent.height
+        width = colBtn.implicitWidth + 12
+        color = colHover.hovered ? "#57c785" : "#2e9e5b"
+        # qml:ProcessTable.qml:424 (Text)
+        ui.Label
+          id = colBtn
+          anchors.centerIn = parent
+          text = table.hiddenColumns.length > 0 ? "⋯ columns (" + table.hiddenColumns.length + " hidden)" : "⋯ columns"
+          font.family = table.font.family
+          font.pointSize = table.font.pointSize
+          font.bold = true
+          color = "#0d1a12"
+        # qml:ProcessTable.qml:433 (HoverHandler)
+        ui.HoverHandler
+          id = colHover
+          cursorShape = Qt.PointingHandCursor
+        # qml:ProcessTable.qml:434 (TapHandler)
+        ui.MouseArea
+          onTapped = { const p = parent.mapToItem(table, 0, parent.height); columnMenu.openAt(table, p.x, p.y) }
+        ToolTip.visible = colHover.hovered and !table.tipsBlocked
+        ToolTip.delay = 500
+        ToolTip.text = "Choose which columns to show (you can also right-click any column header)."
+      # qml:ProcessTable.qml:439 (Repeater)
+      ui.List
+        model = table.dividerXs.length
+        # qml:ProcessTable.qml:441 (Rectangle)
+        ui.Rect
+          x = table.dividerXs[index] - list.contentX
+          y = 3
+          width = 1
+          height = parent.height - 6
+          color = Qt.rgba(0, 0, 0, 0.25)
+      # qml:ProcessTable.qml:451 (Repeater)
+      ui.List
+        model = table.dividerXs.length
+        # qml:ProcessTable.qml:453 (MouseArea)
+        ui.MouseArea
+          z = 3
+          col: Any = table.fixedColumns[index]
+          x = table.dividerXs[index] - list.contentX - 5
+          width = 10
+          height = parent.height
+          cursorShape = Qt.SplitHCursor
+          hoverEnabled = true
+          preventStealing = true
+          onPositionChanged = (m) => { if(!pressed or !col) return const start = table.columnStart[col.key] if(!start) return const px = x + m.x + list.contentX -(4 + start.at * table.cw) table.setColumnChars(col.key, px / table.cw - 0.5) }
+          onDoubleClicked = table.autoFitColumns()
+          # qml:ProcessTable.qml:471 (Rectangle)
+          ui.Rect
+            anchors.centerIn = parent
+            width = 2
+            height = parent.height - 4
+            radius = 1
+            visible = parent.containsMouse or parent.pressed
+            color = "#0d1a12"
+          ToolTip.visible = containsMouse and !pressed and !table.tipsBlocked
+          ToolTip.delay = 800
+          ToolTip.text = "Drag to resize · double-click to fit all columns"
+      # qml:ProcessTable.qml:484 (Row)
+      ui.Row
+        x = - list.contentX
+        anchors.verticalCenter = parent.verticalCenter
+        # qml:ProcessTable.qml:487 (Repeater)
+        ui.List
+          model = table.visibleColumns
+          # qml:ProcessTable.qml:489 (Rectangle)
+          ui.Rect
+            width = table.colWidth(modelData)
+            height = table.rowHeight + 3
+            color = modelData.key == = table.sortKey ? "#57c785" :(hh.hovered ? "#3bb06b" : "transparent")
+            # qml:ProcessTable.qml:493 (Text)
+            ui.Label
+              anchors.fill = parent
+              anchors.leftMargin = 4
+              anchors.rightMargin = table.cw - 4
+              verticalAlignment = Text.AlignVCenter
+              horizontalAlignment = modelData.right ? Text.AlignRight : Text.AlignLeft
+              text = modelData.title +(modelData.key == = table.sortKey ?(table.sortDesc ? "▾" : "▴") : "")
+              font.family = table.font.family
+              font.pointSize = table.font.pointSize
+              font.bold = true
+              color = "#0d1a12"
+              elide = Text.ElideRight
+            # qml:ProcessTable.qml:506 (HoverHandler)
+            ui.HoverHandler
+              id = hh
+            ToolTip.visible = hh.hovered and !table.tipsBlocked
+            ToolTip.delay = 600
+            ToolTip.timeout = 20000
+            ToolTip.text = "<b>" + modelData.title + "</b><br>" + modelData.tip + "<br><br><i>Click to sort, drag to move, right-click to choose columns.</i>"
+            opacity = table.dragKey == = modelData.key ? 0.45 : 1
+            # qml:ProcessTable.qml:514 (MouseArea)
+            ui.MouseArea
+              anchors.fill = parent
+              cursorShape = table.dragKey ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+              acceptedButtons = Qt.LeftButton | Qt.RightButton
+              preventStealing = true
+              mut pressX: i64 = 0
+              mut dragged: bool = false
+              onPressed = (mouse) => { pressX = mouse.x; dragged = false }
+              onPositionChanged = (mouse) => { if(!(pressed and(mouse.buttons & Qt.LeftButton)) or modelData.key == = "command") return if(!dragged and Math.abs(mouse.x - pressX) > 8) { dragged = true; table.dragKey = modelData.key } if(dragged) table.dragX = mapToItem(headerBar, mouse.x, 0).x }
+              onReleased = (mouse) => { if(dragged) { const t = table.dropTarget if(t) table.moveColumn(modelData.key, t.before) table.dragKey = "" } }
+              onCanceled = table.dragKey = ""
+              Component.onDestruction = if(table.dragKey == = modelData.key) table.dragKey = ""
+              onClicked = (mouse) => { if(dragged) return if(mouse.button == = Qt.RightButton) { const p = mapToItem(table, mouse.x, mouse.y) columnMenu.openAt(table, p.x, p.y) } else { table.sortBy(modelData.key == = "command" ? "pid" :(modelData.key == = "engines" ? "gpu" : modelData.key)) } }
+    # qml:ProcessTable.qml:552 (ListView)
+    ui.List
+      id = list
+      Layout.fillWidth = true
+      Layout.fillHeight = true
+      clip = true
+      model = rows
+      focus = true
+      reuseItems = true
+      cacheBuffer = 400
+      boundsBehavior = Flickable.StopAtBounds
+      highlightFollowsCurrentItem = false
+      keyNavigationEnabled = false
+      ScrollBar.vertical:
+        # qml:ProcessTable.qml:565 (ScrollBar)
+        ui.ScrollBar
+          policy = ScrollBar.AsNeeded
+          opacity = table.scrollShown or list.moving or hovered or pressed ? 1 : 0 Behavior on
+          opacity:
+            duration = 200
+    ScrollBar.horizontal:
+      # qml:ProcessTable.qml:571 (ScrollBar)
+      ui.ScrollBar
+        id = hbar
+        policy = ScrollBar.AsNeeded
+        opacity = table.scrollShown or list.moving or hovered or pressed ? 1 : 0 Behavior on
+        opacity:
+          duration = 200
+  contentWidth = Math.max(width, table.fixedWidth + 8 +(table.maxLineChars + 4) * table.cw)
+  flickableDirection = Flickable.AutoFlickIfNeeded
+  # qml:ProcessTable.qml:581 (Item)
+  ui.Box
+    parent = list
+    anchors.fill = parent
+    z = 5
+    # qml:ProcessTable.qml:585 (Repeater)
+    ui.List
+      model = table.dividerXs.length
+      # qml:ProcessTable.qml:587 (Rectangle)
+      ui.Rect
+        x = table.dividerXs[index] - list.contentX
+        width = 1
+        height = parent.height
+        color = table.dividerColor
+  onContentYChanged = table.scrollMoved()
+  onContentXChanged = table.scrollMoved()
+  onMovingChanged = if(moving) { table.flashScrollbars(); table.touched() }
+  # qml:ProcessTable.qml:600 (Connections)
+  ui.Connections
+    target = ksV
+    # qml:ProcessTable.qml:600
+    def onWheel -> Any
+      { table.flashScrollbars(); table.touched() }
+  # qml:ProcessTable.qml:601 (Connections)
+  ui.Connections
+    target = ksH
+    # qml:ProcessTable.qml:601
+    def onWheel -> Any
+      { table.flashScrollbars(); table.touched() }
+  # qml:ProcessTable.qml:602 (HoverHandler)
+  ui.HoverHandler
+    id = listHover
+  flickDeceleration = 1400
+  maximumFlickVelocity = 30000
+  wheelRows: i64 = 6
+  touchGain: i64 = 1.8
+  # qml:ProcessTable.qml:610 (KineticScroll)
+  ui.KineticScroll
+    id = ksV
+    view = list
+    step = table.rowHeight * 6
+    sideStep = table.cw * 10
+  # qml:ProcessTable.qml:616 (KineticScroll)
+  ui.KineticScroll
+    id = ksH
+    view = list
+    orientation = Qt.Horizontal
+    sideStep = table.cw * 10
+  # qml:ProcessTable.qml:622
+  def clampY y:Any -> Any
+    { return ksV.clampY(y) }
+  # qml:ProcessTable.qml:623
+  def clampX x:Any -> Any
+    { return ksV.clampX(x) }
+  # qml:ProcessTable.qml:624
+  def glideX dx:Any -> Any
+    { ksV.glideX(dx) }
+  delegate:
+    # qml:ProcessTable.qml:626 (Rectangle)
+    ui.Rect
+      id = rowItem
+      mut index: i64 = None
+      mut key: String = None
+      mut pid: i64 = None
+      mut depth: i64 = None
+      mut prefix: String = None
+      mut hasChildren: bool = None
+      mut expanded: bool = None
+      mut group: bool = None
+      mut user: String = None
+      mut pri: i64 = None
+      mut ni: i64 = None
+      mut virt: i64 = None
+      mut res: i64 = None
+      mut shr: i64 = None
+      mut state: String = None
+      mut cpu: i64 = None
+      mut mem: i64 = None
+      mut time: i64 = None
+      mut container: String = None
+      mut engine: String = None
+      mut name: String = None
+      mut command: String = None
+      mut exe: String = None
+      mut kernel: bool = None
+      mut count: i64 = None
+      mut containerRoot: bool = None
+      mut gpu: i64 = None
+      mut vram: i64 = None
+      mut gpus: String = None
+      mut gpuEngines: String = None
+      mut ioR: i64 = None
+      mut ioW: i64 = None
+      mut netRx: i64 = None
+      mut netTx: i64 = None
+      mut aggCount: i64 = None
+      mut cells: String = None
+      mut colors: String = None
+      mut cmdHtml: String = None
+      mut cmdText: String = None
+      cellArr: Any = cells.split("\u0001")
+      colorArr: Any = colors.split("\u0001")
+      current: bool = key == = table.currentKey
+      isTagged: bool = !!table.tagged[pid]
+      mut exited: bool = None
+      rowFont: font = Qt.font({ family : table.font.family, pointSize : table.font.pointSize, strikeout : exited }
+      fg: String = current ? table.highlightTextColor :(kernel or exited ? table.dimColor : table.textColor)
+      chip: String = container.length > 0 and container != = "Host" ? Qt.hsla(Fmt.hue(container), 0.6, 0.55, 1) : "transparent"
+      showBadge: bool = chip.a > 0 and(group or(table.view != = "containers" and(containerRoot or table.view == = "flat" or table.view == = "gpu")))
+      width = list.contentWidth
+      height = table.rowHeight
+      color = current ? table.highlightColor :(group ? Qt.rgba(chip.r, chip.g, chip.b, 0.16) :(container.length > 0 ? Qt.tint(index % 2 ? table.altColor : table.baseColor, Qt.rgba(chip.r, chip.g, chip.b, 0.06)) :(index % 2 ? table.altColor : table.baseColor)))
+      # qml:ProcessTable.qml:688
+      def cell k:Any -> Any
+        { return table.cellFor(rowItem, k) }
+      # qml:ProcessTable.qml:689
+      def cellColor k:Any -> Any
+        { if(current) return table.highlightTextColor const c = colorArr[table.cellIndex[k]] return c ? c : fg }
+      # qml:ProcessTable.qml:694
+      def commandHtml -> Any
+        { return current ? Fmt.escape(cmdText.slice(0, table.maxRowCommand)) : cmdHtml }
+      # qml:ProcessTable.qml:698
+      def fixedHtml -> Any
+        { let out = "" for(const c of table.fixedColumns) { const txt = table.pad(cell(c.key), c) const col = cellColor(c.key) out += col == = fg ? Fmt.escape(txt) : "<font color='" + col + "'>" + Fmt.escape(txt) + "</font>" } return out.replace(/ / g, "&nbsp;") }
+      # qml:ProcessTable.qml:708 (Repeater)
+      ui.List
+        model = table.tintKeys
+        # qml:ProcessTable.qml:710 (Rectangle)
+        ui.Rect
+          mut modelData: String = None
+          col: Any = table.columnStart[modelData]
+          visible = col != = undefined and !rowItem.current
+          x = col ? 4 +(col.at - 0.4) * table.cw : 0
+          width = col ?(col.chars + 0.8) * table.cw : 0
+          height = rowItem.height
+          color = table.tintColors[modelData]
+          opacity = modelData == = "ior" or modelData == = "iow" or modelData == = "net" ? 0.14 : 0.08
+      # qml:ProcessTable.qml:724 (Repeater)
+      ui.List
+        model = ["cpu", "mem", "gpu"]
+        # qml:ProcessTable.qml:726 (Rectangle)
+        ui.Rect
+          mut modelData: String = None
+          col: Any = table.columnStart[modelData]
+          v: i64 = modelData == = "cpu" ? rowItem.cpu :(modelData == = "mem" ? rowItem.mem : rowItem.gpu)
+          frac: i64 = modelData == = "mem" ? Math.sqrt(Math.max(0, v) / 100) : Math.max(0, v) / 100
+          visible = col != = undefined and v > 0.05
+          x = col ? 4 + col.at * table.cw : 0
+          y = 2
+          height = rowItem.height - 4
+          width = col ? Math.max(2, Math.min(1, frac) * col.chars * table.cw) : 0
+          radius = 2
+          color = table.heat(frac)
+          opacity = rowItem.current ? 0.55 : 0.32
+      # qml:ProcessTable.qml:743 (Text)
+      ui.Label
+        id = fixedText
+        x = 4
+        width = table.fixedWidth
+        height = parent.height
+        verticalAlignment = Text.AlignVCenter
+        textFormat = Text.StyledText
+        text = rowItem.fixedHtml()
+        # qml:ProcessTable.qml:752 (HoverHandler)
+        ui.HoverHandler
+          id = cellHover
+        hoverCol: Any = cellHover.hovered ? table.colAt(cellHover.point.position.x + 4) : null
+        hoverFull: String = hoverCol ? String(rowItem.cell(hoverCol.key)) : ""
+        # qml:ProcessTable.qml:755 (Loader)
+        ui.Loader
+          active = fixedText.hoverCol != = null and fixedText.hoverFull.length > fixedText.hoverCol.chars and !table.tipsBlocked
+          sourceComponent:
+            # qml:ProcessTable.qml:757 (ToolTip)
+            ui.ToolTip
+              visible = true
+              delay = 400
+              x = cellHover.point.position.x + 12
+              y = rowItem.height + 2
+              text = fixedText.hoverCol ? fixedText.hoverCol.title + ": " + fixedText.hoverFull : ""
+              font = table.font
+        font = table.font
+        color = rowItem.fg
+        clip = true
+      # qml:ProcessTable.qml:771 (Row)
+      ui.Row
+        x = table.fixedWidth + 4
+        width = parent.width - x
+        height = parent.height
+        clip = true
+        spacing = 0
+        # qml:ProcessTable.qml:778 (Rectangle)
+        ui.Rect
+          width = 3
+          height = rowItem.height
+          color = rowItem.group ? "transparent" : rowItem.chip
+        # qml:ProcessTable.qml:782 (Item)
+        ui.Box
+          width = 3
+          height = 1
+        # qml:ProcessTable.qml:786 (Item)
+        ui.Box
+          canToggle: bool = rowItem.hasChildren and table.view != = "flat" and table.view != = "gpu"
+          width = treeLines.implicitWidth + arrow.width
+          height = rowItem.height
+          # qml:ProcessTable.qml:790 (Rectangle)
+          ui.Rect
+            anchors.fill = parent
+            anchors.margins = 1
+            radius = 3
+            visible = parent.canToggle and expHover.hovered
+            color = Qt.rgba(0.34, 0.71, 0.88, 0.18)
+          # qml:ProcessTable.qml:797 (Text)
+          ui.Label
+            id = treeLines
+            text = (rowItem.depth > 0 and table.view == = "containers" and rowItem.prefix == = "" ? "  " : "") + rowItem.prefix
+            font = table.font
+            color = rowItem.current ? table.highlightTextColor : table.dimColor
+            y = 0
+            transform:
+              # qml:ProcessTable.qml:807 (Scale)
+              ui.Scale
+                yScale = treeLines.implicitHeight > 0 ? rowItem.height / treeLines.implicitHeight : 1
+          # qml:ProcessTable.qml:809 (Text)
+          ui.Label
+            id = arrow
+            x = treeLines.implicitWidth
+            width = table.cw * 2
+            text = parent.canToggle ?(rowItem.expanded ? "▾" : "▸") : ""
+            font.family = table.font.family
+            font.pointSize = table.font.pointSize * 1.35
+            horizontalAlignment = Text.AlignHCenter
+            color = expHover.hovered ? "#56b6e0" : rowItem.fg
+            anchors.verticalCenter = parent.verticalCenter
+          # qml:ProcessTable.qml:823 (HoverHandler)
+          ui.HoverHandler
+            id = expHover
+            enabled = parent.canToggle
+            cursorShape = Qt.PointingHandCursor
+          # qml:ProcessTable.qml:828 (TapHandler)
+          ui.MouseArea
+            enabled = parent.canToggle
+            gesturePolicy = TapHandler.ReleaseWithinBounds
+            onTapped = (point) => { if(point.modifiers & Qt.ShiftModifier) table.monitor.set_subtree_expanded(rowItem.key, !rowItem.expanded) else table.monitor.toggle(rowItem.key) }
+          ToolTip.visible = canToggle and expHover.hovered and !table.tipsBlocked
+          ToolTip.delay = 900
+          ToolTip.text = (rowItem.expanded ? "Collapse" : "Expand") + " · Shift+click: everything below · keys: ← → (+ −), Shift+← → scrolls"
+        # qml:ProcessTable.qml:845 (Loader)
+        ui.Loader
+          active = rowItem.showBadge
+          visible = active
+          anchors.verticalCenter = parent.verticalCenter
+          sourceComponent:
+            # qml:ProcessTable.qml:849 (Rectangle)
+            ui.Rect
+              width = badge.implicitWidth + 10
+              height = rowItem.height - 3
+              radius = height / 2
+              color = Qt.rgba(rowItem.chip.r, rowItem.chip.g, rowItem.chip.b, 0.25)
+              border.color = rowItem.chip
+              # qml:ProcessTable.qml:855 (Text)
+              ui.Label
+                id = badge
+                anchors.centerIn = parent
+                text = "⬢ " + rowItem.container +(rowItem.engine and rowItem.engine != = "docker" ? " · " + rowItem.engine : "")
+                font.family = table.font.family
+                font.pointSize = table.font.pointSize - 1
+                font.bold = true
+                color = rowItem.current ? table.highlightTextColor : rowItem.chip
+        # qml:ProcessTable.qml:866 (Item)
+        ui.Box
+          width = rowItem.showBadge ? 6 : 0
+          height = 1
+        # qml:ProcessTable.qml:868 (Text)
+        ui.Label
+          visible = rowItem.aggCount > 0
+          text = "×" + rowItem.aggCount + " "
+          font.family = table.font.family
+          font.pointSize = table.font.pointSize
+          font.bold = true
+          color = rowItem.current ? table.highlightTextColor : "#56b6e0"
+          anchors.verticalCenter = parent.verticalCenter
+          # qml:ProcessTable.qml:876 (HoverHandler)
+          ui.HoverHandler
+            id = aggHover
+          ToolTip.visible = aggHover.hovered and !table.tipsBlocked
+          ToolTip.delay = 500
+          ToolTip.text = "Collapsed: CPU, memory, GPU, disk and network on this row are totals for these " + rowItem.aggCount + " processes (this one and everything below it)."
+        # qml:ProcessTable.qml:881 (Text)
+        ui.Label
+          text = rowItem.group or rowItem.exited ? Fmt.escape(rowItem.cmdText) : rowItem.commandHtml()
+          textFormat = Text.StyledText
+          font = rowItem.rowFont
+          color = rowItem.group ?(rowItem.current ? table.highlightTextColor : table.dimColor) : rowItem.fg
+          anchors.verticalCenter = parent.verticalCenter
+          # qml:ProcessTable.qml:894 (HoverHandler)
+          ui.HoverHandler
+            id = cmdHover
+            onHoveredChanged = if(!hovered) tipGrace.restart()
+          # qml:ProcessTable.qml:898 (Timer)
+          ui.Timer
+            id = tipGrace
+            interval = 350
+          # qml:ProcessTable.qml:899 (Loader)
+          ui.Loader
+            id = tipLoader
+            active = (cmdHover.hovered or tipGrace.running) and !rowItem.group and rowItem.command.length > 0 and !table.tipsBlocked
+            sourceComponent:
+              # qml:ProcessTable.qml:906 (ToolTip)
+              ui.ToolTip
+                visible = true
+                delay = 700
+                timeout = - 1
+                font = table.font
+                x = cmdHover.point.position.x + 18
+                y = tipLoader.parent ? tipLoader.parent.height + 6 : 0
+                contentItem:
+                  # qml:ProcessTable.qml:914 (Text)
+                  ui.Label
+                    textFormat = Text.StyledText
+                    font = table.font
+                    color = table.textColor
+                    wrapMode = Text.WrapAnywhere
+                    text = table.prettyCommand(rowItem.command, rowItem.exe) + "<br><br><font color='" + table.dimColor + "'>PID " + rowItem.pid + " · " + Fmt.escape(rowItem.user) +(rowItem.container ? " · ⬢ " + Fmt.escape(rowItem.container) : "") + "</font>"
+      # qml:ProcessTable.qml:928 (Rectangle)
+      ui.Rect
+        visible = rowItem.isTagged
+        width = 3
+        height = parent.height
+        color = "#e0c14f"
+      # qml:ProcessTable.qml:934 (MouseArea)
+      ui.MouseArea
+        anchors.fill = parent
+        z = - 1
+        acceptedButtons = Qt.LeftButton | Qt.RightButton
+        onPressed = (mouse) => { table.holdTips() table.select(rowItem.index, false) list.forceActiveFocus() if(mouse.button == = Qt.LeftButton and(mouse.modifiers & Qt.ControlModifier) and rowItem.pid > 0) { const t = Object.assign({ }, table.tagged) if(t[rowItem.pid]) delete t[rowItem.pid]; else t[rowItem.pid] = true table.tagged = t } }
+        onClicked = (mouse) => { if(mouse.button == = Qt.RightButton) { const p = mapToItem(table, mouse.x, mouse.y) table.openMenu(p.x, p.y) } }
+        onDoubleClicked = (mouse) => { if(rowItem.hasChildren and rowItem.group) table.monitor.toggle(rowItem.key) else table.toggleFocus(rowItem.pid) }
+  Keys.onPressed = (event) => { table.touched() const t = event.text if(event.key == = Qt.Key_Escape and table.dragKey) { table.dragKey = ""; event.accepted = true; return } if(event.key == = Qt.Key_Insert) { if(table.currentPid > 0) { const tg = Object.assign({ }, table.tagged) if(tg[table.currentPid]) delete tg[table.currentPid]; else tg[table.currentPid] = true table.tagged = tg } table.select(table.currentRow() + 1, true) } else if((event.modifiers & Qt.ShiftModifier) and event.key == = Qt.Key_Right) { list.glideX(table.cw * 8) } else if((event.modifiers & Qt.ShiftModifier) and event.key == = Qt.Key_Left) { list.glideX(- table.cw * 8) } else if((event.modifiers & Qt.ControlModifier) and(event.key == = Qt.Key_Right or event.key == = Qt.Key_Left)) { const i = table.currentRow() if(i >= 0) table.monitor.set_subtree_expanded(rows.get(i).key, event.key == = Qt.Key_Right) } else if(t == = "+" or t == = "=" or event.key == = Qt.Key_Right) { table.setCollapsed(false) } else if(t == = "-" or event.key == = Qt.Key_Left) { table.setCollapsed(true) } else if(t == = "*") { table.monitor.set_expanded_all(true) } else if(t == = "_") { table.monitor.set_expanded_all(false) } else if(t == = "f") { table.toggleFocus(table.currentPid) } else if(event.key == = Qt.Key_Return or event.key == = Qt.Key_Enter) { if(table.currentPid > 0) table.showDetails(table.currentPid); else table.toggleCurrent() } else if(event.key == = Qt.Key_F9 or t == = "k") { const i = table.currentRow() table.select(i, true) const p = list.mapToItem(table, list.width / 3,(i + 1) * table.rowHeight - table.relY()) table.openMenu(p.x, p.y) } else if(event.key == = Qt.Key_F7 or t == = "]") { table.renice(- 1) } else if(event.key == = Qt.Key_F8 or t == = "[") { table.renice(1) } else if(t == = "U") { table.tagged =({ }) } else if(event.key == = Qt.Key_Down) { table.select(Math.min(rows.count - 1, table.currentRow() + 1), true) } else if(event.key == = Qt.Key_Up) { table.select(Math.max(0, table.currentRow() - 1), true) } else if(event.key == = Qt.Key_Home) { table.select(0, true) } else if(event.key == = Qt.Key_End) { table.select(rows.count - 1, true) } else if(event.key == = Qt.Key_PageDown) { table.select(Math.min(rows.count - 1, table.currentRow() + Math.floor(list.height / table.rowHeight)), true) } else if(event.key == = Qt.Key_PageUp) { table.select(Math.max(0, table.currentRow() - Math.floor(list.height / table.rowHeight)), true) } else if(!(table.letterHandler and t.length == = 1 and table.letterHandler(t))) { return } event.accepted = true }
+# qml:ProcessTable.qml:1023 (})
+ui.}
+# qml:ProcessTable.qml:1027 (AppMenu)
+ui.AppMenu
+  id = columnMenu
+  flat = true
+  popupType = Popup.Item
+  onClosed = tipGate.disarm()
+  model = [{ title : "Columns", items :[{ id : "", text : "Columns", icon : "view-visible", enabled : false }].concat(table.columns.filter(c => c.key != = "command").map(c =>({ id : "col:" + c.key, text : c.title, icon : "view-visible", checkable : true, checked : table.hiddenColumns.indexOf(c.key) < 0 }))) }
+  ,:
+    title = "Paths", items :[{ text : "/nix/store paths", icon : "folder-tar", items :[{ id : "store:full", text : "Full", icon : "format-justify-fill", checkable : true, checked : !table.shortenStorePaths or table.storeStyle == = "full" }, { id : "store:hash", text : "Short hash  (/nix/store/abcde…-)", icon : "format-justify-fill", checkable : true, checked : table.shortenStorePaths and table.storeStyle == = "hash" }, { id : "store:compact", text : "Compact  (/n…/s…/abcde…-)", icon : "format-justify-fill", checkable : true, checked : table.shortenStorePaths and table.storeStyle == = "compact" }] }
+    id = "cols:all", text : "Show all columns", icon : "view-visible"
+# qml:ProcessTable.qml:1046 (])
+ui.]
+# qml:ProcessTable.qml:1047 (onTriggered)
+ui.onTriggered
+# qml:ProcessTable.qml:1047 (:)
+ui.:
+# qml:ProcessTable.qml:1047 (id)
+ui.id
+# qml:ProcessTable.qml:1047 (=>)
+ui.=>
+  ):
+# qml:ProcessTable.qml:1052 (})
+ui.}
+# qml:ProcessTable.qml:1054 (AppMenu)
+ui.AppMenu
+  id = menu
+  flat = true
+  popupType = Popup.Item
+  onClosed = tipGate.disarm()
+  sigs: Any = JSON.parse(table.monitor.signal_list())
+  pids: Any = table.selectedPids()
+  focused: bool = table.focusPid > 0 and table.focusPid == = table.currentPid
+  model = [{ title : "Process", items :[{ text : pids.length > 1 ? pids.length + " tagged processes" :(pids.length == = 1 ? "PID " + pids[0] : "No process"), icon : "documentinfo", enabled : false }, { id : "focus", text : focused ? "Show all processes" : "Focus on this process tree", icon : "zoom-select", shortcut : "F", enabled : table.currentPid > 0 }, { id : "details", text : "Details…", icon : "documentinfo", shortcut : "Enter", enabled : table.currentPid > 0 }] }
+  ,:
+    title = "Signals", items :[{ id : "sig:15", text : "Terminate (SIGTERM)", icon : "process-stop" }
+    id = "sig:9", text : "Kill (SIGKILL)", icon : "edit-delete"
+  ,:
+    id = "sig:19", text : "Stop (SIGSTOP)", icon : "media-playback-pause"
+  ,:
+    id = "sig:18", text : "Continue (SIGCONT)", icon : "media-playback-start"
+  ,:
+    text = "Send signal", icon : "mail-send", items : sigs.map(g =>({ id : "sig:" + g.value, text : "SIG" + g.name + "  (" + g.value + ")", icon : "mail-send" }
+# qml:ProcessTable.qml:1075 (,)
+ui.,
+  title = "Priority", items :[{ id : "nice:1", text : "Nice +1 (lower priority)", icon : "go-down" }
+  ,:
+    id = "nice:-1", text : "Nice −1 (higher priority)", icon : "go-up"
+# qml:ProcessTable.qml:1078 (,)
+ui.,
+  title = "Tree", items :[{ id : "fold", text : "Collapse / expand", icon : "view-list-tree" }
+  ,:
+    id = "expand", text : "Expand all", icon : "expand-all"
+  ,:
+    id = "collapse", text : "Collapse all", icon : "collapse-all"
+  ,:
+    id = "untag", text : "Clear tags", icon : "edit-clear-all", enabled : Object.keys(table.tagged).length > 0
+# qml:ProcessTable.qml:1084 (])
+ui.]
+# qml:ProcessTable.qml:1085 (onTriggered)
+ui.onTriggered
+# qml:ProcessTable.qml:1085 (:)
+ui.:
+# qml:ProcessTable.qml:1085 (id)
+ui.id
+# qml:ProcessTable.qml:1085 (=>)
+ui.=>
+  (:
+# qml:ProcessTable.qml:1095 (})
+ui.}
+# qml:ProcessTable.qml:1099 (Connections)
+ui.Connections
+  target = table.Window.window
+  # qml:ProcessTable.qml:1101
+  def onActiveChanged -> Any
+    { if(!table.Window.window.active) { columnMenu.close(); menu.close() } }
+# qml:ProcessTable.qml:1103 (})
+ui.}

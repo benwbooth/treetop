@@ -1,0 +1,8 @@
+## Direct 1-to-1 port of treetop/qml/Meter.qml
+## htop-style segmented meter bar in system monospace font.
+import ui
+
+def render label:String segs_spec:String value_text:String label_w:i64=46 -> El
+  ui.Row spacing=6 height=17
+    ui.Label label size=11 bold=true mono=true width=label_w height=15 fg=(ui.rgb 79 179 217)
+    ui.MeterBar "${segs_spec}|${value_text}" height=14 flex=1 size=10 bg=(ui.rgb 40 43 48) fg=(ui.rgb 235 235 240)

@@ -1,0 +1,102 @@
+## Direct 1-to-1 port of treetop/crates/core/src/inspect.rs
+## Per-process detail inspection: status, exe, cmdline, cgroup/unit, I/O counters,
+## open file descriptors (with socket descriptions), and environment variables.
+import fs
+import string
+
+struct FdEntry
+  fd: String
+  kind: String
+  target: String
+
+struct ProcDetail
+  pid: i64
+  name: String = ""
+  state: String = ""
+  threads: i64 = 1
+  rss_kib: i64 = 0
+  exe: String = ""
+  cmdline: String = ""
+  unit: String = ""
+  io_read_bytes: i64 = 0
+  io_write_bytes: i64 = 0
+  fd_count: i64 = 0
+  fds: Array[FdEntry] = []
+  env_count: i64 = 0
+  env_vars: Array[String] = []
+
+def classify_fd target:String -> String
+  if target.starts_with "socket:["
+    return "socket"
+  if target.starts_with "pipe:["
+    return "pipe"
+  if target.starts_with "anon_inode:"
+    return "anon"
+  if target.starts_with "/dev/"
+    return "device"
+  if target.starts_with "/memfd:"
+    return "memfd"
+  "file"
+
+def list_dir_entries dir:String -> Array[String]
+  r = fs_list_dir dir
+  if r.is_ok
+    return r.unwrap
+  []
+
+def inspect_pid pid:i64 -> ProcDetail
+  mut d = ProcDetail { pid, threads: 1 }
+  pdir = "/proc/$pid"
+  st = (fs.read_text "$pdir/status") ?? ""
+  for line in st.lines
+    if line.starts_with "Name:"
+      d.name = line[5:].trim
+    elif line.starts_with "State:"
+      d.state = line[6:].trim
+    elif line.starts_with "Threads:"
+      d.threads = line[8:].trim.to_i64 ?? 1
+    elif line.starts_with "VmRSS:"
+      for tok in line[6:].trim.split " "
+        if not tok.is_empty
+          d.rss_kib = tok.to_i64 ?? 0
+          break
+  d.exe = fs.read_link "/proc/$pid/exe"
+  d.cmdline = ((fs.read_text "$pdir/cmdline") ?? "").trim
+  cg = (fs.read_text "$pdir/cgroup") ?? ""
+  for line in cg.lines
+    if line.contains ".service" or line.contains ".scope"
+      parts = line.split "/"
+      d.unit = parts[-1]
+      break
+  io_raw = (fs.read_text "$pdir/io") ?? ""
+  for line in io_raw.lines
+    if line.starts_with "read_bytes:"
+      d.io_read_bytes = line[11:].trim.to_i64 ?? 0
+    elif line.starts_with "write_bytes:"
+      d.io_write_bytes = line[12:].trim.to_i64 ?? 0
+
+  ## Open FDs (up to 40 displayed)
+  fd_list = list_dir_entries "$pdir/fd"
+  d.fd_count = fd_list.length
+  mut fi: i64 = 0
+  while fi < fd_list.length and fi < 40
+    fn_ = fd_list[fi]
+    tgt = fs.read_link "/proc/$pid/fd/$fn_"
+    if not tgt.is_empty
+      d.fds.push FdEntry
+        fd: fn_
+        kind: classify_fd tgt
+        target: tgt
+    fi += 1
+
+  ## Environment variables (up to 30 displayed)
+  env_raw = (fs.read_text "$pdir/environ") ?? ""
+  if not env_raw.is_empty
+    ## Replace NUL bytes if any or split on lines/NUL
+    for e in env_raw.split "\n"
+      t = e.trim
+      if not t.is_empty
+        d.env_count += 1
+        if d.env_vars.length < 30
+          d.env_vars.push t
+  d

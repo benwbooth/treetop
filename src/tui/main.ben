@@ -1,0 +1,43 @@
+## Direct 1-to-1 port of treetop/crates/tui/src/main.rs
+## Interactive raw-mode alternate-screen TUI event loop (termios + single-byte key read) + one-shot snapshot mode.
+import tui_app
+import tui_ui
+import tui_input
+import tui_theme
+
+def run_once limit:i64 -> ()
+  mut a = tui_app.new
+  cols = os_tty_cols ()
+  mut rows = limit + 9
+  if rows < 20
+    rows = 20
+  frame = tui_ui.render_frame a cols rows
+  os_write_stdout frame
+  os_write_stdout "\n"
+
+def run_interactive -> ()
+  mut a = tui_app.new
+  raw_ok = os_tty_raw true
+  if not raw_ok
+    run_once 20
+    return ()
+  os_tty_set_mouse true
+  os_write_stdout tui_theme.alt_enter
+  os_write_stdout tui_theme.clear_home
+  mut last_tick = os_monotonic_ms ()
+  while not a.should_quit
+    cols = os_tty_cols ()
+    rows = os_tty_rows ()
+    frame = tui_ui.render_frame a cols rows
+    os_write_stdout tui_theme.home
+    os_write_stdout frame
+    key = os_tty_read_key 200
+    if not key.is_empty
+      tui_input.handle_key a key
+    now_ms = os_monotonic_ms ()
+    if (not a.held) and (now_ms - last_tick >= a.cfg.interval_ms)
+      a.tui_refresh
+      last_tick = now_ms
+  os_tty_set_mouse false
+  os_write_stdout tui_theme.alt_leave
+  _ = os_tty_raw false

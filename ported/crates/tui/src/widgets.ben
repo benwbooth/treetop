@@ -1,0 +1,184 @@
+## Auto-ported from widgets.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import text
+
+## Small drawing helpers: braille sparklines and htop-style meters.
+# use crate::theme
+# use ratatui::buffer::Buffer
+# use ratatui::layout::Rect
+# use ratatui::style::{Color,Modifier,Style}
+## Writes `text` at (x, y), clipped to `max` cells; returns cells used.
+# rs:widgets.rs:9
+def put inout buf:Buffer x:i64 y:i64 text:String style:Style max:i64 -> i64
+  mut area = buf.area
+  if (y < area.y) or (y >= (area.y + area.height))
+    return 0
+  mut n = 0
+  for ch in text.rs_compat.str_chars |> map crate_ui_clean
+    if (n >= max) or ((x + n) >= (area.x + area.width))
+      break
+    mut cell = buf[[x + n, y]]
+    cell.set_char ch
+    cell.set_style style
+    n += 1
+  n
+
+## Fills a rectangle's background.
+# rs:widgets.rs:28
+def fill inout buf:Buffer r:Rect bg:Color -> i64
+  mut r = r.intersection buf.area
+  for y in r.y..r.y + r.height
+    for x in r.x..r.x + r.width
+      mut cell = buf[[x, y]]
+      cell.set_char " "
+      cell.set_style ((Style_default.bg bg).fg theme_text)
+
+## Sets only the background over a span of cells.
+# rs:widgets.rs:40
+def tint inout buf:Buffer x:i64 y:i64 w:i64 bg:Color -> i64
+  mut area = buf.area
+  for i in 0..w
+    if (((x + i) < (area.x + area.width)) and (y < (area.y + area.height))) and (y >= area.y)
+      buf[[x + i, y]].set_bg bg
+
+## A bar graph of recent samples, one per cell across, rising in eighth
+## blocks. Several series overlap (the shorter drawn over the taller).
+## `mirror`: the first series rises above the middle, the second hangs
+## below it in half blocks (disk read/write, network down/up).
+# rs:widgets.rs:53
+def sparkline inout buf:Buffer r:Rect series:Array[Tuple[Array[f64], Color]] max:Option[f64] mirror:bool -> i64
+  if (r.width == 0) or (r.height == 0)
+    return 0
+  mut n = r.width
+  mut take = fn (v)
+    mut s = v[rs_compat.range_from (v.length.rs_compat.saturating_sub n)]
+    mut out = array_repeat f64.NAN (n - s.length)
+    out.extend_from_slice s
+    out
+  mut peak = fn (v) = (v |> filter (fn (x) = x.is_finite)).fold 0.0 f64_max
+  if mirror and (series.length >= 2)
+    mut a = take series[0][0]
+    mut b = take series[1][0]
+    mut m = max.unwrap_or_else (fn () = ((peak a).rs_compat.max_i64 (peak b) * 1.15).rs_compat.max_i64 1.0)
+    mut up_rows = r.height.div_ceil 2
+    mut down_rows = r.height - up_rows
+    bars buf (Rect { height: up_rows }) [[a, series[0][1]]] m
+    if down_rows > 0
+      hang buf (Rect { y: (r.y + up_rows), height: down_rows }) b m series[1][1]
+    return 0
+  mut cols = series |> map (fn (v, c) = [take v, c])
+  mut m = max.unwrap_or_else (fn () = ((cols |> map (fn (v, _) = peak v)).fold 0.0 f64_max * 1.15).rs_compat.max_i64 1.0)
+  bars buf r cols m
+
+# rs:widgets.rs:82
+def EIGHTHS -> Array[String]
+  [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+## Bars rising from the bottom of `r`.
+# rs:widgets.rs:85
+def bars inout buf:Buffer r:Rect series:Array[Tuple[Array[f64], Color]] max:f64 -> i64
+  mut rows = r.height
+  for cx in 0..r.width
+    mut hs: Array[Tuple[i64, Color]] = series |> filter_map fn (v, c)
+      mut x = (v.get cx) ?? f64.NAN
+      if not x.is_finite or (x <= 0.0)
+        return None
+      mut h = ((x / max).rs_compat.clamp_i64 0.0 1.0 * ((rows * 8) as f64)).round
+      Some [h.rs_compat.max_i64 1, c]
+    hs.sort_by (fn (a, b) = b[0].cmp a[0])
+    mut x = r.x + cx
+    mut under: Array[Option[Color]] = array_repeat None rows
+    for _for0 in hs
+      mut h = _for0[0]
+      mut color = _for0[1]
+      for row in 0..rows
+        mut from_bottom = (rows - 1) - row
+        mut fill = (h.rs_compat.saturating_sub (from_bottom * 8)).rs_compat.min_i64 8
+        if fill == 0
+          continue
+        mut cell = buf[[x, r.y + row]]
+        cell.set_char EIGHTHS[fill]
+        cell.set_fg color
+        if fill < 8
+          _if1 = under[row]
+          if _if1.is_some
+            mut b = _if1.unwrap
+            cell.set_bg b
+        else
+          under[row] = Some color
+
+## Bars hanging down from the top of `r`, in half blocks.
+# rs:widgets.rs:127
+def hang inout buf:Buffer r:Rect v:Array[f64] max:f64 color:Color -> i64
+  mut rows = r.height
+  for _for2 in v.enumerate.take r.width
+    mut cx = _for2[0]
+    mut x = _for2[1]
+    if not x.is_finite or (x <= 0.0)
+      continue
+    mut h = (((x / max).rs_compat.clamp_i64 0.0 1.0 * ((rows * 2) as f64)).round).rs_compat.max_i64 1
+    for row in 0..rows
+      mut fill = (h.rs_compat.saturating_sub (row * 2)).rs_compat.min_i64 2
+      if fill == 0
+        break
+      mut cell = buf[[r.x + cx, r.y + row]]
+      cell.set_char (rs_compat.if_else (fill == 2) "█" "▀")
+      cell.set_fg color
+
+## An htop-style meter: label, then a bar of coloured segments over the
+## track, with `text` right-aligned inside it.
+# rs:widgets.rs:148
+def meter inout buf:Buffer x:i64 y:i64 w:i64 label:String label_w:i64 segs:Array[Tuple[f64, Color]] max:f64 text:String -> i64
+  mut lw = put buf x y (fit label label_w) (Style_default.fg (theme_hex theme.CYAN)) label_w
+  mut bx = x + label_w.rs_compat.max_i64 lw
+  mut bw = w.rs_compat.saturating_sub label_w
+  if bw == 0
+    return 0
+  tint buf bx y bw theme_track
+  mut acc = 0.0
+  for _for3 in segs
+    mut v = _for3[0]
+    mut color = _for3[1]
+    mut start = ((acc / max) * (bw as f64)).rs_compat.clamp_i64 0.0 (bw as f64)
+    acc += v.rs_compat.max_i64 0.0
+    mut r_end = ((acc / max) * (bw as f64)).rs_compat.clamp_i64 0.0 (bw as f64)
+    _tup4 = [start.round, r_end.round]
+    mut s = _tup4[0]
+    mut e = _tup4[1]
+    tint buf (bx + s) y (e.rs_compat.saturating_sub s) color
+  mut t = (text.rs_compat.str_chars |> map crate_ui_clean).take bw
+  mut tx = (bx + bw) - t.rs_compat.str_chars.count
+  for _for5 in t.rs_compat.str_chars.enumerate
+    mut i = _for5[0]
+    mut ch = _for5[1]
+    mut cell = buf[[tx + i, y]]
+    cell.set_char ch
+    cell.set_fg theme_text
+    cell.modifier.insert Modifier.BOLD
+
+## Cuts a string to `w` cells with "…".
+# rs:widgets.rs:176
+def fit s:String w:i64 -> String
+  mut n = s.rs_compat.str_chars.count
+  if n <= w
+    s
+  elif w == 0
+    ""
+  else
+    (s.rs_compat.str_chars.take (w - 1)).chain (once "…")
+
+## Middle-elides (mount points, labels): "/home/…/media".
+# rs:widgets.rs:188
+def elide_middle s:String w:i64 -> String
+  mut n = s.rs_compat.str_chars.count
+  if (n <= w) or (w < 3)
+    return fit s w
+  mut left = (w - 1) / 2
+  mut right = (w - 1) - left
+  mut a = s.rs_compat.str_chars.take left
+  mut b = s.rs_compat.str_chars.skip (n - right)
+  "$a…$b"
+

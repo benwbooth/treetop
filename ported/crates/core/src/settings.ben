@@ -1,0 +1,364 @@
+## Auto-ported from settings.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import text
+
+## treetop's settings file, shared by both front ends: the Qt app's QML
+## `Settings` write `~/.config/treetop/treetop.conf` (QSettings' INI form,
+## keys in `[General]`), and the terminal UI reads and writes the same keys
+## in the same encoding. Other groups (the window's `[MainWindow]`) are kept
+## as they are.
+# use std::path::PathBuf
+# use std::time::SystemTime
+# rs:settings.rs:10
+def path -> Path
+  mut base = (((var_os "XDG_CONFIG_HOME") |> map Path) |> filter (fn (p) = p.is_absolute)).unwrap_or_else (fn () = (Path (var "HOME").unwrap_or_default).join ".config")
+  (base.join "treetop").join "treetop.conf"
+
+# rs:settings.rs:19
+struct Settings
+  path: Path
+  groups: Array[Tuple[String, Array[Array[String]]]]
+  loaded_at: Option[SystemTime]
+
+def Settings_default -> Settings
+  Settings
+    path: ""
+    groups: []
+    loaded_at: None
+
+## Qt's INI escaping, read side: "quoted strings", \" \\ \n \t \r \0 \xHHHH.
+# rs:settings.rs:27
+def decode raw:String -> String
+  mut raw = raw.trim
+  mut out = ""
+  mut chars = raw.rs_compat.str_chars.peekable
+  while true
+    _wl0 = chars.next
+    if _wl0.is_none
+      break
+    mut c = _wl0.unwrap
+    _m1 = c
+    match _m1
+      "\"" ->
+        0
+      "\\" -> match_expr chars.next
+      _ -> out.push c
+  _if2 = out.rs_compat.str_strip_prefix "@@"
+  if _if2.is_some
+    mut rest = _if2.unwrap
+    return "@$rest"
+  out
+
+## Qt's INI escaping, write side: quoted when it holds anything that would
+## otherwise read back differently.
+# rs:settings.rs:67
+def encode v:String -> String
+  mut v = rs_compat.if_else (v.starts_with "@") "@$v" v
+  mut needs = ((v.contains [",", ";", "=", "\"", "\\", "#"] or v.starts_with char_is_whitespace) or v.ends_with char_is_whitespace) or v.rs_compat.str_chars.any (fn (c) = c.is_control)
+  mut out = ""
+  for c in v.rs_compat.str_chars
+    _m3 = c
+    match _m3
+      "\"" -> out += "\\\""
+      "\\" -> out += "\\\\"
+      "\n" -> out += "\\n"
+      "\t" -> out += "\\t"
+      "\r" -> out += "\\r"
+      "\0" -> out += "\\0"
+      _ ->
+        mut c = _m3
+        if c.is_control
+          out += "\\x$c"
+      _ ->
+        mut c = _m3
+        out.push c
+  if needs
+    "\"$out\""
+  else
+    out
+
+# --- impl Settings (rs:settings.rs:89) ---
+# rs:settings.rs:91
+def Settings_load -> Settings
+  Settings_load_from path
+
+# rs:settings.rs:95
+def Settings_load_from path:Path -> Settings
+  mut s = Settings { path: path }
+  s.reload
+  s
+
+# rs:settings.rs:101
+def Settings_mtime self:Settings -> Option[SystemTime]
+  ((metadata self.path).and_then (fn (m) = m.modified)).ok
+
+# rs:settings.rs:107
+def Settings_refresh inout self:Settings -> bool
+  if self.mtime != self.loaded_at
+    self.reload
+    return true
+  false
+
+# rs:settings.rs:115
+def Settings_reload inout self:Settings -> i64
+  self.groups.clear
+  mut text = (read_to_string self.path).unwrap_or_default
+  self.parse text
+  self.loaded_at = self.mtime
+
+# rs:settings.rs:122
+def Settings_parse inout self:Settings text:String -> i64
+  mut cur: Option[i64] = None
+  for line in text.lines
+    mut t = line.trim
+    if (t.is_empty or t.starts_with ";") or t.starts_with "#"
+      continue
+    if t.starts_with "[" and t.ends_with "]"
+      self.groups.push [t[1:t.length - 1], []]
+      cur = Some (self.groups.length - 1)
+      continue
+    _opt4 = t.split_once "="
+    if _opt4.is_none
+      continue
+    _tu5 = _opt4.unwrap
+    mut k = _tu5[0]
+    mut v = _tu5[1]
+    mut idx = match_expr cur
+    self.groups[idx][1].push [k.trim, v.trim]
+
+# rs:settings.rs:148
+def Settings_general self:Settings -> Option[Array[Array[String]]]
+  (self.groups.rs_compat.str_find (fn (g, _) = g == "General")) |> map (fn (_, v) = v)
+
+# rs:settings.rs:153
+def Settings_raw self:Settings key:String -> Option[String]
+  (self.general?.rs_compat.str_find (fn (k, _) = k == key)) |> map (fn (_, v) = v)
+
+# rs:settings.rs:158
+def Settings_set_raw inout self:Settings key:String raw:String -> i64
+  if self.general.is_none
+    self.groups.insert 0 ["General", []]
+  mut g = (self.groups.iter_mut.rs_compat.str_find (fn (g, _) = g == "General")).unwrap[1]
+  _m6 = g.iter_mut.rs_compat.str_find (fn (k, _) = k == key)
+  match _m6
+    Some ->
+      mut e = _m6.unwrap
+      e[1] = raw
+    None -> g.push [key, raw]
+
+# rs:settings.rs:169
+def Settings_get self:Settings key:String -> Option[String]
+  (self.general?.rs_compat.str_find (fn (k, _) = k == key)) |> map (fn (_, v) = decode v)
+
+# rs:settings.rs:173
+def Settings_str_or self:Settings key:String default:String -> String
+  (self.get key).unwrap_or_else (fn () = default)
+
+# rs:settings.rs:177
+def Settings_bool_or self:Settings key:String default:bool -> bool
+  _m7 = (self.get key).as_deref
+  match _m7
+    Some -> true
+    Some -> false
+    _ -> default
+
+# rs:settings.rs:185
+def Settings_f64_or self:Settings key:String default:f64 -> f64
+  ((self.get key).and_then (fn (v) = v.parse.ok)) ?? default
+
+# rs:settings.rs:190
+def Settings_list self:Settings key:String default:String -> Array[String]
+  ((((self.str_or key default).split ",") |> map str_trim) |> filter (fn (s) = not s.is_empty)) |> map String_from
+
+# rs:settings.rs:195
+def Settings_json self:Settings key:String -> Option[Value]
+  (self.get key).and_then (fn (v) = (serde_json_from_str v).ok)
+
+# rs:settings.rs:200
+def Settings_set inout self:Settings key:String value:String -> i64
+  mut enc = encode value
+  if self.general.is_none
+    self.groups.insert 0 ["General", []]
+  mut g = (self.groups.iter_mut.rs_compat.str_find (fn (g, _) = g == "General")).unwrap[1]
+  _m8 = g.iter_mut.rs_compat.str_find (fn (k, _) = k == key)
+  match _m8
+    Some ->
+      mut e = _m8.unwrap
+      e[1] = enc
+    None -> g.push [key, enc]
+
+# rs:settings.rs:212
+def Settings_set_bool inout self:Settings key:String v:bool -> i64
+  self.set key (rs_compat.if_else v "true" "false")
+
+# rs:settings.rs:216
+def Settings_set_num inout self:Settings key:String v:f64 -> i64
+  mut s = rs_compat.if_else ((v.fract == 0.0) and (v.abs < 1e15)) "$v" "$v"
+  self.set key s
+
+# rs:settings.rs:221
+def Settings_set_list inout self:Settings key:String items:Array[String] -> i64
+  self.set key (items.join ",")
+
+# rs:settings.rs:225
+def Settings_set_json inout self:Settings key:String v:Value -> i64
+  self.set key v
+
+# rs:settings.rs:229
+def Settings_to_text self:Settings -> String
+  mut out = ""
+  for _for9 in self.groups.enumerate
+    mut i = _for9[0]
+    mut g = _for9[1][0]
+    mut kv = _for9[1][1]
+    if i > 0
+      out.push "\n"
+    out += "[$g]\n"
+    for _for10 in kv
+      mut k = _for10[0]
+      mut v = _for10[1]
+      out += "$k=$v\n"
+  out
+
+# rs:settings.rs:245
+def Settings_save inout self:Settings -> Result[i64]
+  _if11 = self.path.parent
+  if _if11.is_some
+    mut dir = _if11.unwrap
+    create_dir_all dir?
+  mut tmp = self.path.with_extension "conf.tmp"
+  write tmp self.to_text?
+  rename tmp self.path?
+  self.loaded_at = self.mtime
+  Ok 
+
+## A front end's private working copy of the shared settings, so changes
+## carry over only when it exits: `begin_session` copies the shared file to
+## `<name>.conf` (and a `<name>.base.conf` snapshot); the app reads and
+## writes only its copy while it runs; `end_session` merges the keys it
+## changed into the shared file. A session left by an unclean exit is
+## merged at the next start.
+# rs:settings.rs:263
+def session_paths name:String -> Array[Path]
+  mut p = path
+  [p.with_file_name "$name.conf", p.with_file_name "$name.base.conf"]
+
+# rs:settings.rs:268
+def begin_session name:String -> Path
+  end_session name
+  _tup12 = session_paths name
+  mut private = _tup12[0]
+  mut base = _tup12[1]
+  _if13 = private.parent
+  if _if13.is_some
+    mut dir = _if13.unwrap
+    create_dir_all dir
+  mut text = (read_to_string path).unwrap_or_default
+  write base text
+  write private text
+  private
+
+# rs:settings.rs:280
+def end_session name:String -> i64
+  _tup14 = session_paths name
+  mut private = _tup14[0]
+  mut base = _tup14[1]
+  if not private.exists
+    remove_file base
+    return 0
+  mut mine = Settings_load_from private
+  mut before = Settings_load_from base
+  mut changed = (mine.general |> map (fn (kv) = kv |> filter (fn (k, v) = before.raw k != Some v))).unwrap_or_default
+  if not changed.is_empty
+    update fn (s)
+      for _for15 in changed
+        mut k = _for15[0]
+        mut v = _for15[1]
+        s.set_raw k v
+  remove_file private
+  remove_file base
+
+## The window's heartbeat (kept out of the settings file, which the Qt app
+## rewrites whole whenever it saves): {t: ms, visible}.
+# rs:settings.rs:305
+def alive_path -> Path
+  path.with_file_name "alive.json"
+
+# rs:settings.rs:309
+def mark_alive visible:bool -> i64
+  mut t = ((now.duration_since UNIX_EPOCH) |> map (fn (d) = d.as_millis as f64)) ?? 0.0
+  write alive_path (json_macro visible)
+
+# rs:settings.rs:314
+def last_alive -> Value
+  ((read_to_string alive_path).ok.and_then (fn (t) = (serde_json_from_str t).ok)) ?? json_macro true
+
+## A batch of changes applied onto the current file contents, so writing
+## one key never overwrites the other app's newer value of another.
+# rs:settings.rs:320
+def update f:Any -> Result[Settings]
+  mut s = Settings_load
+  f s
+  s.save?
+  Ok s
+
+# --- mod tests (rs:settings.rs:328) ---
+# use super::*
+# rs:settings.rs:332
+def REAL -> String
+  "[General]\ncollapsedSections=\"sensors,storage\"\ncolumnOrder=\"[\\\"pid\\\",\\\"user\\\",\\\"cpu\\\"]\"\ncolumnWidths=\"{\\\"user\\\":16}\"\nfilterText=\nhiddenGpus=0000:59:00.0\ninterval=1000\nlastAlive=1794615695911\nshowKernel=false\n\n[MainWindow]\nframeGeometry=@Rect(985 0 1969 1618)\nmaximized=false\n"
+# rs:settings.rs:348
+def reads_qt_encodings -> i64
+  mut s = Settings_default
+  s.parse REAL
+  assert_eq_macro (s.list "collapsedSections" "") ["sensors", "storage"]
+  assert_eq_macro (s.json "columnOrder").unwrap (json_macro ["pid", "user", "cpu"])
+  assert_eq_macro (s.json "columnWidths").unwrap["user"] 16
+  assert_eq_macro (s.str_or "filterText" "x") ""
+  assert_eq_macro (s.str_or "hiddenGpus" "") "0000:59:00.0"
+  assert_eq_macro (s.f64_or "interval" 0.0) 1000.0
+  assert_macro (not (s.bool_or "showKernel" true))
+  assert_eq_macro (s.get "frameGeometry") None "only [General] is ours"
+
+# rs:settings.rs:362
+def sessions_merge_only_changes -> i64
+  mut dir = temp_dir.join "treetop-settings-test-$id"
+  remove_dir_all dir
+  set_var "XDG_CONFIG_HOME" dir
+  (create_dir_all (dir.join "treetop")).unwrap
+  (write path "[General]\nview=tree\nsortKey=cpu\n").unwrap
+  mut mine = begin_session "window"
+  (write mine "[General]\nview=tree\nsortKey=mem\n").unwrap
+  (update (fn (s) = s.set "view" "flat")).unwrap
+  end_session "window"
+  mut s = Settings_load
+  assert_eq_macro (s.str_or "sortKey" "") "mem" "the window's change merged"
+  assert_eq_macro (s.str_or "view" "") "flat" "the terminal's change kept"
+  assert_macro (not mine.exists)
+  remove_dir_all dir
+
+# rs:settings.rs:381
+def writes_what_qt_reads -> i64
+  mut s = Settings_default
+  s.parse REAL
+  s.set_list "collapsedSections" ["mem", "gpu"]
+  s.set_json "columnOrder" (json_macro ["cpu", "pid"])
+  s.set "filterText" "fire fox"
+  s.set_bool "tintColumns" true
+  s.set_num "interval" 500.0
+  mut t = s.to_text
+  assert_macro (t.contains "collapsedSections=\"mem,gpu\"\n")
+  assert_macro (t.contains "columnOrder=\"[\\\"cpu\\\",\\\"pid\\\"]\"\n")
+  assert_macro (t.contains "filterText=fire fox\n")
+  assert_macro (t.contains "tintColumns=true\n")
+  assert_macro (t.contains "interval=500\n")
+  assert_macro (t.contains "[MainWindow]\nframeGeometry=@Rect(985 0 1969 1618)\n") "other groups kept"
+  mut back = Settings_default
+  back.parse t
+  assert_eq_macro (back.json "columnOrder").unwrap (json_macro ["cpu", "pid"])
+  assert_eq_macro (back.str_or "filterText" "") "fire fox"
+

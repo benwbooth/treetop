@@ -1,0 +1,48 @@
+## Auto-ported from StackedLabel.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Window
+# qml:StackedLabel.qml:13 (Item)
+ui.Box
+  id = sl
+  mut text: String = None
+  mut h: i64 = 22
+  mut color: String = None
+  dpr: i64 = Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
+  rowDev: i64 = Math.max(1, Math.floor(h * 0.92 / 4 * dpr))
+  row: i64 = rowDev / dpr
+  capRatio: i64 = Math.max(0.5, Math.min(0.9, ref.tightBoundingRect("M").height / 100))
+  gapDev: i64 = Math.max(2, Math.round(rowDev * 0.3))
+  capH: i64 = Math.max(4, rowDev - gapDev) / dpr
+  implicitWidth = Math.ceil(fm.advanceWidth("W") + 1)
+  implicitHeight = row * text.length
+  # qml:StackedLabel.qml:29 (FontMetrics)
+  ui.FontMetrics
+    id = ref
+    font.bold = true
+    font.pixelSize = 100
+  # qml:StackedLabel.qml:30 (FontMetrics)
+  ui.FontMetrics
+    id = fm
+    font = probe.font
+  # qml:StackedLabel.qml:31 (Text)
+  ui.Label
+    id = probe
+    visible = false
+    font.pixelSize = Math.max(5, Math.round(sl.capH / sl.capRatio * sl.dpr) / sl.dpr)
+    font.bold = true
+  # qml:StackedLabel.qml:33 (Repeater)
+  ui.List
+    model = sl.text.length
+    # qml:StackedLabel.qml:35 (Text)
+    ui.Label
+      base: i64 = Math.round((index * sl.row +(sl.row + sl.capH) / 2) * sl.dpr) / sl.dpr
+      x = 0
+      y = base - fm.ascent
+      width = sl.implicitWidth
+      horizontalAlignment = Text.AlignHCenter
+      text = sl.text.charAt(index)
+      color = sl.color
+      font = probe.font
+      renderType = Text.NativeRendering

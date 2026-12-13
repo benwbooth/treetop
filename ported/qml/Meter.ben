@@ -1,0 +1,61 @@
+## Auto-ported from Meter.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:Meter.qml:4 (Item)
+ui.Box
+  id = meter
+  mut label: String = None
+  mut segments: Any = []
+  mut maximum: i64 = 100
+  mut text: String = None
+  mut font: font = None
+  mut textColor: String = None
+  mut trackColor: String = None
+  mut labelWidth: i64 = fm.advanceWidth("CPU00 ")
+  implicitHeight = fm.height + 2
+  # qml:Meter.qml:16 (FontMetrics)
+  ui.FontMetrics
+    id = fm
+    font = meter.font
+  # qml:Meter.qml:18 (Text)
+  ui.Label
+    id = lbl
+    width = meter.labelWidth
+    anchors.verticalCenter = parent.verticalCenter
+    text = meter.label
+    font = meter.font
+    color = "#4fb3d9"
+    elide = Text.ElideMiddle
+  # qml:Meter.qml:27 (Rectangle)
+  ui.Rect
+    id = track
+    anchors.left = lbl.right
+    anchors.right = parent.right
+    anchors.verticalCenter = parent.verticalCenter
+    height = fm.height - 2
+    radius = 2
+    color = meter.trackColor
+    clip = true
+    # qml:Meter.qml:36 (Row)
+    ui.Row
+      anchors.fill = parent
+      # qml:Meter.qml:38 (Repeater)
+      ui.List
+        model = meter.segments.length
+        # qml:Meter.qml:42 (Rectangle)
+        ui.Rect
+          seg: Any = meter.segments[index] or({ value : 0, color : "transparent" }
+          height = track.height
+          width = Math.max(0, Math.min(1,(seg.value or 0) / meter.maximum)) * track.width
+          color = seg.color
+    # qml:Meter.qml:50 (Text)
+    ui.Label
+      anchors.right = parent.right
+      anchors.rightMargin = 4
+      anchors.verticalCenter = parent.verticalCenter
+      text = meter.text
+      font = meter.font
+      color = meter.textColor
+      style = Text.Outline
+      styleColor = Qt.rgba(meter.trackColor.r, meter.trackColor.g, meter.trackColor.b, 0.6)

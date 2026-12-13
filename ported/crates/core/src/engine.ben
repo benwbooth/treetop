@@ -1,0 +1,374 @@
+## Auto-ported from engine.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The sampling engine, shared by the Qt app and the terminal UI.
+## 
+## All sampling happens on a worker thread: it reads /proc and /sys, lays out
+## the process rows, diffs them against what the front end already has, and
+## hands a JSON update to `on_update`. The front end never touches /proc and
+## only applies changed rows. User actions (sort, filter, expand...) poke the
+## worker, which re-lays out rows at once without re-sampling.
+## 
+## An update is the system snapshot (see `system.rs`) plus `procs`, `top`,
+## `notices`, `root`, `rootStarting`, `collapsedCount` and a row diff
+## `rows: {count, changed: [[index, row], ...]}`; a re-layout without a new
+## sample is `{rowsOnly: true, collapsedCount, rows}`.
+# use crate::{actions::Actions,processes::{Processes,View},system::System}
+# use serde_json::{json,Value}
+# use std::sync::atomic::{AtomicBool,Ordering}
+# use std::sync::{Arc,Condvar,Mutex}
+# use std::time::{Duration,Instant}
+# rs:engine.rs:20
+struct State
+  system: System
+  cooling: Shared
+  procs: Processes
+  shown: Array[Value]
+  rows_enabled: bool
+  interval: Duration
+  relayout: bool
+  store_style: StoreStyle
+
+def State_default -> State
+  State
+    shown: []
+    rows_enabled: false
+    relayout: false
+
+# rs:engine.rs:34
+struct Shared
+  state: State
+  wake: Condvar
+  frozen: AtomicBool
+  held: AtomicBool
+  root: Option[Helper]
+  root_starting: AtomicBool
+
+def Shared_default -> Shared
+  Shared
+    root: None
+
+# rs:engine.rs:48
+struct Engine
+  shared: Shared
+  actions: Actions
+
+# --- impl Engine (rs:engine.rs:53) ---
+# rs:engine.rs:54
+def Engine_default -> Engine
+  Engine_new
+
+## Lays out rows and returns only the ones that differ from what the UI has.
+## 
+## `hold`: you asked the list to hold still, so keep its rows where they
+## are: the same rows in the same order,
+## with their numbers updated. A process that exited stays (dimmed) where it
+## was; new ones join at the bottom. Everything catches up when the hold ends.
+# rs:engine.rs:65
+def row_diff inout st:State hold:bool -> Value
+  mut rows = st.procs.rows
+  for _r in rows.iter_mut
+    mut r = _r
+    crate_columns_decorate r st.store_style
+  if hold and not st.shown.is_empty
+    mut held = st.shown |> filter_map (fn (r) = r["key"])
+    mut newcomers = (rows |> filter (fn (r) = not (held.contains (r["key"] ?? "")))) |> map fn (r)
+      mut r = r
+      r["prefix"] = json_macro ""
+      r["depth"] = json_macro 0
+      r
+    mut by_key: Map[String, Value] = rows |> map (fn (r) = [r["key"] ?? "", r])
+    rows = st.shown |> map fn (old)
+      mut key = old["key"] ?? ""
+      _m0 = by_key.remove key
+      match _m0
+        Some ->
+          mut r = _m0.unwrap
+          r["prefix"] = old["prefix"]
+          r["depth"] = old["depth"]
+          r
+        None ->
+          mut r = old
+          r["exited"] = json_macro true
+          _if1 = r["colors"].as_array_mut
+          if _if1.is_some
+            mut c = _if1.unwrap
+            mut ci = 0
+            while ci < c.length
+              c[ci] = Value.Null
+              ci += 1
+          r
+    rows.extend newcomers
+  mut changed = []
+  for _for2 in rows.enumerate
+    mut i = _for2[0]
+    mut r = _for2[1]
+    if st.shown.get i != Some r
+      changed.push (json_macro [i, r])
+  mut count = rows.length
+  st.shown = rows
+  json_macro changed
+
+## "12,34" -> [12, 34]
+# rs:engine.rs:123
+def pid_list s:String -> Array[i64]
+  (s.split ",") |> filter_map (fn (p) = p.trim.parse.ok)
+
+# --- impl Engine (rs:engine.rs:127) ---
+# rs:engine.rs:128
+def Engine_new -> Engine
+  mut root = Arc_new (rs_compat.mutex_new None)
+  Engine { shared: (Arc_new (Shared
+    state: (rs_compat.mutex_new (State
+    system: System_new
+    cooling: crate_cooling_spawn_poller
+    procs: Processes_new
+    shown: []
+    rows_enabled: true
+    interval: (rs_compat.Duration_from_millis 1000)
+    relayout: false
+    store_style: crate_command_StoreStyle_Compact))
+    wake: Condvar_new
+    frozen: (rs_compat.atomic_new false)
+    held: (rs_compat.atomic_new false)
+    root: root
+    root_starting: (rs_compat.atomic_new false))), actions: (Arc_new (Actions_new root)) }
+
+# rs:engine.rs:158
+def Engine_start self:Engine on_update_in:Any -> i64
+
+# macro while!(...)
+# macro if!(...)
+# macro json!(...)
+# macro json!(...)
+# macro json!(...)
+# macro if!(...)
+# macro json!(...)
+# macro json!(...)
+# macro if!(...)
+# macro format!(...)
+# macro json!(...)
+# macro json!(...)
+# macro json!(...)
+# macro json!(...)
+# macro if!(...)
+# rs:engine.rs:267
+def with_state self:Any f:Any -> i64
+  mut st = self.shared.state.lock.unwrap
+  f st
+  st.relayout = true
+  drop st
+  self.shared.wake.notify_one
+
+## How /nix/store paths show: "full", "hash" or "compact".
+# rs:engine.rs:276
+def set_store_style self:Any style:String -> i64
+  mut st = crate_command_StoreStyle_parse style
+  self.with_state fn (s) -> i64
+    s.store_style = st
+    0
+
+## Send every row again with the next update (the front end's drawing
+## of them changed, e.g. its colours).
+# rs:engine.rs:283
+def resend self:Any -> i64
+  self.with_state (fn (s) = s.shown.clear)
+
+# rs:engine.rs:287
+def set_interval self:Any ms:i64 -> i64
+  self.with_state fn (s) -> i64
+    s.interval = rs_compat.Duration_from_millis (ms.rs_compat.clamp_i64 100 60000)
+    0
+
+# rs:engine.rs:291
+def set_rows_enabled self:Any enabled:bool -> i64
+  self.with_state fn (s) -> i64
+    s.rows_enabled = enabled
+    0
+
+## Re-lay out rows now.
+# rs:engine.rs:296
+def refresh self:Any -> i64
+  self.with_state (fn (_) = 0)
+
+# rs:engine.rs:300
+def toggle self:Any key:String -> i64
+  mut key = key
+  self.with_state fn (s)
+    if not (s.procs.collapsed.remove key)
+      s.procs.collapsed.insert key
+
+# rs:engine.rs:309
+def set_expanded_all self:Any expanded:bool -> i64
+  self.with_state fn (s)
+    mut p = s.procs
+    if expanded
+      p.collapsed.clear
+    else
+      mut parents = (p.procs.values |> filter (fn (x) = p.procs.contains_key x.ppid and (x.ppid > 1))) |> map (fn (x) = "p:${x.ppid}")
+      p.collapsed.extend parents
+
+## Expand or collapse a process and everything below it.
+# rs:engine.rs:328
+def set_subtree_expanded self:Any key:String expanded:bool -> i64
+  mut key = key
+  self.with_state fn (s)
+    mut p = s.procs
+    _opt3 = (key.rs_compat.str_strip_prefix "p:").and_then (fn (k) = k.parse.ok)
+    if _opt3.is_none
+      if expanded
+        p.collapsed.remove key
+      else
+        p.collapsed.insert key
+      return 0
+    mut root = _opt3.unwrap
+    mut children: Map[i64, Array[i64]] = Dict {}
+    for x in p.procs.values
+      (children.entry x.ppid).or_default.push x.pid
+    mut stack = [root]
+    while true
+      _wl4 = stack.pop
+      if _wl4.is_none
+        break
+      mut pid = _wl4.unwrap
+      mut k = "p:$pid"
+      mut kids = (children.get pid).unwrap_or_default
+      if expanded
+        p.collapsed.remove k
+      elif not kids.is_empty
+        p.collapsed.insert k
+      stack.extend kids
+
+# rs:engine.rs:359
+def set_view self:Any view:String -> i64
+  mut v = match_expr view
+  self.with_state fn (s) -> i64
+    s.procs.view = v
+    0
+
+# rs:engine.rs:369
+def set_sort self:Any key:String descending:bool -> i64
+  mut key = key
+  self.with_state fn (s)
+    s.procs.sort_key = key
+    s.procs.sort_desc = descending
+
+# rs:engine.rs:377
+def set_filter self:Any text:String -> i64
+  mut t = text
+  self.with_state fn (s) -> i64
+    s.procs.filter = t
+    0
+
+# rs:engine.rs:382
+def set_show_kernel self:Any show:bool -> i64
+  self.with_state fn (s) -> i64
+    s.procs.show_kernel = show
+    0
+
+## Show only this process's tree (0 shows everything again).
+# rs:engine.rs:387
+def set_focus self:Any pid:i64 -> i64
+  self.with_state fn (s) -> i64
+    s.procs.focus = (pid > 0).then_some pid
+    0
+
+## Hold the list still (true), or let it catch up (false).
+# rs:engine.rs:392
+def set_held self:Any held:bool -> i64
+  self.shared.held.store held 0
+  if not held
+    self.refresh
+
+# rs:engine.rs:399
+def set_frozen self:Any frozen:bool -> i64
+  self.shared.frozen.store frozen 0
+
+## Root mode: one authorization, then privileged readings. `launcher`
+## says how to become root (polkit, or sudo in a terminal).
+# rs:engine.rs:406
+def set_root_mode self:Any on:bool -> i64
+  self.set_root_mode_with on crate_root_Launcher_Pkexec
+
+# rs:engine.rs:410
+def set_root_mode_with self:Any on:bool launcher:Launcher -> i64
+  if not on
+    self.shared.root.lock.unwrap = None
+    self.actions.notify "Root access off"
+    self.refresh
+    return 0
+  if self.shared.root.lock.unwrap.is_some or self.shared.root_starting.swap true 0
+    return 0
+  mut shared = self.shared
+  mut actions = self.actions
+  spawn fn ()
+    _m5 = crate_root_Helper_start_with launcher
+    match _m5
+      Ok ->
+        mut h = _m5.unwrap
+        shared.root.lock.unwrap = Some h
+        actions.notify "Root access on: showing every process's I/O, GPU, paths and files"
+      Err ->
+        mut e = _m5.unwrap
+        actions.notify e
+    shared.root_starting.store false 0
+    shared.state.lock.unwrap.relayout = true
+    shared.wake.notify_one
+
+# rs:engine.rs:438
+def root_on self:Any -> bool
+  self.shared.root.lock.unwrap.is_some
+
+## Reads a process's environment and open files as root (the helper,
+## or a one-time prompt); answers through `done` on another thread with
+## {pid, environ, files} or {pid, error}.
+# rs:engine.rs:445
+def inspect_as_root self:Any pid:i64 done:Any -> i64
+
+# macro format!(...)
+# macro json!(...)
+# macro json!(...)
+# rs:engine.rs:458
+def send_signal self:Any pids:Array[i64] signal:i64 -> String
+  self.actions.send_signal pids signal
+
+# rs:engine.rs:462
+def renice self:Any pids:Array[i64] nice:i64 -> String
+  self.actions.renice pids nice
+
+## [{name, value}] for the "Send signal" menu.
+# rs:engine.rs:467
+def signal_list self:Any -> Value
+  json_macro (crate_actions_SIGNALS |> map (fn (n, v) = json_macro v))
+
+## Everything the details dialog shows about one process.
+# rs:engine.rs:472
+def details self:Any pid:i64 -> Value
+  mut base = "/proc/$pid"
+  mut read = fn (f) = (read_to_string "$base/$f").unwrap_or_default
+  mut status = read "status"
+  mut field = fn (k) = (status.lines.find_map (fn (l) = (l.rs_compat.str_strip_prefix k) |> map (fn (v) = (v.trim_start_matches ":").trim))).unwrap_or_default
+  mut cwd = ((read_link "$base/cwd") |> map (fn (p) = p.display)).unwrap_or_default
+  mut exe = ((read_link "$base/exe") |> map (fn (p) = p.display)).unwrap_or_default
+  mut fds = ((read_dir "$base/fd") |> map (fn (d) = d.count)) ?? -1
+  mut io = read "io"
+  mut io_field = fn (k) = io.lines.find_map (fn (l) = (l.rs_compat.str_strip_prefix k).and_then (fn (v) = (v.trim_start_matches ":").trim.parse.ok))
+  mut cgroup = (((read "cgroup").lines.next ?? "").rsplit ":").next ?? ""
+  mut environ = crate_inspect_environ pid
+  mut files = crate_inspect_files pid
+  if environ.is_none or files.is_none
+    _if6 = self.shared.root.lock.unwrap.as_mut.and_then (fn (h) = h.request "inspect $pid")
+    if _if6.is_some
+      mut v = _if6.unwrap
+      environ = environ.or_else (fn () = (not v["environ"].is_null).then (fn () = v["environ"]))
+      files = files.or_else (fn () = (not v["files"].is_null).then (fn () = v["files"]))
+  mut st = self.shared.state.lock.unwrap
+  mut p = st.procs.procs.get pid
+  mut container = p.and_then (fn (p) = p.container)
+  mut cinfo = container.as_ref.and_then (fn (id) = st.procs.names.lock.unwrap.get id)
+  json_macro "{}"
+

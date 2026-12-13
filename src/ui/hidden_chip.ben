@@ -1,0 +1,8 @@
+## Direct 1-to-1 port of treetop/qml/HiddenChip.qml
+## Inline chip shown for hidden GPUs with one-click restore.
+import ui
+
+def render label:String restore_action:String -> El
+  ui.Row spacing=8 pad=6 height=26 radius=6 has_bg=true bg=(ui.rgb 42 40 48) action=restore_action
+    ui.Label "▶ $label" size=11 height=16 flex=1 fg=(ui.rgb 176 168 188)
+    ui.Label "+ show" size=11 bold=true width=52 height=16 align=2 fg=(ui.rgb 192 111 216)

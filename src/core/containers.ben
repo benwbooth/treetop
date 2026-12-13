@@ -1,0 +1,167 @@
+## Direct 1-to-1 port of treetop/crates/core/src/containers.rs
+## Detects systemd service / container IDs from /proc/<pid>/cgroup and queries
+## Docker / Podman AF_UNIX API sockets in pure BenLang (POSIX FFI) for friendly container names.
+import fs
+import ffi
+import string
+import json
+
+struct ContainerInfo
+  id: String
+  name: String
+  engine: String
+  image: String
+  status: String
+
+def unit_for_pid pid:i64 -> String
+  p = "/proc/$pid/cgroup"
+  if not (fs.path_exists p)
+    return ""
+  raw = (fs.read_text p) ?? ""
+  for line in raw.lines
+    parts = line.split ":"
+    if parts.length >= 3
+      cg = parts[2].trim
+      segs = cg.split "/"
+      if segs.length > 0
+        last = segs[-1]
+        if (last.ends_with ".service") or (last.ends_with ".scope")
+          return last
+  ""
+
+def is_hex64 s:String -> bool
+  if s.length != 64
+    return false
+  mut i: i64 = 0
+  while i < 64
+    b = str_byte_at s i
+    ok = (b >= 48 and b <= 57) or (b >= 97 and b <= 102) or (b >= 65 and b <= 70)
+    if not ok
+      return false
+    i += 1
+  true
+
+## Returns "[engine, full_64_hex_id]" or empty string if not in a container.
+def container_id_tag cgroup_raw:String -> String
+  for line in cgroup_raw.lines
+    parts = line.split ":"
+    if parts.length < 3
+      continue
+    cg = parts[2].trim
+    segs = cg.split "/"
+    mut si = segs.length - 1
+    while si >= 0
+      seg = segs[si]
+      mut engine = "docker"
+      mut rest = seg
+      if seg.starts_with "docker-"
+        engine = "docker"
+        rest = seg[7:]
+      elif seg.starts_with "libpod-"
+        engine = "podman"
+        rest = seg[7:]
+      elif seg.starts_with "cri-containerd-"
+        engine = "containerd"
+        rest = seg[15:]
+      elif seg.starts_with "crio-"
+        engine = "cri-o"
+        rest = seg[5:]
+      if rest.ends_with ".scope"
+        rest = rest[0:(rest.length - 6)]
+      if is_hex64 rest
+        if engine == "docker" and (cg.contains "/libpod")
+          engine = "podman"
+        return "$engine:$rest"
+      si -= 1
+  ""
+
+def unix_http_get sock_path:String req_path:String -> String
+  if not (fs.path_exists sock_path)
+    return ""
+  mut out = ""
+  unsafe
+    h = ffi.dlopen ""
+    fn_socket = ffi.dlsym h "socket"
+    fn_connect = ffi.dlsym h "connect"
+    fn_write = ffi.dlsym h "write"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    if fn_socket != 0 and fn_connect != 0 and fn_write != 0 and fn_read != 0 and fn_close != 0
+      ## AF_UNIX=1, SOCK_STREAM=1
+      fd_raw = ffi.call3 fn_socket 1 1 0
+      fd_u = fd_raw & 4294967295
+      mut fd = fd_u
+      if fd_u >= 2147483648
+        fd = fd_u - 4294967296
+      if fd >= 0
+        ## struct sockaddr_un: 2 bytes sun_family=1 + 108 bytes sun_path
+        sa = ffi.alloc 110
+        if sa != 0
+          ffi.memset sa 0 110
+          ffi.write_u8 sa 0 1
+          ffi.write_u8 sa 1 0
+          mut pi: i64 = 0
+          while pi < sock_path.length and pi < 107
+            ffi.write_u8 sa (2 + pi) (str_byte_at sock_path pi)
+            pi += 1
+          rc = (ffi.call3 fn_connect fd sa 110) & 4294967295
+          if rc == 0
+            req = "GET $req_path HTTP/1.0\r\nHost: localhost\r\n\r\n"
+            _ = ffi.call3 fn_write fd (ffi.cstr req) req.length
+            buf = ffi.alloc 65536
+            if buf != 0
+              n = ffi.call3 fn_read fd buf 65535
+              if n > 0
+                ffi.write_u8 buf n 0
+                raw_resp = ffi.read_cstr buf
+                sep = str_index_of raw_resp "\r\n\r\n"
+                if sep >= 0
+                  out = raw_resp[(sep + 4):]
+              ffi.free buf
+          ffi.free sa
+        _ = ffi.call1 fn_close fd
+  out
+
+def query_containers -> Array[ContainerInfo]
+  mut socks: Array[String] = ["/var/run/docker.sock", "/run/podman/podman.sock"]
+  mut engines: Array[String] = ["docker", "podman"]
+  rt = env.XDG_RUNTIME_DIR ?? ""
+  if not rt.is_empty
+    socks.push "$rt/podman/podman.sock"
+    engines.push "podman"
+    socks.push "$rt/docker.sock"
+    engines.push "docker"
+
+  mut out: Array[ContainerInfo] = []
+  mut si: i64 = 0
+  while si < socks.length
+    body = unix_http_get socks[si] "/containers/json"
+    if not body.is_empty and (body.starts_with "[")
+      eng = engines[si]
+      items = body.split "{\"Id\""
+      mut ii: i64 = 1
+      while ii < items.length
+        obj = "{\"Id\"${items[ii]}"
+        jo = json.parse obj
+        cid = (jo.get "Id").as_str ?? ""
+        img = (jo.get "Image").as_str ?? ""
+        st = (jo.get "Status").as_str ?? ""
+        mut cname = ""
+        n_pos = str_index_of obj "\"Names\""
+        if n_pos >= 0
+          sub = obj[n_pos:]
+          q1 = str_index_of sub "[\""
+          if q1 >= 0
+            rest = sub[(q1 + 2):]
+            q2 = str_index_of rest "\""
+            if q2 > 0
+              cname = rest[0:q2]
+              if cname.starts_with "/"
+                cname = cname[1:]
+        if cname.is_empty and cid.length >= 12
+          cname = cid[0:12]
+        if not cid.is_empty
+          out.push ContainerInfo { id: cid, name: cname, engine: eng, image: img, status: st }
+        ii += 1
+    si += 1
+  out

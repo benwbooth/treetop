@@ -1,0 +1,69 @@
+## Auto-ported from SectionHeader.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import QtQuick . Layouts
+# qml:SectionHeader.qml:6 (Item)
+ui.Box
+  id = h
+  # qml:SectionHeader.qml:8 (TipGate)
+  ui.TipGate
+    id = tipGate
+  mut title: String = None
+  mut summary: String = None
+  mut open: bool = true
+  mut actionText: String = ""
+  mut actionTip: String = ""
+  # signal toggled()
+  # signal action()
+  implicitHeight = row.implicitHeight + 2
+  # qml:SectionHeader.qml:19 (Rectangle)
+  ui.Rect
+    anchors.fill = parent
+    radius = 3
+    color = hover.hovered ? Qt.rgba(win.textColor.r, win.textColor.g, win.textColor.b, 0.07) : "transparent"
+  # qml:SectionHeader.qml:24 (HoverHandler)
+  ui.HoverHandler
+    id = hover
+    cursorShape = Qt.PointingHandCursor
+  # qml:SectionHeader.qml:25 (TapHandler)
+  ui.MouseArea
+    onTapped = h.toggled()
+  # qml:SectionHeader.qml:26 (RowLayout)
+  ui.Row
+    id = row
+    anchors.fill = parent
+    spacing = 6
+    # qml:SectionHeader.qml:30 (Text)
+    ui.Label
+      text = (h.open ? "▾ " : "▸ ") + h.title
+      font.family = win.mono.family
+      font.pointSize = win.mono.pointSize
+      font.bold = true
+      color = win.cCyan
+    # qml:SectionHeader.qml:37 (Text)
+    ui.Label
+      Layout.fillWidth = true
+      text = h.summary
+      font = win.mono
+      color = win.dimColor
+      elide = Text.ElideRight
+    # qml:SectionHeader.qml:44 (Text)
+    ui.Label
+      visible = h.actionText.length > 0
+      text = h.actionText
+      font.family = win.mono.family
+      font.pointSize = win.mono.pointSize
+      font.underline = actHover.hovered
+      color = actHover.hovered ? win.cMagenta : win.dimColor
+      # qml:SectionHeader.qml:51 (HoverHandler)
+      ui.HoverHandler
+        id = actHover
+        cursorShape = Qt.PointingHandCursor
+      # qml:SectionHeader.qml:52 (TapHandler)
+      ui.MouseArea
+        onTapped = h.action()
+      ToolTip.visible = actHover.hovered and h.actionTip.length > 0 and tipGate.armed
+      ToolTip.text = h.actionTip
+      ToolTip.delay = 400

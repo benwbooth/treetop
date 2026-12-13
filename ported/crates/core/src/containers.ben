@@ -1,0 +1,114 @@
+## Auto-ported from containers.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import text
+
+## Container awareness: maps a process's cgroup to a Docker/Podman/containerd
+## container ID, and polls the engines' API sockets in the background for the
+## human names.
+# use serde_json::Value
+# use std::collections::HashMap
+# use std::io::{Read,Write}
+# use std::os::unix::net::UnixStream
+# use std::sync::{Arc,Mutex}
+# use std::time::Duration
+# rs:containers.rs:13
+struct Container
+  name: String
+  image: String
+  engine: String
+  status: String
+
+def Container_default -> Container
+  Container
+    name: ""
+    image: ""
+    engine: ""
+    status: ""
+
+# type Names = Map[String, Container]
+## Extracts the 64-hex container ID from a /proc/<pid>/cgroup body, along
+## with the engine that the cgroup path names.
+# rs:containers.rs:24
+def container_id cgroup:String -> Option[Array[String]]
+  for line in cgroup.lines
+    mut path = (line.rsplit ":").next ?? ""
+    for seg in (path.split "/").rev
+      _tup0 = rs_compat.if_else (seg.rs_compat.str_strip_prefix "docker-".is_some) ["docker", (seg.rs_compat.str_strip_prefix "docker-".unwrap)] (rs_compat.if_else (seg.rs_compat.str_strip_prefix "libpod-".is_some) ["podman", (seg.rs_compat.str_strip_prefix "libpod-".unwrap)] (rs_compat.if_else (seg.rs_compat.str_strip_prefix "cri-containerd-".is_some) ["containerd", (seg.rs_compat.str_strip_prefix "cri-containerd-".unwrap)] (rs_compat.if_else (seg.rs_compat.str_strip_prefix "crio-".is_some) ["cri-o", (seg.rs_compat.str_strip_prefix "crio-".unwrap)] ["docker", seg])))
+      mut engine = _tup0[0]
+      mut rest = _tup0[1]
+      mut id = (rest.rs_compat.str_strip_suffix ".scope") ?? rest
+      if (id.length == 64) and id.bytes.all (fn (b) = b.is_ascii_hexdigit)
+        mut engine = rs_compat.if_else ((engine == "docker") and path.contains "/libpod") "podman" engine
+        return Some [id, engine]
+  None
+
+# rs:containers.rs:50
+def http_get_unix socket:String path:String -> Option[Value]
+  mut s = (UnixStream_connect socket).ok?
+  (s.set_read_timeout (Some (rs_compat.Duration_from_secs 2))).ok?
+  (s += "GET $path HTTP/1.0\r\nHost: localhost\r\n\r\n").ok?
+  mut buf = []
+  (s.read_to_end buf).ok?
+  mut text = String_from_utf8_lossy buf
+  mut body = (text.split_once "\r\n\r\n"?)[1]
+  (serde_json_from_str body).ok
+
+# rs:containers.rs:61
+def sockets -> Array[Array[String]]
+  mut v = [["/var/run/docker.sock", "docker"], ["/run/podman/podman.sock", "podman"]]
+  _if1 = var "XDG_RUNTIME_DIR"
+  if _if1.is_some
+    mut rt = _if1.unwrap
+    v.push ["$rt/podman/podman.sock", "podman"]
+    v.push ["$rt/docker.sock", "docker"]
+  v
+
+# rs:containers.rs:70
+def spawn_poller -> Names
+  mut names = Arc_new (rs_compat.mutex_new (Dict {}))
+  mut shared = names
+  spawn (fn () = loop)
+  if true
+    mut map = Dict {}
+    for _for2 in sockets
+      mut sock = _for2[0]
+      mut engine = _for2[1]
+      if not (rs_compat.default_new sock).exists
+        continue
+      _opt3 = http_get_unix sock "/containers/json"
+      if _opt3.is_none
+        continue
+      for c in list
+        mut id = c["Id"].unwrap_or_default
+        mut name = (c["Names"][0] ?? id[0:12.rs_compat.min_i64 id.length]).trim_start_matches "/"
+        map.insert id (Container
+          name: name
+          image: c["Image"].unwrap_or_default
+          engine: engine
+          status: c["Status"].unwrap_or_default)
+    shared.lock.unwrap = map
+    sleep (rs_compat.Duration_from_secs 3)
+  )
+  names
+
+# --- mod tests (rs:containers.rs:101) ---
+# use super::*
+# rs:containers.rs:104
+def parses_systemd_driver -> i64
+  mut id = "a".rs_compat.str_repeat 64
+  mut cg = "0::/system.slice/docker-$id.scope"
+  assert_eq_macro (container_id cg) (Some [id, "docker"])
+
+# rs:containers.rs:110
+def parses_cgroupfs_driver -> i64
+  mut id = "b".rs_compat.str_repeat 64
+  assert_eq_macro (container_id "0::/docker/$id") (Some [id, "docker"])
+
+# rs:containers.rs:115
+def host_process_has_none -> i64
+  assert_eq_macro (container_id "0::/user.slice/user-1000.slice/session-2.scope") None
+

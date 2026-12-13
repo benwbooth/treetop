@@ -1,0 +1,63 @@
+## Direct 1-to-1 port of treetop/crates/tui/src/app.rs
+## Interactive TUI state wrapping Engine, Settings, selection, scrolling, filter, hold,
+## process details modal, and signal picker menu.
+import core_engine
+import core_settings
+import core_inspect
+
+struct TuiApp
+  eng: Engine
+  cfg: Settings
+  snap: Snapshot
+  selected_idx: i64 = 0
+  scroll_offset: i64 = 0
+  table_top_row: i64 = 6
+  filter_text: String = ""
+  filter_mode: bool = false
+  held: bool = false
+  show_help: bool = false
+  show_signal_menu: bool = false
+  signal_idx: i64 = 0
+  detail_pid: i64 = 0
+  detail: ProcDetail = ProcDetail { pid: 0 }
+  focus_pid: i64 = 0
+  collapsed_pids: Array[i64] = []
+  status_msg: String = ""
+  should_quit: bool = false
+
+def new -> TuiApp
+  cfg = core_settings.load
+  mut eng = core_engine.new_engine
+  _ = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc "" cfg.show_kernel cfg.store_style 0 [] 120
+  os_sleep_ms 120
+  snap = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc "" cfg.show_kernel cfg.store_style 0 [] 120
+  TuiApp { eng, cfg, snap, table_top_row: 6 }
+
+impl TuiApp
+  def tui_refresh inout self -> ()
+    if self.held
+      return ()
+    self.snap = self.eng.sample_all self.cfg.view self.cfg.sort_key self.cfg.sort_desc self.filter_text self.cfg.show_kernel self.cfg.store_style self.focus_pid self.collapsed_pids 120
+    if self.selected_idx >= self.snap.procs.length and self.snap.procs.length > 0
+      self.selected_idx = self.snap.procs.length - 1
+    if self.selected_idx < 0
+      self.selected_idx = 0
+    if self.detail_pid > 0
+      self.detail = core_inspect.inspect_pid self.detail_pid
+
+  def tui_selected_pid self -> i64
+    if self.selected_idx >= 0 and self.selected_idx < self.snap.procs.length
+      return self.snap.procs[self.selected_idx].pid
+    0
+
+  def tui_toggle_collapsed inout self pid:i64 -> ()
+    mut next: Array[i64] = []
+    mut found = false
+    for cp in self.collapsed_pids
+      if cp == pid
+        found = true
+      else
+        next.push cp
+    if not found
+      next.push pid
+    self.collapsed_pids = next

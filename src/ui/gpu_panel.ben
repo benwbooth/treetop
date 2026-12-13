@@ -1,0 +1,76 @@
+## Direct 1-to-1 port of treetop/qml/GpuPanel.qml
+## amdgpu_top-style detail card for one GPU: activity & memory meters, sensor table, and history sparkline.
+import ui
+import core_gpu
+import core_format
+import ui_meter
+import ui_sparkline
+
+def fmt_val v:i64 unit:String -> String
+  if v <= 0
+    return "—"
+  "$v$unit"
+
+def sensor_row label:String val:String -> El
+  ui.Row spacing=6 height=15 children=[
+    ui.Label label size=11 width=96 height=14 fg=(ui.rgb 148 154 166),
+    ui.Label val size=11 height=14 flex=1 align=2 fg=(ui.rgb 235 235 240),
+  ]
+
+def render g:GpuInfo num:i64 busy_hist:String vram_hist:String -> El
+  mut meta = g.link
+  if not g.perf_level.is_empty
+    if not meta.is_empty
+      meta += "  ·  "
+    meta += "dpm ${g.perf_level}"
+  if not g.pdev.is_empty
+    if not meta.is_empty
+      meta += "  ·  "
+    meta += g.pdev
+  mut pwr_str = fmt_val g.power_w " W"
+  if g.power_w > 0 and g.power_cap_w > 0
+    pwr_str = "${g.power_w} W / ${g.power_cap_w} W"
+  mut fan_str = "—"
+  if g.fan_rpm > 0
+    fan_str = "${g.fan_rpm} rpm"
+    if g.fan_pct >= 0
+      fan_str += " (${g.fan_pct}%)"
+
+  mut left_ch: Array[El] = [
+    ui_meter.render "Busy" "${g.busy_pct}:192,111,216" "${g.busy_pct}%" 56,
+  ]
+  if g.mem_busy_pct >= 0
+    left_ch.push (ui_meter.render "Mem bus" "${g.mem_busy_pct}:79,179,217" "${g.mem_busy_pct}%" 56)
+  left_ch.push (ui_meter.render "VRAM" "${g.vram_pct}:208,112,168" "${core_format.bytes_human g.vram_used_bytes}/${core_format.bytes_human g.vram_total_bytes}" 56)
+  if g.gtt_total_bytes > 0
+    left_ch.push (ui_meter.render "GTT" "${g.gtt_pct}:58,132,164" "${core_format.bytes_human g.gtt_used_bytes}/${core_format.bytes_human g.gtt_total_bytes}" 56)
+
+  mid_ch: Array[El] = [
+    sensor_row "Shader clock" (fmt_val g.sclk_mhz " MHz"),
+    sensor_row "Memory clock" (fmt_val g.mclk_mhz " MHz"),
+    sensor_row "Edge temp" (fmt_val g.temp_c " °C"),
+    sensor_row "Junction" (fmt_val g.temp_junction_c " °C"),
+    sensor_row "Memory temp" (fmt_val g.temp_mem_c " °C"),
+    sensor_row "Power" pwr_str,
+    sensor_row "Voltage" (fmt_val g.voltage_mv " mV"),
+    sensor_row "Fan" fan_str,
+  ]
+
+  right_ch: Array[El] = [
+    ui_sparkline.render "${busy_hist}|${vram_hist}" height=88 max_val=100 mirrored=false fg=(ui.rgb 192 111 216) fg2=(ui.rgb 208 112 168),
+  ]
+
+  hdr_row = ui.Row spacing=8 height=20 children=[
+    ui.Button "▼" width=22 height=18 pad=2 radius=5 size=11 has_bg=true bg=(ui.rgb 52 46 62) action="gpu:hide:${g.card}",
+    ui.Label "GPU$num" size=12 bold=true width=44 height=18 fg=(ui.rgb 192 111 216),
+    ui.Label g.name size=12 bold=true height=18 flex=1 fg=(ui.rgb 240 240 245),
+    ui.Label meta size=11 height=18 align=2 fg=(ui.rgb 150 156 168),
+  ]
+
+  body_row = ui.Row spacing=14 children=[
+    ui.Column spacing=3 flex=3 children=left_ch,
+    ui.Column spacing=2 width=210 children=mid_ch,
+    ui.Column spacing=2 flex=2 children=right_ch,
+  ]
+
+  ui.Card pad=10 spacing=6 radius=8 bg=(ui.rgb 38 34 44) border=(ui.rgb 120 75 135) children=[hdr_row, body_row]

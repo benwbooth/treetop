@@ -1,0 +1,233 @@
+## Direct 1-to-1 port of treetop/crates/tui/src/input.rs
+## Full interactive TUI keyboard & SGR mouse command dispatcher (htop keys, navigation,
+## filter, Enter process details modal, F9/k SignalMenu, F7/F8 renice, and mouse click/wheel).
+import tui_app
+import core_actions
+import core_inspect
+import string
+
+def handle_mouse inout a:TuiApp ev:String -> ()
+  if ev.starts_with "MOUSE:wheel:up:"
+    if a.selected_idx > 0
+      a.selected_idx -= 3
+      if a.selected_idx < 0
+        a.selected_idx = 0
+    return ()
+  if ev.starts_with "MOUSE:wheel:down:"
+    if a.snap.procs.length > 0
+      a.selected_idx += 3
+      if a.selected_idx >= a.snap.procs.length
+        a.selected_idx = a.snap.procs.length - 1
+    return ()
+  if ev.starts_with "MOUSE:press:0:"
+    parts = ev.split ":"
+    if parts.length >= 5
+      row = parts[4].to_i64 ?? 0
+      idx = (row - a.table_top_row - 1) + a.scroll_offset
+      if idx >= 0 and idx < a.snap.procs.length
+        if a.selected_idx == idx
+          pid = a.tui_selected_pid
+          if pid > 0
+            a.detail_pid = pid
+            a.detail = core_inspect.inspect_pid pid
+        else
+          a.selected_idx = idx
+
+def handle_key inout a:TuiApp key:String -> ()
+  if key.is_empty
+    return ()
+  if key == "CTRL-C" or key == "Ctrl+C" or key == "CTRL-Q"
+    a.should_quit = true
+    return ()
+
+  ## Mouse support (SGR mouse events from os_tty_read_key)
+  if (key.starts_with "MOUSE:") or (key.starts_with "Mouse:")
+    handle_mouse a key
+    return ()
+
+  ## SignalMenu popup (F9 / k)
+  if a.show_signal_menu
+    sigs = core_actions.signal_list
+    if key == "ESC" or key == "Esc" or key == "q"
+      a.show_signal_menu = false
+    elif key == "UP" or key == "Up"
+      if a.signal_idx > 0
+        a.signal_idx -= 1
+    elif key == "DOWN" or key == "Down" or key == "j"
+      if a.signal_idx + 1 < sigs.length
+        a.signal_idx += 1
+    elif key == "ENTER" or key == "Enter"
+      pid = a.tui_selected_pid
+      if pid > 0 and a.signal_idx >= 0 and a.signal_idx < sigs.length
+        a.status_msg = core_actions.send_signal pid sigs[a.signal_idx].num
+      a.show_signal_menu = false
+      a.tui_refresh
+    return ()
+
+  ## Process Details modal (Enter / i)
+  if a.detail_pid > 0
+    if key == "ESC" or key == "Esc" or key == "q" or key == "ENTER" or key == "Enter"
+      a.detail_pid = 0
+    return ()
+
+  if a.filter_mode
+    if key == "ENTER" or key == "Enter"
+      a.filter_mode = false
+      a.tui_refresh
+    elif key == "ESC" or key == "Esc"
+      a.filter_text = ""
+      a.filter_mode = false
+      a.tui_refresh
+    elif key == "BACKSPACE" or key == "Backspace"
+      if a.filter_text.length > 0
+        a.filter_text = a.filter_text[0:(a.filter_text.length - 1)]
+        a.tui_refresh
+    elif key == " " or key == "Space"
+      a.filter_text += " "
+      a.tui_refresh
+    elif key.length == 1
+      a.filter_text += key
+      a.tui_refresh
+    return ()
+
+  if key == "q" or key == "F10"
+    a.should_quit = true
+  elif key == "ESC" or key == "Esc"
+    if a.show_help
+      a.show_help = false
+    elif not a.filter_text.is_empty
+      a.filter_text = ""
+      a.tui_refresh
+    elif a.focus_pid > 0
+      a.focus_pid = 0
+      a.tui_refresh
+    else
+      a.should_quit = true
+  elif key == "UP" or key == "Up"
+    if a.selected_idx > 0
+      a.selected_idx -= 1
+  elif key == "DOWN" or key == "Down" or key == "j"
+    if a.selected_idx + 1 < a.snap.procs.length
+      a.selected_idx += 1
+  elif key == "PGUP" or key == "PageUp"
+    a.selected_idx -= 10
+    if a.selected_idx < 0
+      a.selected_idx = 0
+  elif key == "PGDN" or key == "PageDown"
+    a.selected_idx += 10
+    if a.selected_idx >= a.snap.procs.length and a.snap.procs.length > 0
+      a.selected_idx = a.snap.procs.length - 1
+  elif key == "HOME" or key == "Home"
+    a.selected_idx = 0
+  elif key == "END" or key == "End"
+    if a.snap.procs.length > 0
+      a.selected_idx = a.snap.procs.length - 1
+  elif key == "/" or key == "F3"
+    a.filter_mode = true
+  elif key == " " or key == "Space" or key == "Z"
+    a.held = not a.held
+    if a.held
+      a.status_msg = "Held (Space to resume)"
+    else
+      a.status_msg = "Live"
+      a.tui_refresh
+  elif key == "t" or key == "F5"
+    if a.cfg.view == "tree"
+      a.cfg.view = "flat"
+    else
+      a.cfg.view = "tree"
+    _ = a.cfg.save
+    a.tui_refresh
+  elif key == "c"
+    if a.cfg.view == "containers"
+      a.cfg.view = "tree"
+    else
+      a.cfg.view = "containers"
+    _ = a.cfg.save
+    a.tui_refresh
+  elif key == "g"
+    if a.cfg.view == "gpu"
+      a.cfg.view = "tree"
+    else
+      a.cfg.view = "gpu"
+    _ = a.cfg.save
+    a.tui_refresh
+  elif key == "K"
+    a.cfg.show_kernel = not a.cfg.show_kernel
+    _ = a.cfg.save
+    a.tui_refresh
+  elif key == "P"
+    a.cfg.sort_key = "cpu"
+    a.cfg.sort_desc = true
+    _ = a.cfg.save
+    a.tui_refresh
+  elif key == "M"
+    a.cfg.sort_key = "mem"
+    a.cfg.sort_desc = true
+    _ = a.cfg.save
+    a.tui_refresh
+  elif key == "T"
+    a.cfg.sort_key = "time"
+    a.cfg.sort_desc = true
+    _ = a.cfg.save
+    a.tui_refresh
+  elif key == "r"
+    a.cfg.show_resources = not a.cfg.show_resources
+    _ = a.cfg.save
+  elif key == "1"
+    a.cfg.cpu_combined = not a.cfg.cpu_combined
+    _ = a.cfg.save
+  elif key == "ENTER" or key == "Enter" or key == "i"
+    pid = a.tui_selected_pid
+    if pid > 0
+      a.detail_pid = pid
+      a.detail = core_inspect.inspect_pid pid
+  elif key == "+" or key == "=" or key == "-"
+    pid = a.tui_selected_pid
+    if pid > 0
+      a.tui_toggle_collapsed pid
+      a.tui_refresh
+  elif key == "*"
+    a.collapsed_pids = []
+    a.tui_refresh
+  elif key == "_"
+    mut cps: Array[i64] = []
+    for p in a.snap.procs
+      if p.has_children and p.depth == 0
+        cps.push p.pid
+    a.collapsed_pids = cps
+    a.tui_refresh
+  elif key == "f" or key == "F"
+    pid = a.tui_selected_pid
+    if pid > 0
+      if a.focus_pid == pid
+        a.focus_pid = 0
+      else
+        a.focus_pid = pid
+      a.tui_refresh
+  elif key == "F9" or key == "k"
+    if a.tui_selected_pid > 0
+      a.show_signal_menu = true
+      a.signal_idx = 0
+  elif key == "F7" or key == "]"
+    pid = a.tui_selected_pid
+    if pid > 0
+      a.status_msg = core_actions.renice pid -1
+      a.tui_refresh
+  elif key == "F8" or key == "["
+    pid = a.tui_selected_pid
+    if pid > 0
+      a.status_msg = core_actions.renice pid 1
+      a.tui_refresh
+  elif key == "x"
+    pid = a.tui_selected_pid
+    if pid > 0
+      a.status_msg = core_actions.send_signal pid 15
+      a.tui_refresh
+  elif key == "9"
+    pid = a.tui_selected_pid
+    if pid > 0
+      a.status_msg = core_actions.send_signal pid 9
+      a.tui_refresh
+  elif key == "h" or key == "?" or key == "F1"
+    a.show_help = not a.show_help

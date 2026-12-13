@@ -1,0 +1,420 @@
+## Direct 1-to-1 port of treetop/crates/core/src/system.rs
+## Live 2-sample delta CPU (aggregate + per-core + freq + temp), memory/swap,
+## disk I/O rates (/proc/diskstats), filesystem usage (statvfs), load, and uptime.
+import fs
+import ffi
+import string
+
+struct CpuTimes
+  user: i64 = 0
+  nice: i64 = 0
+  sys: i64 = 0
+  idle: i64 = 0
+  iowait: i64 = 0
+  irq: i64 = 0
+  softirq: i64 = 0
+  steal: i64 = 0
+
+impl CpuTimes
+  def total self -> i64
+    self.user + self.nice + self.sys + self.idle + self.iowait + self.irq + self.softirq + self.steal
+
+struct CpuShare
+  user: i64 = 0
+  nice: i64 = 0
+  sys: i64 = 0
+  other: i64 = 0
+  busy: i64 = 0
+  freq_mhz: i64 = 0
+
+struct DiskDev
+  name: String
+  read_bps: i64 = 0
+  write_bps: i64 = 0
+
+struct FsUsage
+  mount: String
+  device: String
+  fs_type: String
+  used_bytes: i64 = 0
+  total_bytes: i64 = 0
+
+impl FsUsage
+  def pct self -> i64
+    if self.total_bytes <= 0
+      return 0
+    (self.used_bytes * 100) / self.total_bytes
+
+struct SystemSample
+  cpu_cores: i64 = 0
+  cpu_pct: i64 = 0
+  cpu_user_pct: i64 = 0
+  cpu_nice_pct: i64 = 0
+  cpu_sys_pct: i64 = 0
+  cpu_other_pct: i64 = 0
+  cpu_temp_c: i64 = 0
+  cores: Array[CpuShare] = []
+  mem_total_kib: i64 = 0
+  mem_avail_kib: i64 = 0
+  mem_used_kib: i64 = 0
+  mem_buffers_kib: i64 = 0
+  mem_cached_kib: i64 = 0
+  swap_total_kib: i64 = 0
+  swap_free_kib: i64 = 0
+  disk_read_bps: i64 = 0
+  disk_write_bps: i64 = 0
+  disks: Array[DiskDev] = []
+  filesystems: Array[FsUsage] = []
+  load_1: String = "0.00"
+  load_5: String = "0.00"
+  load_15: String = "0.00"
+  uptime_secs: i64 = 0
+  procs_running: i64 = 0
+
+impl SystemSample
+  def mem_pct self -> i64
+    if self.mem_total_kib <= 0
+      return 0
+    (self.mem_used_kib * 100) / self.mem_total_kib
+
+  def swap_used_kib self -> i64
+    used = self.swap_total_kib - self.swap_free_kib
+    if used < 0
+      return 0
+    used
+
+struct SystemTracker
+  prev_total: CpuTimes = CpuTimes {}
+  prev_cores: Array[CpuTimes] = []
+  prev_disk_names: Array[String] = []
+  prev_disk_rd: Array[i64] = []
+  prev_disk_wr: Array[i64] = []
+  last_ms: i64 = 0
+  has_prev: bool = false
+
+def new_tracker -> SystemTracker
+  SystemTracker {}
+
+def parse_cpu_line line:String -> CpuTimes
+  mut nums: Array[i64] = []
+  mut first = true
+  for tok in line.split " "
+    if tok.is_empty
+      continue
+    if first
+      first = false
+      continue
+    nums.push (tok.to_i64 ?? 0)
+  mut c = CpuTimes {}
+  if nums.length > 0
+    c.user = nums[0]
+  if nums.length > 1
+    c.nice = nums[1]
+  if nums.length > 2
+    c.sys = nums[2]
+  if nums.length > 3
+    c.idle = nums[3]
+  if nums.length > 4
+    c.iowait = nums[4]
+  if nums.length > 5
+    c.irq = nums[5]
+  if nums.length > 6
+    c.softirq = nums[6]
+  if nums.length > 7
+    c.steal = nums[7]
+  c
+
+def diff_share prev:CpuTimes cur:CpuTimes freq_mhz:i64 -> CpuShare
+  dt = cur.total - prev.total
+  if dt <= 0
+    return CpuShare { freq_mhz }
+  mut du = cur.user - prev.user
+  mut dn = cur.nice - prev.nice
+  mut ds = cur.sys - prev.sys
+  mut do_ = (cur.iowait + cur.irq + cur.softirq + cur.steal) - (prev.iowait + prev.irq + prev.softirq + prev.steal)
+  if du < 0
+    du = 0
+  if dn < 0
+    dn = 0
+  if ds < 0
+    ds = 0
+  if do_ < 0
+    do_ = 0
+  u = (du * 100) / dt
+  n = (dn * 100) / dt
+  sy = (ds * 100) / dt
+  ot = (do_ * 100) / dt
+  mut b = u + n + sy + ot
+  if b > 100
+    b = 100
+  CpuShare
+    user: u
+    nice: n
+    sys: sy
+    other: ot
+    busy: b
+    freq_mhz
+
+def parse_meminfo_kib line:String -> i64
+  parts = line.split ":"
+  if parts.length < 2
+    return 0
+  for tok in parts[1].trim.split " "
+    if not tok.is_empty
+      return tok.to_i64 ?? 0
+  0
+
+def list_dir_entries dir:String -> Array[String]
+  r = fs_list_dir dir
+  if r.is_ok
+    return r.unwrap
+  []
+
+def read_cpu_temp -> i64
+  entries = list_dir_entries "/sys/class/hwmon"
+  for h in entries
+    hp = "/sys/class/hwmon/$h"
+    chip = ((fs.read_text "$hp/name") ?? "").trim
+    if chip == "k10temp" or chip == "coretemp" or chip == "zenpower" or chip == "cpu_thermal"
+      raw = ((fs.read_text "$hp/temp1_input") ?? "").to_i64 ?? 0
+      if raw > 0
+        return raw / 1000
+  0
+
+def statvfs_pair path:String -> Array[i64]
+  mut total: i64 = 0
+  mut used: i64 = 0
+  unsafe
+    h = ffi.dlopen ""
+    fn_sv = ffi.dlsym h "statvfs"
+    if fn_sv != 0
+      buf = ffi.alloc 128
+      if buf != 0
+        rc = (ffi.call2 fn_sv (ffi.cstr path) buf) & 4294967295
+        if rc == 0
+          bsize = ffi.read_i64 buf 0
+          frsize = ffi.read_i64 buf 8
+          blocks = ffi.read_i64 buf 16
+          bfree = ffi.read_i64 buf 24
+          mut bs = frsize
+          if bs == 0
+            bs = bsize
+          total = blocks * bs
+          free_b = bfree * bs
+          if total >= free_b
+            used = total - free_b
+        ffi.free buf
+  [total, used]
+
+def find_disk_idx names:Array[String] target:String -> i64
+  mut i: i64 = 0
+  while i < names.length
+    if names[i] == target
+      return i
+    i += 1
+  -1
+
+def is_real_fs fstype:String -> bool
+  fstype == "ext4" or fstype == "ext3" or fstype == "btrfs" or fstype == "xfs" or fstype == "vfat" or fstype == "exfat" or fstype == "f2fs" or fstype == "zfs" or fstype == "bcachefs" or fstype == "ntfs3" or fstype == "ntfs" or fstype == "fuseblk"
+
+def sample_system inout tr:SystemTracker -> SystemSample
+  now_ms = os_monotonic_ms ()
+  mut dt_ms = now_ms - tr.last_ms
+  if (not tr.has_prev) or dt_ms < 50
+    dt_ms = 1000
+  tr.last_ms = now_ms
+
+  mut s = SystemSample {}
+
+  ## /proc/meminfo
+  mut mem_free: i64 = 0
+  mut cached: i64 = 0
+  mut sreclaim: i64 = 0
+  mut shmem: i64 = 0
+  mem_raw = (fs.read_text "/proc/meminfo") ?? ""
+  for line in mem_raw.lines
+    if line.starts_with "MemTotal:"
+      s.mem_total_kib = parse_meminfo_kib line
+    elif line.starts_with "MemFree:"
+      mem_free = parse_meminfo_kib line
+    elif line.starts_with "MemAvailable:"
+      s.mem_avail_kib = parse_meminfo_kib line
+    elif line.starts_with "Buffers:"
+      s.mem_buffers_kib = parse_meminfo_kib line
+    elif line.starts_with "Cached:"
+      cached = parse_meminfo_kib line
+    elif line.starts_with "SReclaimable:"
+      sreclaim = parse_meminfo_kib line
+    elif line.starts_with "Shmem:"
+      shmem = parse_meminfo_kib line
+    elif line.starts_with "SwapTotal:"
+      s.swap_total_kib = parse_meminfo_kib line
+    elif line.starts_with "SwapFree:"
+      s.swap_free_kib = parse_meminfo_kib line
+  mut c_sum = cached + sreclaim - shmem
+  if c_sum < 0
+    c_sum = 0
+  s.mem_cached_kib = c_sum
+  s.mem_used_kib = s.mem_total_kib - mem_free - s.mem_buffers_kib - s.mem_cached_kib
+  if s.mem_used_kib < 0
+    s.mem_used_kib = s.mem_total_kib - s.mem_avail_kib
+  if s.mem_used_kib < 0
+    s.mem_used_kib = 0
+
+  ## /proc/stat (delta aggregate + per-core)
+  stat_raw = (fs.read_text "/proc/stat") ?? ""
+  mut cur_total = CpuTimes {}
+  mut cur_cores: Array[CpuTimes] = []
+  for line in stat_raw.lines
+    if line.starts_with "cpu "
+      cur_total = parse_cpu_line line
+    elif (line.starts_with "cpu") and (not (line.starts_with "cpu "))
+      cur_cores.push (parse_cpu_line line)
+    elif line.starts_with "procs_running "
+      s.procs_running = line[14:].trim.to_i64 ?? 0
+  s.cpu_cores = cur_cores.length
+  s.cpu_temp_c = read_cpu_temp
+
+  if tr.has_prev and tr.prev_cores.length == cur_cores.length
+    tot = diff_share tr.prev_total cur_total 0
+    s.cpu_user_pct = tot.user
+    s.cpu_nice_pct = tot.nice
+    s.cpu_sys_pct = tot.sys
+    s.cpu_other_pct = tot.other
+    s.cpu_pct = tot.busy
+    mut ci: i64 = 0
+    while ci < cur_cores.length
+      freq_khz = ((fs.read_text "/sys/devices/system/cpu/cpu$ci/cpufreq/scaling_cur_freq") ?? "").to_i64 ?? 0
+      s.cores.push (diff_share tr.prev_cores[ci] cur_cores[ci] (freq_khz / 1000))
+      ci += 1
+  else
+    ## First sample: estimate busy from cumulative /proc/stat until second tick
+    mut dt = cur_total.total
+    if dt > 0
+      s.cpu_user_pct = (cur_total.user * 100) / dt
+      s.cpu_nice_pct = (cur_total.nice * 100) / dt
+      s.cpu_sys_pct = (cur_total.sys * 100) / dt
+      s.cpu_pct = s.cpu_user_pct + s.cpu_nice_pct + s.cpu_sys_pct
+    mut ci: i64 = 0
+    while ci < cur_cores.length
+      freq_khz = ((fs.read_text "/sys/devices/system/cpu/cpu$ci/cpufreq/scaling_cur_freq") ?? "").to_i64 ?? 0
+      c = cur_cores[ci]
+      cdt = c.total
+      mut cb: i64 = 0
+      mut cu: i64 = 0
+      mut cs: i64 = 0
+      if cdt > 0
+        cu = (c.user * 100) / cdt
+        cs = (c.sys * 100) / cdt
+        cb = cu + cs
+      ci += 1
+      s.cores.push CpuShare
+        user: cu
+        nice: 0
+        sys: cs
+        other: 0
+        busy: cb
+        freq_mhz: freq_khz / 1000
+
+  tr.prev_total = cur_total
+  tr.prev_cores = cur_cores
+
+  ## /proc/diskstats (whole block devices -> bytes/sec delta)
+  mut next_dnames: Array[String] = []
+  mut next_drd: Array[i64] = []
+  mut next_dwr: Array[i64] = []
+  d_raw = (fs.read_text "/proc/diskstats") ?? ""
+  for line in d_raw.lines
+    mut cols: Array[String] = []
+    for tok in line.trim.split " "
+      if not tok.is_empty
+        cols.push tok
+    if cols.length < 10
+      continue
+    dname = cols[2]
+    if (dname.starts_with "loop") or (dname.starts_with "ram") or (dname.starts_with "zram") or (dname.starts_with "dm-")
+      continue
+    if not (fs.path_exists "/sys/block/$dname")
+      continue
+    rd_b = (cols[5].to_i64 ?? 0) * 512
+    wr_b = (cols[9].to_i64 ?? 0) * 512
+    next_dnames.push dname
+    next_drd.push rd_b
+    next_dwr.push wr_b
+    pidx = find_disk_idx tr.prev_disk_names dname
+    mut r_bps: i64 = 0
+    mut w_bps: i64 = 0
+    if tr.has_prev and pidx >= 0
+      dr = rd_b - tr.prev_disk_rd[pidx]
+      dw = wr_b - tr.prev_disk_wr[pidx]
+      if dr > 0
+        r_bps = (dr * 1000) / dt_ms
+      if dw > 0
+        w_bps = (dw * 1000) / dt_ms
+    s.disk_read_bps += r_bps
+    s.disk_write_bps += w_bps
+    s.disks.push DiskDev
+      name: dname
+      read_bps: r_bps
+      write_bps: w_bps
+  tr.prev_disk_names = next_dnames
+  tr.prev_disk_rd = next_drd
+  tr.prev_disk_wr = next_dwr
+  tr.has_prev = true
+
+  ## /proc/mounts + statvfs
+  mut seen_devs: Array[String] = []
+  mnt_raw = (fs.read_text "/proc/mounts") ?? ""
+  for line in mnt_raw.lines
+    f = line.split " "
+    if f.length < 3
+      continue
+    dev = f[0]
+    mnt = string.replace f[1] "\\040" " "
+    fst = f[2]
+    if not (is_real_fs fst)
+      continue
+    if (mnt.starts_with "/nix/store") or (mnt.starts_with "/ben/store") or (mnt.starts_with "/var/lib/docker")
+      continue
+    mut dup = false
+    for sd in seen_devs
+      if sd == dev
+        dup = true
+        break
+    if dup
+      continue
+    seen_devs.push dev
+    sv = statvfs_pair mnt
+    tot_b = sv[0]
+    if tot_b > 0
+      used_b = sv[1]
+      s.filesystems.push FsUsage
+        mount: mnt
+        device: dev
+        fs_type: fst
+        used_bytes: used_b
+        total_bytes: tot_b
+
+  ## /proc/loadavg
+  load_raw = ((fs.read_text "/proc/loadavg") ?? "").trim
+  lparts = load_raw.split " "
+  if lparts.length >= 3
+    s.load_1 = lparts[0]
+    s.load_5 = lparts[1]
+    s.load_15 = lparts[2]
+
+  ## /proc/uptime
+  up_raw = ((fs.read_text "/proc/uptime") ?? "0").trim
+  uparts = up_raw.split "."
+  if uparts.length >= 1
+    s.uptime_secs = uparts[0].to_i64 ?? 0
+
+  s
+
+impl SystemTracker
+  def sample_sys inout self -> SystemSample
+    sample_system self
+
+def read_system -> SystemSample
+  mut tr = new_tracker
+  tr.sample_sys

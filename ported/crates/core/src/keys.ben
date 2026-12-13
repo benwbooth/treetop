@@ -1,0 +1,68 @@
+## Auto-ported from keys.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## The keys both front ends share: the help text and the footer bar.
+## Which front end the text is for: a few keys differ (the window hides to
+## the tray; the terminal quits).
+# rs:keys.rs:6
+enum Frontend
+  Window
+  Terminal
+
+## (keys, what they do), as the help shows them.
+# rs:keys.rs:12
+def help fe:Frontend -> Array[Array[String]]
+  mut fold = rs_compat.if_else (fe == Frontend.Window) ["+ / − / ← →", "expand / collapse subtree"] ["+ / −", "expand / collapse subtree"]
+  mut sideways = rs_compat.if_else (fe == Frontend.Window) ["Shift+← →", "scroll sideways (Shift+wheel too)"] ["← → / < >", "scroll sideways (Alt or Ctrl+wheel too, or the scrollbar)"]
+  mut v = [["↑ ↓ PgUp PgDn Home End", "move"], ["Space / Z", "hold the list still (new processes at the bottom, exited ones struck out); again to resume"], ["Insert", "tag process (Ctrl+click too)"], ["U", "untag all"], fold, sideways, ["* / _", "expand all / collapse all"], ["Ctrl+→ / Ctrl+←", "expand / collapse everything below"], ["Click ▸/▾", "fold (or the tree lines); Shift+click: whole subtree"], ["Enter", "details"], ["f / double-click", "show only this process tree (again or Esc: all)"], ["F9 / k", "signal menu (right-click too)"], ["F7 / ]", "nice − (higher priority)"], ["F8 / [", "nice + (lower priority)"], ["F5 / t", "tree ⇄ list"], ["c", "group by container"], ["g", "GPU view (amdgpu_top-style)"], ["1", "per-core ⇄ combined CPU meter"], ["r", "collapse / expand resources"], ["K", "show kernel threads"], ["P / M / T", "sort by CPU / memory / time"], ["F3 / /", "filter"]]
+  _m0 = fe
+  match _m0
+    Frontend.Window ->
+      v.push ["Esc / F10 / q", "hide to tray     Ctrl+Q quit"]
+      v.push ["Ctrl+= / Ctrl+- / Ctrl+0", "font size"]
+    Frontend.Terminal ->
+      v.push ["Scrollbars", "drag the thumb, click the track to page"]
+      v.push ["Esc", "clear the filter, leave focus"]
+      v.push ["F10 / q / Ctrl+Q", "quit"]
+      v.push ["F2", "options menu"]
+  v.push ["Right-click the header", "choose columns"]
+  v
+
+# rs:keys.rs:59
+def HELP_FOOTNOTE -> String
+  "Signalling someone else's process (e.g. root's)\nasks for authorization through polkit."
+## What a footer entry does.
+# rs:keys.rs:63
+enum FooterAction
+  Help
+  Search
+  TreeList
+  Containers
+  Gpu
+  NiceDown
+  NiceUp
+  Kill
+  HideOrQuit
+
+## The footer bar: (key, label, action). `view` picks F5's label.
+# rs:keys.rs:76
+def footer fe:Frontend view:String -> Array[Tuple[String, String, FooterAction]]
+  [["F1", "Help", FooterAction.Help], ["F3", "Search", FooterAction.Search], ["F5", rs_compat.if_else (view == "tree") "List" "Tree", FooterAction.TreeList], ["c", "Containers", FooterAction.Containers], ["g", "GPU", FooterAction.Gpu], ["F7", "Nice-", FooterAction.NiceDown], ["F8", "Nice+", FooterAction.NiceUp], ["F9", "Kill", FooterAction.Kill], ["F10", rs_compat.if_else (fe == Frontend.Window) "Hide" "Quit", FooterAction.HideOrQuit]]
+
+## The help as one text (keys padded to a column).
+# rs:keys.rs:91
+def help_text fe:Frontend -> String
+  mut rows = help fe
+  mut w = ((rows |> map (fn (k, _) = k.rs_compat.str_chars.count)).max ?? 0).rs_compat.min_i64 24
+  mut s = ""
+  for _for1 in rows
+    mut k = _for1[0]
+    mut d = _for1[1]
+    mut pad = w.rs_compat.saturating_sub k.rs_compat.str_chars.count + 2
+    s += "$k" + (" ".rs_compat.str_repeat pad) + "$d\n"
+  (s + "\n") + HELP_FOOTNOTE
+

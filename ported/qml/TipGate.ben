@@ -1,0 +1,14 @@
+## Auto-ported from TipGate.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:TipGate.qml:10 (HoverHandler)
+ui.HoverHandler
+  id = gate
+  mut armed: bool = false
+  # qml:TipGate.qml:13
+  def disarm -> Any
+    { armed = false }
+  onPointChanged = armed = true
+  onHoveredChanged = if(!hovered) armed = false
+  watch: Connections = Connections { target : gate.parent ? gate.parent.Window.window : null function onActiveChanged() { gate.armed = false } function onVisibleChanged() { gate.armed = false } }

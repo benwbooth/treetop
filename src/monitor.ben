@@ -1,0 +1,460 @@
+## Direct 1-to-1 port of treetop/src/monitor.rs
+## UI-facing Monitor controller wrapping Engine, Settings, Inspect, Actions,
+## Column layout/reorder/resize, SystemTray live SVG icon, and Root mode.
+import ui
+import fs
+import string
+import core_engine
+import core_settings
+import core_actions
+import core_inspect
+import core_keys
+import autostart
+
+struct Monitor
+  eng: Engine
+  cfg: Settings
+  snap: Snapshot
+  filter_text: String = ""
+  filter_focused: bool = false
+  held: bool = false
+  show_help: bool = false
+  selected_pid: i64 = 0
+  detail_pid: i64 = 0
+  detail: ProcDetail = ProcDetail { pid: 0 }
+  focus_pid: i64 = 0
+  collapsed_pids: Array[i64] = []
+  open_menu: String = ""
+  status_msg: String = ""
+  should_quit: bool = false
+  start_hidden: bool = false
+  hidden_mode: bool = false
+  persist_cfg: bool = true
+  tray_icon_path: String = ""
+  tray_widget_in_panel: bool = false
+  col_order: Array[String] = ["pid", "user", "state", "cpu", "mem", "rss", "io", "cmd"]
+  col_widths: Array[i64] = [66, 78, 18, 60, 60, 72, 74, 0]
+  hidden_cols: Array[String] = []
+
+def new -> Monitor
+  cfg = core_settings.load
+  mut eng = core_engine.new_engine
+  ## Prime baseline + short delta so first frame has real live CPU%/rate deltas
+  _ = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc "" cfg.show_kernel cfg.store_style 0 [] 40
+  os_sleep_ms 120
+  snap = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc "" cfg.show_kernel cfg.store_style 0 [] 40
+  mut m = Monitor {
+    eng,
+    cfg,
+    snap,
+    persist_cfg: true,
+    col_order: ["pid", "user", "state", "cpu", "mem", "rss", "io", "cmd"],
+    col_widths: [66, 78, 18, 60, 60, 74, 86, 0],
+    hidden_cols: []
+  }
+  m.tray_widget_in_panel = autostart.tray_widget_present
+  m
+
+def write_tray_svg m:Monitor -> String
+  rt = env.XDG_RUNTIME_DIR ?? ""
+  if rt.is_empty
+    return ""
+  dir = "$rt/treetop"
+  _ = fs.mkdir_p dir
+  p = "$dir/tray-ben.svg"
+  s = m.snap.sys
+  mut g_busy: i64 = 0
+  mut g_vram: i64 = 0
+  if not m.snap.gpus.is_empty
+    g_busy = m.snap.gpus[0].busy_pct
+    g_vram = m.snap.gpus[0].vram_pct
+  mut net_pct: i64 = ((m.snap.net.rx_bps + m.snap.net.tx_bps) * 100) / 10485760
+  if net_pct > 100
+    net_pct = 100
+  vals = [s.cpu_pct, s.mem_pct, g_busy, g_vram, net_pct]
+  cols = ["#43c96b", "#d6b23e", "#c06fd8", "#d070a8", "#4f8fe0"]
+  mut svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\">"
+  mut i: i64 = 0
+  while i < 5
+    x = i * 13
+    mut h = (vals[i] * 64) / 100
+    if h < 4
+      h = 4
+    if h > 64
+      h = 64
+    y = 64 - h
+    svg += "<rect x=\"$x\" y=\"0\" width=\"9\" height=\"64\" rx=\"2\" fill=\"#ffffff\" fill-opacity=\"0.15\"/>"
+    svg += "<rect x=\"$x\" y=\"$y\" width=\"9\" height=\"$h\" rx=\"2\" fill=\"${cols[i]}\"/>"
+    i += 1
+  svg += "</svg>"
+  _ = fs.write_text p svg
+  p
+
+impl Monitor
+  def save_cfg self -> ()
+    if self.persist_cfg
+      _ = self.cfg.save
+
+  def refresh inout self -> ()
+    if self.held
+      return ()
+    self.snap = self.eng.sample_all self.cfg.view self.cfg.sort_key self.cfg.sort_desc self.filter_text self.cfg.show_kernel self.cfg.store_style self.focus_pid self.collapsed_pids 60
+    if self.detail_pid > 0
+      self.detail = core_inspect.inspect_pid self.detail_pid
+    self.tray_icon_path = write_tray_svg self
+
+  def toggle_collapsed inout self pid:i64 -> ()
+    mut next: Array[i64] = []
+    mut found = false
+    for cp in self.collapsed_pids
+      if cp == pid
+        found = true
+      else
+        next.push cp
+    if not found
+      next.push pid
+    self.collapsed_pids = next
+
+  def set_sort inout self key:String -> ()
+    if self.cfg.sort_key == key
+      self.cfg.sort_desc = not self.cfg.sort_desc
+    else
+      self.cfg.sort_key = key
+      self.cfg.sort_desc = true
+    self.save_cfg
+    self.refresh
+
+  def is_col_hidden self key:String -> bool
+    for hc in self.hidden_cols
+      if hc == key
+        return true
+    false
+
+  def toggle_col_hidden inout self key:String -> ()
+    if key == "cmd"
+      return ()
+    mut next: Array[String] = []
+    mut found = false
+    for hc in self.hidden_cols
+      if hc == key
+        found = true
+      else
+        next.push hc
+    if not found
+      next.push key
+    self.hidden_cols = next
+
+  def reorder_col inout self key:String delta:i64 -> ()
+    if key == "cmd"
+      return ()
+    mut idx: i64 = -1
+    mut i: i64 = 0
+    while i < self.col_order.length
+      if self.col_order[i] == key
+        idx = i
+        break
+      i += 1
+    if idx < 0
+      return ()
+    nxt = idx + delta
+    if nxt < 0 or nxt >= self.col_order.length - 1
+      return ()
+    tmp_k = self.col_order[nxt]
+    tmp_w = self.col_widths[nxt]
+    self.col_order[nxt] = self.col_order[idx]
+    self.col_widths[nxt] = self.col_widths[idx]
+    self.col_order[idx] = tmp_k
+    self.col_widths[idx] = tmp_w
+
+  def resize_col inout self key:String delta:i64 -> ()
+    mut i: i64 = 0
+    while i < self.col_order.length
+      if self.col_order[i] == key
+        mut w = self.col_widths[i] + delta
+        if w < 18
+          w = 18
+        if w > 220
+          w = 220
+        self.col_widths[i] = w
+        return ()
+      i += 1
+
+  def dispatch inout self act:String -> ()
+    if act.is_empty
+      return ()
+    if act == "popup:close"
+      self.open_menu = ""
+      return ()
+    if act == "menu:toggle_app"
+      if self.open_menu == "app"
+        self.open_menu = ""
+      else
+        self.open_menu = "app"
+      return ()
+    if act == "menu:toggle_view"
+      if self.open_menu == "view"
+        self.open_menu = ""
+      else
+        self.open_menu = "view"
+      return ()
+    if act == "menu:toggle_columns"
+      if self.open_menu == "columns"
+        self.open_menu = ""
+      else
+        self.open_menu = "columns"
+      return ()
+    if act == "menu:toggle_signal"
+      if self.open_menu == "signal"
+        self.open_menu = ""
+      else
+        self.open_menu = "signal"
+      return ()
+
+    self.open_menu = ""
+    if act == "window:close" or act == "window:hide"
+      self.should_quit = true
+    elif act == "window:minimize"
+      ui.window_minimize
+    elif act == "window:maximize"
+      ui.window_toggle_maximize
+    elif act == "window:drag"
+      ui.window_start_move
+    elif act == "action:refresh"
+      self.held = false
+      self.refresh
+      self.status_msg = "Refreshed"
+    elif act == "action:hold"
+      self.held = not self.held
+      if self.held
+        self.status_msg = "Held (Space resumes)"
+      else
+        self.status_msg = "Live"
+        self.refresh
+    elif act == "view:tree"
+      self.cfg.view = "tree"
+      self.save_cfg
+      self.refresh
+    elif act == "view:flat"
+      self.cfg.view = "flat"
+      self.save_cfg
+      self.refresh
+    elif act == "view:containers"
+      self.cfg.view = "containers"
+      self.save_cfg
+      self.refresh
+    elif act == "view:gpu"
+      self.cfg.view = "gpu"
+      self.save_cfg
+      self.refresh
+    elif act == "view:toggle_tree_flat"
+      if self.cfg.view == "tree"
+        self.cfg.view = "flat"
+      else
+        self.cfg.view = "tree"
+      self.save_cfg
+      self.refresh
+    elif act == "action:toggle_resources"
+      self.cfg.show_resources = not self.cfg.show_resources
+      self.save_cfg
+    elif act == "action:toggle_cards"
+      self.cfg.show_cards = not self.cfg.show_cards
+      self.save_cfg
+    elif act == "action:toggle_meters"
+      self.cfg.show_meters = not self.cfg.show_meters
+      self.save_cfg
+    elif act == "action:toggle_cpu_combined"
+      self.cfg.cpu_combined = not self.cfg.cpu_combined
+      self.save_cfg
+    elif act == "action:toggle_tint"
+      self.cfg.tint_columns = not self.cfg.tint_columns
+      self.save_cfg
+    elif act == "action:toggle_kernel"
+      self.cfg.show_kernel = not self.cfg.show_kernel
+      self.save_cfg
+      self.refresh
+    elif act == "action:toggle_root"
+      self.cfg.root_mode = not self.cfg.root_mode
+      self.save_cfg
+      if self.cfg.root_mode
+        self.status_msg = "Root mode enabled (pkexec --root-helper ready)"
+      else
+        self.status_msg = "Root mode off"
+    elif act == "action:expand_all"
+      self.collapsed_pids = []
+      self.refresh
+    elif act == "action:collapse_all"
+      mut cps: Array[i64] = []
+      for p in self.snap.procs
+        if p.has_children and p.depth == 0
+          cps.push p.pid
+      self.collapsed_pids = cps
+      self.refresh
+    elif act == "action:filter_focus"
+      self.filter_focused = true
+    elif act == "action:filter_clear"
+      self.filter_text = ""
+      self.filter_focused = false
+      self.refresh
+    elif act == "sort:cpu"
+      self.set_sort "cpu"
+    elif act == "sort:mem"
+      self.set_sort "mem"
+    elif act == "sort:pid"
+      self.set_sort "pid"
+    elif act == "sort:io"
+      self.set_sort "io"
+    elif act == "sort:user"
+      self.set_sort "user"
+    elif act == "sort:cmd"
+      self.set_sort "cmd"
+    elif act == "action:autostart"
+      self.status_msg = autostart.set_enabled (not autostart.enabled)
+    elif act == "action:help"
+      self.show_help = not self.show_help
+    elif act.starts_with "col:toggle:"
+      self.toggle_col_hidden act[11:]
+    elif act.starts_with "col:left:"
+      self.reorder_col act[9:] -1
+    elif act.starts_with "col:right:"
+      self.reorder_col act[10:] 1
+    elif act.starts_with "col:widen:"
+      self.resize_col act[10:] 12
+    elif act.starts_with "col:narrow:"
+      self.resize_col act[11:] -12
+    elif act.starts_with "gpu:hide:"
+      card = act[9:]
+      self.eng.toggle_gpu_hidden card
+      self.refresh
+    elif act.starts_with "gpu:show:"
+      card = act[9:]
+      self.eng.toggle_gpu_hidden card
+      self.refresh
+    elif act.starts_with "proc:select:"
+      pid = act[12:].to_i64 ?? 0
+      if pid > 0
+        self.selected_pid = pid
+        self.filter_focused = false
+    elif act.starts_with "proc:inspect:"
+      pid = act[13:].to_i64 ?? 0
+      if pid > 0
+        self.selected_pid = pid
+        self.detail_pid = pid
+        self.detail = core_inspect.inspect_pid pid
+    elif act == "proc:close_detail"
+      self.detail_pid = 0
+    elif act.starts_with "proc:toggle:"
+      pid = act[12:].to_i64 ?? 0
+      if pid > 0
+        self.toggle_collapsed pid
+        self.refresh
+    elif act.starts_with "proc:focus:"
+      pid = act[11:].to_i64 ?? 0
+      if self.focus_pid == pid
+        self.focus_pid = 0
+      else
+        self.focus_pid = pid
+      self.refresh
+    elif act == "proc:unfocus"
+      self.focus_pid = 0
+      self.refresh
+    elif act.starts_with "sig:"
+      rest = act[4:]
+      parts = rest.split ":"
+      if parts.length >= 2
+        sig = parts[0].to_i64 ?? 15
+        pid = parts[1].to_i64 ?? 0
+        if pid > 0
+          self.status_msg = core_actions.send_signal pid sig
+          self.refresh
+    elif act.starts_with "nice:up:"
+      pid = act[8:].to_i64 ?? 0
+      if pid > 0
+        self.status_msg = core_actions.renice pid 1
+        self.refresh
+    elif act.starts_with "nice:down:"
+      pid = act[10:].to_i64 ?? 0
+      if pid > 0
+        self.status_msg = core_actions.renice pid -1
+        self.refresh
+
+  def handle_key inout self key_code:i64 ch:String -> ()
+    ## Esc (evdev 1)
+    if key_code == 1
+      if not self.open_menu.is_empty
+        self.open_menu = ""
+      elif self.show_help
+        self.show_help = false
+      elif self.detail_pid > 0
+        self.detail_pid = 0
+      elif self.filter_focused or (not self.filter_text.is_empty)
+        self.filter_text = ""
+        self.filter_focused = false
+        self.refresh
+      elif self.focus_pid > 0
+        self.focus_pid = 0
+        self.refresh
+      else
+        self.should_quit = true
+      return ()
+
+    ## Text input when filter box is focused
+    if self.filter_focused
+      if key_code == 28
+        self.filter_focused = false
+        self.refresh
+      elif key_code == 14
+        if self.filter_text.length > 0
+          self.filter_text = self.filter_text[0:(self.filter_text.length - 1)]
+          self.refresh
+      elif not ch.is_empty
+        self.filter_text += ch
+        self.refresh
+      return ()
+
+    ## Global single-key htop shortcuts
+    if ch == "/" or key_code == 61
+      self.filter_focused = true
+    elif ch == " "
+      self.dispatch "action:hold"
+    elif ch == "t" or key_code == 63
+      self.dispatch "view:toggle_tree_flat"
+    elif ch == "c"
+      if self.cfg.view == "containers"
+        self.dispatch "view:tree"
+      else
+        self.dispatch "view:containers"
+    elif ch == "g"
+      if self.cfg.view == "gpu"
+        self.dispatch "view:tree"
+      else
+        self.dispatch "view:gpu"
+    elif ch == "r"
+      self.dispatch "action:toggle_resources"
+    elif ch == "m"
+      self.dispatch "action:toggle_meters"
+    elif ch == "1"
+      self.dispatch "action:toggle_cpu_combined"
+    elif ch == "K" or ch == "k"
+      self.dispatch "action:toggle_kernel"
+    elif ch == "P"
+      self.set_sort "cpu"
+    elif ch == "M"
+      self.set_sort "mem"
+    elif ch == "h" or ch == "?" or key_code == 59
+      self.show_help = not self.show_help
+    elif ch == "q" or key_code == 68
+      self.should_quit = true
+    elif key_code == 65 and self.selected_pid > 0
+      self.dispatch "nice:down:${self.selected_pid}"
+    elif key_code == 66 and self.selected_pid > 0
+      self.dispatch "nice:up:${self.selected_pid}"
+    elif key_code == 67 and self.selected_pid > 0
+      self.open_menu = "signal"
+    elif ch == "f" and self.selected_pid > 0
+      self.dispatch "proc:focus:${self.selected_pid}"
+    elif key_code == 28 and self.selected_pid > 0
+      self.dispatch "proc:inspect:${self.selected_pid}"
+    elif ch == "*"
+      self.dispatch "action:expand_all"
+    elif ch == "_"
+      self.dispatch "action:collapse_all"

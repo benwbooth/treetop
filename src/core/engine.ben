@@ -1,0 +1,115 @@
+## Direct 1-to-1 port of treetop/crates/core/src/engine.rs
+## Stateful sampling engine: maintains System/Net/Proc delta trackers, 60-point sparkline
+## ring buffers, GPU hide/pin state, and formatted one-line resource summaries.
+import core_system
+import core_gpu
+import core_net
+import core_cooling
+import core_processes
+import core_format
+
+struct Snapshot
+  sys: SystemSample
+  gpus: Array[GpuInfo]
+  net: NetSample
+  sensors: Array[Sensor]
+  procs: Array[ProcRow]
+  total_tasks: i64 = 0
+  running_tasks: i64 = 0
+
+struct Engine
+  sys_tr: SystemTracker = SystemTracker {}
+  net_tr: NetTracker = NetTracker {}
+  proc_tr: ProcTracker = ProcTracker {}
+  hist_cpu: Array[i64] = []
+  hist_mem: Array[i64] = []
+  hist_rd: Array[i64] = []
+  hist_wr: Array[i64] = []
+  hist_rx: Array[i64] = []
+  hist_tx: Array[i64] = []
+  hist_gpu: Array[i64] = []
+  hist_vram: Array[i64] = []
+  hidden_gpus: Array[String] = []
+
+def new_engine -> Engine
+  Engine
+    sys_tr: core_system.new_tracker
+    net_tr: core_net.new_tracker
+    proc_tr: core_processes.new_tracker
+
+def push_hist inout arr:Array[i64] v:i64 max_len:i64 -> ()
+  arr.push v
+  if arr.length > max_len
+    mut trimmed: Array[i64] = []
+    mut i: i64 = arr.length - max_len
+    while i < arr.length
+      trimmed.push arr[i]
+      i += 1
+    arr = trimmed
+
+def hist_csv arr:Array[i64] -> String
+  mut parts: Array[String] = []
+  for v in arr
+    parts.push "$v"
+  parts.join ","
+
+impl Engine
+  def is_gpu_hidden self card:String -> bool
+    for h in self.hidden_gpus
+      if h == card
+        return true
+    false
+
+  def toggle_gpu_hidden inout self card:String -> ()
+    mut next: Array[String] = []
+    mut found = false
+    for h in self.hidden_gpus
+      if h == card
+        found = true
+      else
+        next.push h
+    if not found
+      next.push card
+    self.hidden_gpus = next
+
+  def sample_all inout self view:String sort_key:String sort_desc:bool filter_text:String show_kernel:bool store_style:String focus_pid:i64 collapsed_pids:Array[i64] limit:i64 -> Snapshot
+    s = self.sys_tr.sample_sys
+    n = self.net_tr.sample_net_state
+    raw_gpus = core_gpu.read_gpus
+    mut gpus: Array[GpuInfo] = []
+    for g in raw_gpus
+      mut gg = g
+      gg.shown = not (self.is_gpu_hidden g.card)
+      gpus.push gg
+    sens = core_cooling.read_sensors
+    pr = self.proc_tr.sample_procs s.mem_total_kib view sort_key sort_desc filter_text show_kernel store_style focus_pid collapsed_pids limit
+
+    push_hist self.hist_cpu s.cpu_pct 60
+    push_hist self.hist_mem s.mem_pct 60
+    push_hist self.hist_rd (s.disk_read_bps / 1024) 60
+    push_hist self.hist_wr (s.disk_write_bps / 1024) 60
+    push_hist self.hist_rx (n.rx_bps / 1024) 60
+    push_hist self.hist_tx (n.tx_bps / 1024) 60
+    if not gpus.is_empty
+      push_hist self.hist_gpu gpus[0].busy_pct 60
+      push_hist self.hist_vram gpus[0].vram_pct 60
+
+    Snapshot
+      sys: s
+      gpus
+      net: n
+      sensors: sens
+      procs: pr
+      total_tasks: self.proc_tr.total_tasks
+      running_tasks: self.proc_tr.running_tasks
+
+impl Snapshot
+  def summary_line self -> String
+    s = self.sys
+    mut out = "CPU ${s.cpu_pct}% · Mem ${core_format.kib_human s.mem_used_kib}/${core_format.kib_human s.mem_total_kib}"
+    if not self.gpus.is_empty
+      g = self.gpus[0]
+      out += " · GPU1 ${g.busy_pct}% VRAM ${core_format.bytes_human g.vram_used_bytes}/${core_format.bytes_human g.vram_total_bytes}"
+    out += " · Disk R ${core_format.rate_human s.disk_read_bps} W ${core_format.rate_human s.disk_write_bps}"
+    out += " · Net ↓${core_format.rate_human self.net.rx_bps} ↑${core_format.rate_human self.net.tx_bps}"
+    out

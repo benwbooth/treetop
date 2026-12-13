@@ -1,0 +1,80 @@
+## Direct 1-to-1 port of treetop/src/autostart.rs
+## Manages XDG autostart desktop entry and Plasma tray widget detection.
+import string
+import fs
+
+def config_home -> String
+  env.XDG_CONFIG_HOME ?? "${env.HOME ?? "/tmp"}/.config"
+
+def data_home -> String
+  env.XDG_DATA_HOME ?? "${env.HOME ?? "/tmp"}/.local/share"
+
+def entry_path -> String
+  "${config_home}/autostart/com.benwbooth.treetop.desktop"
+
+def launch_command -> String
+  launcher = "${data_home}/applications/com.benwbooth.treetop.desktop"
+  if fs.path_exists launcher
+    raw = (fs.read_text launcher) ?? ""
+    if raw.contains "X-Devloop=true"
+      for line in raw.lines
+        if line.starts_with "Exec="
+          mut cmd = line[5:].trim
+          if (cmd.ends_with " %U") or (cmd.ends_with " %u")
+            cmd = cmd[0:cmd.length - 3]
+          return cmd
+  mut found = ""
+  path_str = env.PATH ?? "/usr/bin:/bin"
+  for d in path_str.split ":"
+    cand = "$d/treetop"
+    if fs.path_exists cand
+      found = cand
+      break
+  if not found.is_empty
+    return found
+  "treetop"
+
+def tray_widget_present -> bool
+  desk = env.XDG_CURRENT_DESKTOP ?? ""
+  parts = desk.split ":"
+  if parts.length == 0 or parts[0].to_lower != "kde"
+    return false
+  rc = "${config_home}/plasma-org.kde.plasma.desktop-appletsrc"
+  if not (fs.path_exists rc)
+    return false
+  raw = (fs.read_text rc) ?? ""
+  for line in raw.lines
+    if (line.starts_with "extraItems=") and (line.contains "com.benwbooth.treetop")
+      return true
+  false
+
+def enabled -> bool
+  p = entry_path
+  if not (fs.path_exists p)
+    return false
+  raw = (fs.read_text p) ?? ""
+  for line in raw.lines
+    if line.trim == "Hidden=true"
+      return false
+  true
+
+def set_enabled on:bool -> String
+  p = entry_path
+  if not on
+    _ = fs.remove_file p
+    return "treetop won't start at login"
+  cmd = launch_command
+  entry = """
+  [Desktop Entry]
+  Type=Application
+  Name=treetop
+  Comment=System monitor in the tray
+  Exec=$cmd --hidden
+  Icon=treetop
+  Terminal=false
+  X-GNOME-Autostart-enabled=true
+  X-KDE-autostart-phase=2
+  """
+  _ = fs.mkdir_p "${config_home}/autostart"
+  _ = fs.write_text p entry
+  "treetop will start in the tray at login"

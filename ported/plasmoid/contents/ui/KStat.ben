@@ -1,0 +1,112 @@
+## Auto-ported from KStat.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Layouts
+# qml_import org . kde . kirigami as Kirigami
+# qml:KStat.qml:7 (RowLayout)
+ui.Row
+  id = stat
+  mut label: String = None
+  mut color: String = "#43c96b"
+  mut value: String = None
+  mut history: Any = []
+  mut showGraph: bool = true
+  mut bar: bool = false
+  mut fill: i64 = 0
+  mut colorLabel: bool = true
+  mut graphWidthFactor: i64 = 1
+  mut h: i64 = 22
+  # signal hoverChanged(bool on)
+  # qml:KStat.qml:21 (HoverHandler)
+  ui.HoverHandler
+    onHoveredChanged = stat.hoverChanged(hovered)
+  mut overlay: bool = true
+  mut verticalLabel: bool = false
+  mut stackedLabel: bool = false
+  inside: bool = overlay and(showGraph or bar)
+  spacing = Math.round(h * 0.06)
+  # qml:KStat.qml:33 (StackedLabel)
+  ui.StackedLabel
+    visible = stat.stackedLabel and stat.label.length > 0
+    Layout.alignment = Qt.AlignVCenter
+    text = stat.label
+    h = stat.h
+    color = stat.colorLabel ? stat.color : Kirigami.Theme.textColor
+  # qml:KStat.qml:40 (Item)
+  ui.Box
+    visible = stat.verticalLabel and stat.label.length > 0
+    Layout.alignment = Qt.AlignVCenter
+    implicitWidth = vlabel.implicitHeight
+    implicitHeight = Math.min(stat.h, vlabel.implicitWidth)
+    # qml:KStat.qml:45 (Text)
+    ui.Label
+      id = vlabel
+      anchors.centerIn = parent
+      rotation = - 90
+      text = stat.label
+      color = stat.colorLabel ? stat.color : Kirigami.Theme.textColor
+      font.pixelSize = Math.max(6, Math.round(stat.h * 0.2))
+      font.bold = true
+      renderType = Text.NativeRendering
+  # qml:KStat.qml:56 (Text)
+  ui.Label
+    visible = !stat.verticalLabel and !stat.stackedLabel and stat.label.length > 0
+    text = stat.label
+    color = stat.colorLabel ? stat.color : Kirigami.Theme.textColor
+    font.pixelSize = Math.max(7, Math.round(stat.h * 0.22))
+    font.bold = true
+    renderType = Text.NativeRendering
+    Layout.alignment = Qt.AlignVCenter
+  # qml:KStat.qml:65 (Rectangle)
+  ui.Rect
+    visible = stat.showGraph or stat.bar
+    Layout.alignment = Qt.AlignVCenter
+    Layout.preferredWidth = stat.inside ? Math.max(valueInside.implicitWidth + 4, Math.round(stat.h * 1.56 * stat.graphWidthFactor)) :(stat.bar ? Math.round(stat.h * 0.4) : Math.round(stat.h * 1.56 * stat.graphWidthFactor))
+    Layout.preferredHeight = Math.round(stat.h * 0.8)
+    color = "transparent"
+    border.color = Qt.rgba(stat.color.r, stat.color.g, stat.color.b, 0.55)
+    border.width = 1
+    radius = 1
+    # qml:KStat.qml:76 (Rectangle)
+    ui.Rect
+      visible = stat.bar and !stat.inside
+      anchors.left = parent.left
+      anchors.right = parent.right
+      anchors.bottom = parent.bottom
+      anchors.margins = 1
+      height = Math.max(0, Math.min(1, stat.fill)) *(parent.height - 2)
+      color = Qt.rgba(stat.color.r, stat.color.g, stat.color.b, 0.7)
+    # qml:KStat.qml:84 (Text)
+    ui.Label
+      id = valueInside
+      visible = false
+      text = stat.value
+      font.pixelSize = Math.round(stat.h * 0.3)
+      font.bold = true
+      font.family = Kirigami.Theme.defaultFont.family
+      font.features = { "tnum" : 1 }
+    # qml:KStat.qml:94 (Canvas)
+    ui.Canvas
+      id = graph
+      visible = !stat.bar or stat.inside
+      anchors.fill = parent
+      anchors.margins = 1
+      renderStrategy = Canvas.Threaded
+      # qml:KStat.qml:100
+      def shape ctx:Any w:Any hh:Any -> Any
+        { ctx.beginPath() if(stat.bar) { const fh = Math.max(0, Math.min(1, stat.fill)) * hh ctx.rect(0, hh - fh, w, fh) return fh > 0 } const v = stat.history if(!v or v.length < 2) return false const n = v.length ctx.moveTo(0, hh) for(let i = 0; i < n; i + +) ctx.lineTo(i /(n - 1) * w, hh - Math.min(1, Math.max(0, v[i])) * hh) ctx.lineTo(w, hh) ctx.closePath() return true }
+      onPaint = { const ctx = getContext("2d") ctx.reset() const w = width, hh = height const has = shape(ctx, w, hh) if(has) { ctx.fillStyle = Qt.rgba(stat.color.r, stat.color.g, stat.color.b, stat.bar ? 0.75 : 0.6) ctx.fill() } const v = stat.history if(!stat.bar and v and v.length >= 2) { ctx.beginPath() for(let i = 0; i < v.length; i + +) { const y = hh - Math.min(1, Math.max(0, v[i])) * hh if(i == = 0) ctx.moveTo(0, y); else ctx.lineTo(i /(v.length - 1) * w, y) } ctx.strokeStyle = Qt.lighter(stat.color, 1.25) ctx.lineWidth = 1.5 ctx.stroke() } if(!stat.inside) return ctx.font = "bold " + Math.round(stat.h * 0.3) + "px '" + Kirigami.Theme.defaultFont.family + "'" ctx.textAlign = "left" ctx.textBaseline = "bottom" const x = 1, y = hh + 1 const bg = Kirigami.Theme.backgroundColor ctx.lineJoin = "round" ctx.lineWidth = 3 ctx.strokeStyle = Qt.rgba(bg.r * 0.6, bg.g * 0.6, bg.b * 0.6, 0.92) ctx.strokeText(stat.value, x, y) ctx.fillStyle = Qt.lighter(Kirigami.Theme.textColor, 1.1) ctx.fillText(stat.value, x, y) }
+  # qml:KStat.qml:155 (Text)
+  ui.Label
+    visible = !stat.inside
+    text = stat.value
+    color = Kirigami.Theme.textColor
+    font.pixelSize = Math.round(stat.h * 0.36)
+    font.family = Kirigami.Theme.defaultFont.family
+    font.features = { "tnum" : 1 }
+    renderType = Text.NativeRendering
+    Layout.alignment = Qt.AlignVCenter
+  onHistoryChanged = graph.requestPaint()
+  onValueChanged = graph.requestPaint()
+  onFillChanged = graph.requestPaint()

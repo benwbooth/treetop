@@ -1,0 +1,218 @@
+## Auto-ported from GpuPanel.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls
+# qml_import QtQuick . Layouts
+# qml_import Fmt.js as Fmt
+# qml:GpuPanel.qml:8 (Rectangle)
+ui.Rect
+  id = panel
+  # qml:GpuPanel.qml:10 (TipGate)
+  ui.TipGate
+    id = tipGate
+  mut gpu: Any = ({ }
+  mut number: i64 = 1
+  mut history: Any = []
+  mut vramHistory: Any = []
+  mut font: font = None
+  mut textColor: String = None
+  mut dimColor: String = None
+  mut trackColor: String = None
+  mut accent: String = "#c06fd8"
+  mut memColor: String = "#4fb3d9"
+  mut warnColor: String = "#e05a4f"
+  # signal hideRequested()
+  radius = 6
+  color = Qt.rgba(accent.r, accent.g, accent.b, 0.06)
+  border.color = Qt.rgba(accent.r, accent.g, accent.b, 0.3)
+  implicitHeight = col.implicitHeight + 16
+  # qml:GpuPanel.qml:29
+  def v x:Any unit:Any digits:Any -> Any
+    { return x == = null or x == = undefined ? "—" : Number(x).toFixed(digits or 0) + unit }
+  engineNames: Any = ["GFX", "Compute", "DMA", "Decode", "Encode"]
+  engineTips: Any = ["Graphics pipeline: 3D rendering, compositing, games.", "Compute queues: ROCm/HIP, OpenCL, Vulkan compute, machine learning.", "Copy (SDMA) engines moving data between RAM and VRAM.", "Video decode (VCN): video playback, hardware-decoded streams.", "Video encode (VCN): screen recording, streaming, transcoding.",]
+  # qml:GpuPanel.qml:41 (MouseArea)
+  ui.MouseArea
+    anchors.fill = parent
+    acceptedButtons = Qt.RightButton
+    onClicked = (m) => ctx.popup()
+  # qml:GpuPanel.qml:46 (MacMenu)
+  ui.MacMenu
+    onClosed = tipGate.disarm()
+    id = ctx
+    # qml:GpuPanel.qml:49 (MacMenuItem)
+    ui.MacMenuItem
+      text = "Hide GPU " + panel.number
+      onTriggered = panel.hideRequested()
+  # qml:GpuPanel.qml:54 (Connections)
+  ui.Connections
+    target = panel.Window.window
+    # qml:GpuPanel.qml:56
+    def onActiveChanged -> Any
+      { if(!panel.Window.window.active) ctx.close() }
+  # qml:GpuPanel.qml:59 (ColumnLayout)
+  ui.Column
+    id = col
+    anchors.fill = parent
+    anchors.margins = 8
+    spacing = 3
+    # qml:GpuPanel.qml:65 (RowLayout)
+    ui.Row
+      Layout.fillWidth = true
+      # qml:GpuPanel.qml:67 (Text)
+      ui.Label
+        text = "▾"
+        color = panelHide.hovered ? panel.accent : panel.dimColor
+        font = panel.font
+        # qml:GpuPanel.qml:71 (HoverHandler)
+        ui.HoverHandler
+          id = panelHide
+          cursorShape = Qt.PointingHandCursor
+        # qml:GpuPanel.qml:72 (TapHandler)
+        ui.MouseArea
+          onTapped = panel.hideRequested()
+      # qml:GpuPanel.qml:74 (Text)
+      ui.Label
+        text = "GPU" + panel.number
+        font.family = panel.font.family
+        font.pointSize = panel.font.pointSize
+        font.bold = true
+        color = panel.accent
+      # qml:GpuPanel.qml:75 (Text)
+      ui.Label
+        text = panel.gpu.name or ""
+        font = panel.font
+        color = panel.textColor
+        Layout.fillWidth = true
+        elide = Text.ElideRight
+      # qml:GpuPanel.qml:76 (Text)
+      ui.Label
+        text = (panel.gpu.link or "") +(panel.gpu.perfLevel ? "  ·  dpm " + panel.gpu.perfLevel : "") + "  ·  " +(panel.gpu.pdev or "")
+        font = panel.font
+        color = panel.dimColor
+    # qml:GpuPanel.qml:79 (RowLayout)
+    ui.Row
+      Layout.fillWidth = true
+      spacing = 14
+      # qml:GpuPanel.qml:83 (ColumnLayout)
+      ui.Column
+        Layout.fillWidth = true
+        Layout.preferredWidth = 3
+        spacing = 1
+        # qml:GpuPanel.qml:87 (Meter)
+        ui.Meter
+          Layout.fillWidth = true
+          font = panel.font
+          textColor = panel.textColor
+          trackColor = panel.trackColor
+          label = "Busy"
+          labelWidth = 8 * panel.font.pointSize
+          segments = [{ value : panel.gpu.busy or 0, color : panel.accent }
+          text = panel.v(panel.gpu.busy, "%")
+        # qml:GpuPanel.qml:93 (Meter)
+        ui.Meter
+          Layout.fillWidth = true
+          font = panel.font
+          textColor = panel.textColor
+          trackColor = panel.trackColor
+          visible = panel.gpu.memBusy != = null and panel.gpu.memBusy != = undefined
+          label = "Mem bus"
+          labelWidth = 8 * panel.font.pointSize
+          segments = [{ value : panel.gpu.memBusy or 0, color : panel.memColor }
+          text = panel.v(panel.gpu.memBusy, "%")
+        # qml:GpuPanel.qml:100 (Repeater)
+        ui.List
+          model = 5
+          # qml:GpuPanel.qml:102 (Meter)
+          ui.Meter
+            Layout.fillWidth = true
+            font = panel.font
+            textColor = panel.textColor
+            trackColor = panel.trackColor
+            label = panel.engineNames[index]
+            labelWidth = 8 * panel.font.pointSize
+            val: i64 = panel.gpu.engines ? panel.gpu.engines[index] : 0
+            segments = [{ value : val, color : Qt.lighter(panel.accent, 1 + index * 0.12) }
+            text = val.toFixed(0) + "%"
+            ToolTip.text = panel.engineTips[index] + " Summed from the processes using this GPU (your own processes unless treetop runs as root)."
+            ToolTip.visible = eh.hovered and tipGate.armed
+            ToolTip.delay = 600
+            # qml:GpuPanel.qml:111 (HoverHandler)
+            ui.HoverHandler
+              id = eh
+        # qml:GpuPanel.qml:116 (Repeater)
+        ui.List
+          model = panel.gpu.rocm or[]
+          # qml:GpuPanel.qml:118 (Meter)
+          ui.Meter
+            Layout.fillWidth = true
+            font = panel.font
+            textColor = panel.textColor
+            trackColor = panel.trackColor
+            label = modelData.name
+            labelWidth = 8 * panel.font.pointSize
+            segments = [{ value : modelData.pct or 0, color : "#e8a050" }
+            text = "ROCm · " + modelData.user + " · " + Fmt.bytes(modelData.vram) + " · " +(modelData.idle ?(modelData.guess ? "idle? " : "idle ") : "") +(modelData.pct or 0).toFixed(0) + "%"
+            ToolTip.text = modelData.name + " (PID " + modelData.pid + ", " + modelData.user + ") holds ROCm compute queues on this GPU. " + "The kernel doesn't time ROCm work per program, so its share is an estimate: the GPU's busy time that timed work " + "doesn't explain, split by how often each program's waves were on the GPU." +(modelData.idle ? "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: " + "ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU." +(modelData.guess ? " treetop hasn't seen which program ran work last, so this goes to the newest program holding queues — a guess until it sees one at work." : "") : "")
+            ToolTip.visible = rh.hovered and tipGate.armed
+            ToolTip.delay = 600
+            # qml:GpuPanel.qml:131 (HoverHandler)
+            ui.HoverHandler
+              id = rh
+        # qml:GpuPanel.qml:135 (Text)
+        ui.Label
+          Layout.fillWidth = true
+          visible = (panel.gpu.unattributed or 0) >= 20
+          wrapMode = Text.Wrap
+          font = panel.font
+          color = panel.warnColor
+          text = "⚠ " +(panel.gpu.unattributed or 0).toFixed(0) + "% of the busy time isn't from any process treetop can see: " +((panel.gpu.rocm or[]).length ? "none of the ROCm programs here (" + panel.gpu.rocm.map(x => x.name).join(", ") + ") had work on the GPU when sampled, so " : "") + "other users' processes without root access, or a stuck GPU job."
+        # qml:GpuPanel.qml:147 (Meter)
+        ui.Meter
+          Layout.fillWidth = true
+          font = panel.font
+          textColor = panel.textColor
+          trackColor = panel.trackColor
+          label = "VRAM"
+          labelWidth = 8 * panel.font.pointSize
+          maximum = panel.gpu.vramTotal or 1
+          segments = [{ value : panel.gpu.vramUsed or 0, color : "#d070a8" }
+          text = Fmt.bytes(panel.gpu.vramUsed) + "/" + Fmt.bytes(panel.gpu.vramTotal)
+        # qml:GpuPanel.qml:154 (Meter)
+        ui.Meter
+          Layout.fillWidth = true
+          font = panel.font
+          textColor = panel.textColor
+          trackColor = panel.trackColor
+          visible = (panel.gpu.gttTotal or 0) > 0
+          label = "GTT"
+          labelWidth = 8 * panel.font.pointSize
+          maximum = panel.gpu.gttTotal or 1
+          segments = [{ value : panel.gpu.gttUsed or 0, color : Qt.darker(panel.memColor, 1.3) }
+          text = Fmt.bytes(panel.gpu.gttUsed) + "/" + Fmt.bytes(panel.gpu.gttTotal)
+          ToolTip.text = "GTT: system RAM the GPU has mapped (used for buffers that don't fit or don't need to be in VRAM)."
+          ToolTip.visible = gh.hovered and tipGate.armed
+          ToolTip.delay = 600
+          # qml:GpuPanel.qml:164 (HoverHandler)
+          ui.HoverHandler
+            id = gh
+      # qml:GpuPanel.qml:169 (GridLayout)
+      ui.Grid
+        Layout.alignment = Qt.AlignTop
+        columns = 2
+        columnSpacing = 10
+        rowSpacing = 1
+        # qml:GpuPanel.qml:174 (Repeater)
+        ui.List
+          model = [["Shader clock", panel.v(panel.gpu.sclk, " MHz")],["Memory clock", panel.v(panel.gpu.mclk, " MHz")],["Edge temp", panel.v(panel.gpu.temp, " °C")],["Junction", panel.v(panel.gpu.tempJunction, " °C")],["Memory temp", panel.v(panel.gpu.tempMem, " °C")],["Power", panel.v(panel.gpu.power, " W") +(panel.gpu.powerCap ? " / " + panel.v(panel.gpu.powerCap, " W") : "")],["Voltage", panel.v(panel.gpu.voltage, " mV")],["Fan", panel.gpu.fanRpm != = null and panel.gpu.fanRpm != = undefined ? panel.v(panel.gpu.fanRpm, " rpm") +(panel.gpu.fanPct != = null and panel.gpu.fanPct != = undefined ? " (" + panel.v(panel.gpu.fanPct, "%") + ")" : "") : "—"],] delegate : Repeater { model : 2 Text { required property int index readonly property var pair : modelData text : pair[index] font : panel.font color : index == = 0 ? panel.dimColor : panel.textColor Layout.alignment : index == = 0 ? Qt.AlignLeft : Qt.AlignRight } }
+      # qml:GpuPanel.qml:202 (Sparkline)
+      ui.Sparkline
+        Layout.fillWidth = true
+        Layout.preferredWidth = 2
+        Layout.fillHeight = true
+        Layout.minimumHeight = 80
+        maximum = 100
+        series = [{ values : panel.history, color : panel.accent }
+        ,:
+          values = panel.vramHistory, color : panel.memColor

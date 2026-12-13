@@ -1,0 +1,143 @@
+## Direct 1-to-1 port of treetop/crates/tui/src/ui.rs
+## Renders the full interactive terminal dashboard (meters, sparklines, GPU/disk/net,
+## scrollable process tree with fold totals & selection highlight, filter bar,
+## Process Details modal, F9 SignalMenu, and status/help overlay).
+import tui_app
+import tui_theme
+import tui_widgets
+import core_format
+import core_keys
+import core_actions
+
+def render_frame inout a:TuiApp cols:i64 rows:i64 -> String
+  s = a.snap.sys
+  n = a.snap.net
+  mut out = ""
+  mut used_lines: i64 = 0
+
+  ## Title bar
+  mut hold_tag = ""
+  if a.held
+    hold_tag = " [HELD]"
+  title = " treetop (${a.cfg.view})$hold_tag  ·  load ${s.load_1} ${s.load_5} ${s.load_15}  ·  up ${core_format.uptime_human s.uptime_secs}  ·  tasks ${a.snap.total_tasks} (${a.snap.running_tasks} run)"
+  out += "${tui_theme.hdr_bg}${tui_theme.bold}${core_format.pad_right title cols}${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+  used_lines += 1
+
+  ## Resource meters + sparklines
+  if a.cfg.show_resources
+    cpu_sp = tui_widgets.sparkline a.eng.hist_cpu 18 100 tui_theme.green
+    mem_sp = tui_widgets.sparkline a.eng.hist_mem 18 100 tui_theme.yellow
+    mut cpu_info = "${s.cpu_pct}% (${s.cpu_cores}c)"
+    if s.cpu_temp_c > 0
+      cpu_info += " ${s.cpu_temp_c}°C"
+    out += "  ${tui_widgets.meter_bar "CPU " s.cpu_pct 22 tui_theme.green cpu_info}  $cpu_sp${tui_theme.clr_eol}\r\n"
+    out += "  ${tui_widgets.meter_bar "MEM " s.mem_pct 22 tui_theme.yellow "${core_format.kib_human s.mem_used_kib}/${core_format.kib_human s.mem_total_kib} (${s.mem_pct}%)"}  $mem_sp${tui_theme.clr_eol}\r\n"
+    used_lines += 2
+    for g in a.snap.gpus
+      if g.shown
+        mut gd = "${g.busy_pct}% VRAM ${core_format.bytes_human g.vram_used_bytes}/${core_format.bytes_human g.vram_total_bytes}"
+        if g.temp_c > 0
+          gd += " ${g.temp_c}°C"
+        if g.power_w > 0
+          gd += " ${g.power_w}W"
+        out += "  ${tui_widgets.meter_bar "GPU " g.busy_pct 22 tui_theme.magenta gd}${tui_theme.clr_eol}\r\n"
+        used_lines += 1
+    out += "  ${tui_theme.cyan}DISK${tui_theme.reset} R ${core_format.rate_human s.disk_read_bps}  W ${core_format.rate_human s.disk_write_bps}   ${tui_theme.blue}NET${tui_theme.reset} ↓ ${core_format.rate_human n.rx_bps}  ↑ ${core_format.rate_human n.tx_bps}${tui_theme.clr_eol}\r\n"
+    used_lines += 1
+
+  if a.filter_mode or (not a.filter_text.is_empty)
+    mut cur = ""
+    if a.filter_mode
+      cur = "_"
+    out += "  ${tui_theme.yellow}Filter:${tui_theme.reset} ${a.filter_text}$cur${tui_theme.clr_eol}\r\n"
+    used_lines += 1
+
+  a.table_top_row = used_lines + 1
+
+  ## Overlays: Help / SignalMenu / Process Details / Process Table
+  if a.show_help
+    out += "\r\n${tui_theme.bold}  treetop TUI Keys${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+    for hl in core_keys.help_text.lines
+      out += "  $hl${tui_theme.clr_eol}\r\n"
+    out += "\r\n  ${tui_theme.dim}Press h, ?, or Esc to close help${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+  elif a.show_signal_menu
+    pid = a.tui_selected_pid
+    sigs = core_actions.signal_list
+    out += "\r\n${tui_theme.bold}  Send Signal to PID $pid (↑↓ select, Enter send, Esc cancel)${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+    mut si: i64 = 0
+    while si < sigs.length
+      sg = sigs[si]
+      line = "  ${core_format.pad_left "${sg.num}" 3}  SIG${core_format.pad_right sg.name 6}  ${sg.desc}"
+      if si == a.signal_idx
+        out += "${tui_theme.sel_bg}${core_format.pad_right line cols}${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+      else
+        out += "${line}${tui_theme.clr_eol}\r\n"
+      si += 1
+  elif a.detail_pid > 0
+    d = a.detail
+    out += "\r\n${tui_theme.bold}  Process Details — PID ${d.pid}: ${d.name}${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+    out += "  State: ${d.state}  ·  Threads: ${d.threads}  ·  RSS: ${core_format.kib_human d.rss_kib}  ·  Unit: ${d.unit}  ·  FDs: ${d.fd_count}  ·  Env: ${d.env_count}${tui_theme.clr_eol}\r\n"
+    if not d.exe.is_empty
+      out += "  Exe: ${d.exe}${tui_theme.clr_eol}\r\n"
+    if not d.cmdline.is_empty
+      out += "  Cmd: ${core_format.trunc d.cmdline (cols - 8)}${tui_theme.clr_eol}\r\n"
+    if d.io_read_bytes > 0 or d.io_write_bytes > 0
+      out += "  I/O: read ${core_format.bytes_human d.io_read_bytes}  ·  write ${core_format.bytes_human d.io_write_bytes}${tui_theme.clr_eol}\r\n"
+    if not d.fds.is_empty
+      out += "${tui_theme.bold}  Open file descriptors:${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+      mut fi: i64 = 0
+      while fi < d.fds.length and fi < 8
+        f = d.fds[fi]
+        out += "    fd ${f.fd} [${f.kind}] ${core_format.trunc f.target (cols - 20)}${tui_theme.clr_eol}\r\n"
+        fi += 1
+    out += "\r\n  ${tui_theme.dim}Press Enter, q, or Esc to close Details${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+  else
+    ## Column header
+    hdr = " ${core_format.pad_left "PID" 7}  ${core_format.pad_right "USER" 10}  S  ${core_format.pad_left "CPU%" 6}  ${core_format.pad_left "MEM%" 6}  ${core_format.pad_left "RES" 9}  COMMAND"
+    out += "${tui_theme.hdr_bg}${tui_theme.bold}${core_format.pad_right hdr cols}${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+    used_lines += 1
+
+    mut table_rows = rows - used_lines - 2
+    if table_rows < 4
+      table_rows = 4
+    if a.selected_idx < a.scroll_offset
+      a.scroll_offset = a.selected_idx
+    if a.selected_idx >= a.scroll_offset + table_rows
+      a.scroll_offset = a.selected_idx - table_rows + 1
+    if a.scroll_offset < 0
+      a.scroll_offset = 0
+
+    mut cmd_w = cols - 50
+    if cmd_w < 16
+      cmd_w = 16
+
+    mut drawn: i64 = 0
+    mut idx = a.scroll_offset
+    while drawn < table_rows and idx < a.snap.procs.length
+      p = a.snap.procs[idx]
+      mut cmd_disp = "${p.prefix}${p.cmd}"
+      if a.cfg.view == "tree" and p.has_children
+        if p.collapsed
+          mut fold_tag = ""
+          if p.fold_count > 0
+            fold_tag = " (×${p.fold_count})"
+          cmd_disp = "${p.prefix}▸ ${p.cmd}$fold_tag"
+        else
+          cmd_disp = "${p.prefix}▾ ${p.cmd}"
+      line = " ${core_format.pad_left "${p.pid}" 7}  ${core_format.pad_right p.user 10}  ${p.state}  ${core_format.pad_left "${p.cpu}%" 6}  ${core_format.pad_left "${p.mem}%" 6}  ${core_format.pad_left (core_format.kib_human p.rss_kib) 9}  ${core_format.trunc cmd_disp cmd_w}"
+      if idx == a.selected_idx
+        out += "${tui_theme.sel_bg}${core_format.pad_right line cols}${tui_theme.reset}${tui_theme.clr_eol}\r\n"
+      else
+        out += "${line}${tui_theme.clr_eol}\r\n"
+      idx += 1
+      drawn += 1
+    while drawn < table_rows
+      out += "${tui_theme.clr_eol}\r\n"
+      drawn += 1
+
+  ## Bottom status bar
+  mut foot = " F1:Help  /:Filter  Space:Hold  t:Tree  c:Ctr  g:GPU  F7/F8:Nice  F9:Kill  Enter:Details  q:Quit"
+  if not a.status_msg.is_empty
+    foot = " ${a.status_msg}   |   $foot"
+  out += "${tui_theme.hdr_bg}${core_format.pad_right foot cols}${tui_theme.reset}"
+  out

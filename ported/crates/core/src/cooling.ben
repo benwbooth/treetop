@@ -1,0 +1,136 @@
+## Auto-ported from cooling.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## Fans, pumps and liquid temperatures from liquidctl (AIO coolers, fan
+## hubs, smart devices), polled in the background as sensors in the same
+## shape as hwmon's: {dev, label, kind: "temp"|"fan", value}.
+## 
+## As the user, liquidctl sees the devices whose hidraw nodes they can open;
+## the root helper runs it as root, which reaches the rest (e.g. coolers
+## whose node is root-only). Only status is read, every few seconds.
+# use serde_json::{json,Value}
+# use std::process::{Command,Stdio}
+# use std::sync::{Arc,Mutex}
+# use std::time::{Duration,Instant}
+# type Shared = Array[Value]
+# rs:cooling.rs:16
+def liquidctl -> Option[String]
+  (((((var "PATH").unwrap_or_default.split ":") |> map (fn (d) = (rs_compat.default_new d).join "liquidctl")).chain (["/run/current-system/sw/bin/liquidctl", "/usr/bin/liquidctl", "/usr/local/bin/liquidctl"] |> map Into_into)).rs_compat.str_find (fn (p) = p.is_file)) |> map (fn (p) = p.display)
+
+## Runs `liquidctl status --json` (killed after a few seconds if a device
+## hangs) and turns it into sensors.
+# rs:cooling.rs:28
+def query -> Array[Value]
+  _opt0 = liquidctl
+  if _opt0.is_none
+    return []
+  mut bin = _opt0.unwrap
+  _opt1 = ((((Command_new bin).args ["status", "--json"]).stdout Stdio_piped).stderr Stdio_null).spawn
+  if _opt1.is_none
+    return []
+  mut child = _opt1.unwrap
+  mut deadline = rs_compat.now + rs_compat.Duration_from_secs 5
+  while true
+    _m2 = child.try_wait
+    match _m2
+      Ok -> break
+      Ok ->
+        mut None = _m2.unwrap
+        if rs_compat.now < deadline
+          sleep (rs_compat.Duration_from_millis 50)
+      _ ->
+        child.kill
+        child.wait
+        return []
+  mut out = ""
+  _if3 = child.stdout.take
+  if _if3.is_some
+    mut s = _if3.unwrap
+    read_to_string s out
+  parse out
+
+# rs:cooling.rs:57
+def parse text:String -> Array[Value]
+  _opt4 = serde_json_from_str text
+  if _opt4.is_none
+    return []
+  mut out = []
+  for d in devices
+    mut dev = d["description"] ?? "liquidctl device"
+    for st in d["status"].as_array.flatten
+      mut key = st["key"] ?? ""
+      mut unit = st["unit"] ?? ""
+      _opt5 = st["value"].as_f64
+      if _opt5.is_none
+        continue
+      mut value = _opt5.unwrap
+      _tup6 = match_expr unit
+      mut kind = _tup6[0]
+      mut label = _tup6[1]
+      if (kind == "fan") and (value <= 0.0)
+        continue
+      out.push (json_macro value)
+  out
+
+## lights-out (an MSI CORELIQUID controller, since liquidctl no longer
+## accepts that cooler) publishes its fan/pump readings here.
+# rs:cooling.rs:83
+def LIGHTS_OUT -> String
+  "/run/lights-out/cooler.json"
+## The cooler's fans and pump from lights-out, if it published recently.
+# rs:cooling.rs:86
+def lights_out -> Array[Value]
+  _opt7 = read_to_string LIGHTS_OUT
+  if _opt7.is_none
+    return []
+  mut text = _opt7.unwrap
+  mut now = ((now.duration_since UNIX_EPOCH) |> map (fn (d) = d.as_secs)) ?? 0
+  parse_lights_out text now
+
+# rs:cooling.rs:92
+def parse_lights_out text:String now:i64 -> Array[Value]
+  _opt8 = serde_json_from_str text
+  if _opt8.is_none
+    return []
+  mut v = _opt8.unwrap
+  if now.rs_compat.saturating_sub (v["updated"].as_u64 ?? 0) > 30
+    return []
+  mut dev = v["device"] ?? "Cooler"
+  (v["channels"].as_array.flatten |> filter (fn (c) = c["rpm"].as_f64 ?? 0.0 > 0.0)) |> map fn (c)
+    mut duty = (c["duty"].as_u64 |> map (fn (d) = " $d%")).unwrap_or_default
+    json_macro (c["rpm"].as_f64 ?? 0.0)
+
+## Polls liquidctl every few seconds on its own thread.
+# rs:cooling.rs:111
+def spawn_poller -> Shared
+  mut shared = Arc_new (rs_compat.mutex_new [])
+  mut out = shared
+  ((rs_compat.default_new.name "treetop-liquidctl").spawn fn ()
+    if liquidctl.is_none
+      return 0
+    while true
+      mut v = query
+      out.lock.unwrap = v
+      sleep (rs_compat.Duration_from_secs 5)).ok
+  shared
+
+# --- mod tests (rs:cooling.rs:131) ---
+# rs:cooling.rs:133
+def parses_lights_out -> i64
+  mut t = "{\"device\":\"MSI MPG CORELIQUID\",\"mode\":\"quiet\",\"cooling\":\"Quiet\",\"cpu\":63.4,\"updated\":1000,\"channels\":[{\"name\":\"Radiator fan 1\",\"rpm\":1100,\"duty\":40},{\"name\":\"Radiator fan 2\",\"rpm\":0,\"duty\":0},{\"name\":\"Pump\",\"rpm\":2400,\"duty\":60}]}"
+  mut v = parse_lights_out t 1005
+  mut got = v |> map (fn (x) = [x["label"].unwrap, x["value"].as_f64.unwrap])
+  assert_eq_macro got [["Radiator fan 1 40%", 1100.0], ["Pump 60%", 2400.0]]
+  assert_macro (parse_lights_out t 1100).is_empty "stale file ignored"
+
+# rs:cooling.rs:143
+def parses_liquidctl_status -> i64
+  mut s = "[{\"bus\":\"hid\",\"address\":\"/dev/hidraw1\",\"description\":\"Lian Li Uni AL V2\",\"status\":[\n            {\"key\":\"Fan 1 speed\",\"value\":0,\"unit\":\"rpm\"},{\"key\":\"Fan 2 speed\",\"value\":255,\"unit\":\"rpm\"}]},\n            {\"description\":\"MSI MPG Coreliquid\",\"status\":[{\"key\":\"Pump speed\",\"value\":2400,\"unit\":\"rpm\"},\n            {\"key\":\"Liquid temperature\",\"value\":34.5,\"unit\":\"°C\"},{\"key\":\"Pump duty\",\"value\":60,\"unit\":\"%\"}]}]"
+  mut v = parse s
+  mut labels = v |> map (fn (x) = [x["dev"].unwrap, x["label"].unwrap, x["kind"].unwrap])
+  assert_eq_macro labels [["Lian Li Uni AL V2", "Fan 2", "fan"], ["MSI MPG Coreliquid", "Pump", "fan"], ["MSI MPG Coreliquid", "Liquid", "temp"]]
+

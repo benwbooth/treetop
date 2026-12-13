@@ -1,0 +1,180 @@
+## Direct 1-to-1 port of treetop/crates/core/src/settings.rs
+## Persists shared treetop settings in ~/.config/treetop/treetop.conf (QSettings INI [General]),
+## shared by both GUI and TUI, with fallback read from legacy settings.toml.
+import fs
+import string
+
+struct Settings
+  interval_ms: i64 = 1000
+  view: String = "tree"
+  sort_key: String = "cpu"
+  sort_desc: bool = true
+  show_resources: bool = true
+  show_meters: bool = true
+  show_cards: bool = true
+  show_kernel: bool = false
+  cpu_combined: bool = true
+  tint_columns: bool = true
+  store_style: String = "compact"
+  hidden_gpus: String = ""
+  hidden_columns: String = "pri,ni,shr,gpus,engines,container,time"
+  column_order: String = ""
+  root_mode: bool = false
+
+def config_dir -> String
+  base = env.XDG_CONFIG_HOME ?? "${env.HOME ?? "/tmp"}/.config"
+  "$base/treetop"
+
+def settings_path -> String
+  "${config_dir}/treetop.conf"
+
+def legacy_toml_path -> String
+  "${config_dir}/settings.toml"
+
+def unquote_ini v_in:String -> String
+  mut v = v_in.trim
+  if v.length >= 2 and (v.starts_with "\"") and (v.ends_with "\"")
+    v = v[1:(v.length - 1)]
+  v = string.replace v "\\\"" "\""
+  v = string.replace v "\\\\" "\\"
+  v
+
+def apply_kv inout s:Settings k:String v_raw:String -> ()
+  v = unquote_ini v_raw
+  if k == "interval_ms" or k == "interval"
+    iv = v.to_i64 ?? 1000
+    if iv >= 100
+      s.interval_ms = iv
+  elif k == "view"
+    if v == "tree" or v == "flat" or v == "containers" or v == "gpu"
+      s.view = v
+  elif k == "sort_key" or k == "sortKey"
+    s.sort_key = v
+  elif k == "sort_desc" or k == "sortDesc"
+    s.sort_desc = v == "true"
+  elif k == "show_resources" or k == "showResources"
+    s.show_resources = v == "true"
+  elif k == "show_meters" or k == "showMeters"
+    s.show_meters = v == "true"
+  elif k == "show_cards" or k == "showCards"
+    s.show_cards = v == "true"
+  elif k == "show_kernel" or k == "showKernel"
+    s.show_kernel = v == "true"
+  elif k == "cpu_combined" or k == "cpuCombined"
+    s.cpu_combined = v == "true"
+  elif k == "tint_columns" or k == "tintColumns"
+    s.tint_columns = v == "true"
+  elif k == "store_style" or k == "storeStyle"
+    if not v.is_empty
+      s.store_style = v
+  elif k == "hidden_gpus" or k == "hiddenGpus"
+    s.hidden_gpus = v
+  elif k == "hidden_columns" or k == "hiddenColumns"
+    s.hidden_columns = v
+  elif k == "column_order" or k == "columnOrder"
+    s.column_order = v
+  elif k == "root_mode" or k == "rootMode"
+    s.root_mode = v == "true"
+
+def load -> Settings
+  mut s = Settings {
+    interval_ms: 1000,
+    view: "tree",
+    sort_key: "cpu",
+    sort_desc: true,
+    show_resources: true,
+    show_meters: true,
+    show_cards: true,
+    show_kernel: false,
+    cpu_combined: true,
+    tint_columns: true,
+    store_style: "compact",
+    hidden_gpus: "",
+    hidden_columns: "pri,ni,shr,gpus,engines,container,time",
+    column_order: "",
+    root_mode: false
+  }
+  conf_p = settings_path
+  if fs.path_exists conf_p
+    raw = (fs.read_text conf_p) ?? ""
+    mut section = "General"
+    for line in raw.lines
+      t = line.trim
+      if t.is_empty or (t.starts_with "#") or (t.starts_with ";")
+        continue
+      if (t.starts_with "[") and (t.ends_with "]")
+        section = t[1:(t.length - 1)].trim
+        continue
+      if section != "General"
+        continue
+      eq = str_index_of t "="
+      if eq > 0
+        k = t[0:eq].trim
+        v = t[(eq + 1):].trim
+        apply_kv s k v
+    return s
+
+  toml_p = legacy_toml_path
+  if fs.path_exists toml_p
+    raw = (fs.read_text toml_p) ?? ""
+    for line in raw.lines
+      t = line.trim
+      if t.is_empty or (t.starts_with "#")
+        continue
+      eq = str_index_of t "="
+      if eq > 0
+        k = t[0:eq].trim
+        v = t[(eq + 1):].trim
+        apply_kv s k v
+  s
+
+def encode_ini v:String -> String
+  if (v.contains ",") or (v.contains "=") or (v.contains "\"") or (v.contains ";") or (v.contains "#")
+    esc = string.replace (string.replace v "\\" "\\\\") "\"" "\\\""
+    return "\"$esc\""
+  v
+
+impl Settings
+  def save self -> bool
+    p = settings_path
+    mut preserved: Array[String] = []
+    if fs.path_exists p
+      raw = (fs.read_text p) ?? ""
+      mut section = ""
+      for line in raw.lines
+        t = line.trim
+        if (t.starts_with "[") and (t.ends_with "]")
+          section = t[1:(t.length - 1)].trim
+          if section != "General"
+            preserved.push line
+          continue
+        if (not section.is_empty) and section != "General"
+          preserved.push line
+
+    enc_hcol = encode_ini self.hidden_columns
+    enc_hgpu = encode_ini self.hidden_gpus
+    enc_cord = encode_ini self.column_order
+
+    mut out = "[General]\n"
+    out += "cpuCombined=${self.cpu_combined}\n"
+    out += "hiddenColumns=${enc_hcol}\n"
+    out += "hiddenGpus=${enc_hgpu}\n"
+    out += "interval=${self.interval_ms}\n"
+    out += "rootMode=${self.root_mode}\n"
+    out += "showCards=${self.show_cards}\n"
+    out += "showKernel=${self.show_kernel}\n"
+    out += "showMeters=${self.show_meters}\n"
+    out += "showResources=${self.show_resources}\n"
+    out += "sortDesc=${self.sort_desc}\n"
+    out += "sortKey=${self.sort_key}\n"
+    out += "storeStyle=${self.store_style}\n"
+    out += "tintColumns=${self.tint_columns}\n"
+    out += "view=${self.view}\n"
+    if not self.column_order.is_empty
+      out += "columnOrder=${enc_cord}\n"
+    if not preserved.is_empty
+      out += "\n${preserved.join "\n"}\n"
+
+    _ = fs.mkdir_p config_dir
+    _ = fs.write_text p out
+    true

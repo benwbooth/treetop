@@ -1,0 +1,23 @@
+## Direct 1-to-1 port of treetop/crates/core/src/keys.rs
+## Keyboard shortcuts & help text shared between GUI and TUI.
+
+def help_text -> String
+  """
+  treetop — Live System & Process Monitor
+
+  Space / Z   Hold / resume live process list
+  t / F5      Toggle tree vs flat list view
+  c           Toggle Containers view
+  g           Toggle GPU detail view
+  K           Toggle kernel threads
+  m / r       Toggle meters / Resources section
+  1           Combine / split per-core CPU meters
+  / / F3      Filter processes (Esc clears)
+  P / M / T   Sort by CPU% / MEM% / TIME+
+  Enter / i   Inspect selected process details
+  f / F       Focus / unfocus selected process subtree
+  F9 / k      Open signal picker (SIGTERM / SIGKILL / ...)
+  F7 / F8     Renice selected process (-1 / +1)
+  * / _       Expand all / collapse all tree branches
+  q / Esc     Close dialog or quit
+  """

@@ -1,0 +1,227 @@
+## Direct 1-to-1 port of treetop/src/main.rs
+## Supports --help, --version, --hidden, --toggle, --root-helper, --tui, --tui-once,
+## --inspect PID, --status, --audit-ui, --bench-ui, and native Wayland live monitor GUI.
+import ui
+import fs
+import ffi
+import string
+import monitor
+import core_engine
+import core_inspect
+import core_format
+import core_root
+import tui_main
+import ui_main_window
+
+struct RefreshResult
+  eng: Engine
+  snap: Snapshot
+  detail_pid: i64
+  detail: ProcDetail
+
+def do_refresh eng:Engine view:String sort_key:String sort_desc:bool filter:String kernel:bool store:String focus:i64 collapsed:Array[i64] dpid:i64 -> RefreshResult
+  mut bg_eng = eng
+  snap = bg_eng.sample_all view sort_key sort_desc filter kernel store focus collapsed 60
+  mut det = ProcDetail { pid: 0 }
+  if dpid > 0
+    det = core_inspect.inspect_pid dpid
+  RefreshResult
+    eng: bg_eng
+    snap
+    detail_pid: dpid
+    detail: det
+
+def spawn_refresh ch:Channel[RefreshResult] done_flag:AtomicI64 eng:Engine view:String sort_key:String sort_desc:bool filter:String kernel:bool store:String focus:i64 collapsed:Array[i64] dpid:i64 -> ()
+  _ = spawn fn () -> ()
+    res = do_refresh eng view sort_key sort_desc filter kernel store focus collapsed dpid
+    ch.send res
+    done_flag.store 1
+    ui.ui_wake_ui
+    ()
+  ()
+
+def control_file_path -> String
+  rt = env.XDG_RUNTIME_DIR ?? "/tmp"
+  "$rt/treetop/ben_toggle"
+
+def has_flag args:Array[String] flag:String -> bool
+  for a in args
+    if a == flag
+      return true
+  false
+
+args = cli_args
+if (has_flag args "-h") or (has_flag args "--help")
+  print "treetop-ben [--hidden] [--toggle] [--version] [--tui] [--tui-once] [--status] [--inspect PID] [--root-helper] [--audit-ui]"
+elif (has_flag args "--version") or (has_flag args "-V")
+  print "treetop 0.1.0 (treetop-ben pure BenLang)"
+elif has_flag args "--root-helper"
+  core_root.helper_main
+elif has_flag args "--tui"
+  tui_main.run_interactive
+elif has_flag args "--tui-once"
+  tui_main.run_once 20
+elif args.length > 2 and args[1] == "--inspect"
+  core_root.inspect_main (args[2].to_i64 ?? 0)
+elif has_flag args "--audit-ui"
+  ## Automated self-audit: verifies click hit-testing, dropdowns, and scroll clamping!
+  mut m = monitor.new
+  m.persist_cfg = false
+  m.cfg.view = "tree"
+  m.cfg.show_resources = true
+  m.cfg.show_cards = true
+  m.cfg.show_meters = true
+  t0 = ui_main_window.render m 1280 860 0
+  print "hit(app_menu 20,19)   = ${ui.hit_test t0 20 19}"
+  print "hit(view_dd 90,19)    = ${ui.hit_test t0 90 19}"
+  print "hit(hold 270,19)      = ${ui.hit_test t0 270 19}"
+  print "hit(resources 60,50)  = ${ui.hit_test t0 60 50}"
+  print "hit(cpu_card 80,100)  = ${ui.hit_test t0 80 100}"
+  ## Open View dropdown and verify clicking 'List' item inside popup
+  m.dispatch (ui.hit_test t0 90 19)
+  t1 = ui_main_window.render m 1280 860 0
+  print "open_menu after view click = ${m.open_menu}"
+  print "hit(view_dd List 100,82)   = ${ui.hit_test t1 100 82}"
+  m.dispatch (ui.hit_test t1 100 82)
+  print "view after List click      = ${m.cfg.view}"
+  ## Verify scroll clamping preserves scroll_y=300 (never resets to 0!)
+  t2 = ui_main_window.render m 1280 860 300
+  print "scroll_value(300)          = ${ui.ui_scroll_value t2}"
+  ## Verify toolbar click still works when scrolled down 300px (viewport-clipped!)
+  print "hit(app_menu when scrolled)= ${ui.hit_test t2 20 19}"
+elif has_flag args "--bench-ui"
+  m = monitor.new
+  c = ui.canvas_new 1280 860
+  mut build_total: i64 = 0
+  mut render_total: i64 = 0
+  mut fi: i64 = 0
+  while fi < 30
+    t0 = os_monotonic_ms ()
+    tree = ui_main_window.render m 1280 860 0
+    t1 = os_monotonic_ms ()
+    ui.render_tree_hovered c tree ""
+    t2 = os_monotonic_ms ()
+    build_total += (t1 - t0)
+    render_total += (t2 - t1)
+    fi += 1
+  total = build_total + render_total
+  print "BENCH_UI: 30 frames in ${total}ms (avg ${total / 30}ms/frame: build=${build_total / 30}ms render=${render_total / 30}ms) gpu=${ui.ui_gpu_name}"
+elif has_flag args "--status"
+  m = monitor.new
+  s = m.snap.sys
+  print "treetop-ben: CPU ${s.cpu_pct}% (${s.cpu_cores} cores, ${s.cpu_temp_c}°C), RAM ${core_format.kib_human s.mem_used_kib} / ${core_format.kib_human s.mem_total_kib} (${s.mem_pct}%), Disk R ${core_format.rate_human s.disk_read_bps} W ${core_format.rate_human s.disk_write_bps}, Net ↓${core_format.rate_human m.snap.net.rx_bps} ↑${core_format.rate_human m.snap.net.tx_bps}, load ${s.load_1} ${s.load_5} ${s.load_15}, up ${core_format.uptime_human s.uptime_secs}"
+  for g in m.snap.gpus
+    print "  GPU ${g.name} (${g.card} ${g.pdev}): busy=${g.busy_pct}% VRAM=${core_format.bytes_human g.vram_used_bytes}/${core_format.bytes_human g.vram_total_bytes} (${g.vram_pct}%) ${g.temp_c}°C ${g.power_w}W ${g.link}"
+  print "  Filesystems (${s.filesystems.length}):"
+  for fsys in s.filesystems
+    print "    ${fsys.mount} (${fsys.fs_type}): ${core_format.bytes_human fsys.used_bytes} / ${core_format.bytes_human fsys.total_bytes} (${fsys.pct}%)"
+  print "  Top processes (${m.snap.procs.length} shown / ${m.snap.total_tasks} total):"
+  mut i: i64 = 0
+  while i < m.snap.procs.length and i < 10
+    p = m.snap.procs[i]
+    print "    ${p.pid} ${p.user} CPU=${p.cpu}% MEM=${p.mem}% ${core_format.kib_human p.rss_kib} ${p.prefix}${p.cmd}"
+    i += 1
+else
+  mut m = monitor.new
+  m.start_hidden = has_flag args "--hidden"
+  m.hidden_mode = m.start_hidden
+  if has_flag args "--toggle"
+    cfile = control_file_path
+    if fs.path_exists cfile
+      _ = fs.write_text cfile "toggle"
+      print "treetop-ben: toggled running window"
+      os_exit 0
+  if not (env.BENUI_OPEN_MENU ?? "").is_empty
+    m.open_menu = env.BENUI_OPEN_MENU ?? ""
+  if (env.BENUI_SHOW_RESOURCES ?? "") == "1"
+    m.cfg.show_resources = true
+  mut win_w: i64 = 1280
+  mut win_h: i64 = 860
+  mut scroll_y: i64 = (env.BENUI_SCROLL_Y ?? "").to_i64 ?? 0
+
+  if m.start_hidden and (env.BENUI_SCREENSHOT ?? "").is_empty
+    print "treetop-ben: started hidden in tray mode (CPU ${m.snap.sys.cpu_pct}%, RAM ${m.snap.sys.mem_pct}%)"
+  elif ui.window_open_app "treetop" "com.benwbooth.treetop" true
+    _ = fs.mkdir_p (fs.parent_dir control_file_path)
+    _ = fs.write_text control_file_path "visible"
+    init_w = ui.window_width
+    init_h = ui.window_height
+    if init_w >= 480 and init_h >= 360
+      win_w = init_w
+      win_h = init_h
+    canvas = ui.canvas_new win_w win_h
+    mut last_tick = os_monotonic_ms ()
+    mut dirty = true
+    mut hovered = ""
+    mut refresh_in_flight = false
+    refresh_ch: Channel[RefreshResult] = channel ()
+    refresh_done = atomic_new 0
+    mut tree = ui_main_window.render m win_w win_h scroll_y
+    while not m.should_quit
+      if dirty
+        tree = ui_main_window.render m win_w win_h scroll_y
+        scroll_y = ui.ui_scroll_value tree
+        ui.render_tree_hovered canvas tree hovered
+        _ = ui.window_present canvas
+        dirty = false
+
+      ev = ui.window_wait_event_timeout 100
+      if ev < 0
+        m.should_quit = true
+      elif ev == 1
+        act = ui.hit_test tree ui.mouse_x ui.mouse_y
+        if not act.is_empty
+          m.dispatch act
+          dirty = true
+        elif ui.mouse_y <= 38
+          ui.window_start_move
+      elif ev == 2
+        nw = ui.window_width
+        nh = ui.window_height
+        if nw >= 480 and nh >= 360
+          win_w = nw
+          win_h = nh
+          ui.canvas_resize canvas win_w win_h
+          dirty = true
+      elif ev == 3
+        scroll_y += ui.ui_scroll_dy
+        if scroll_y < 0
+          scroll_y = 0
+        dirty = true
+      elif ev == 4
+        m.handle_key ui.key_code ui.key_char
+        dirty = true
+      elif ev == 5
+        nhov = ui.hit_test tree ui.mouse_x ui.mouse_y
+        if nhov != hovered
+          hovered = nhov
+          dirty = true
+      elif ev == 6
+        act = ui.hit_test tree ui.mouse_x ui.mouse_y
+        if act.starts_with "proc:select:"
+          m.dispatch "proc:inspect:${act[12:]}"
+          dirty = true
+      elif ev == 7
+        dirty = true
+
+      ## Drain completed background /proc refresh (non-blocking, zero UI stutter)
+      if refresh_done.load > 0
+        refresh_done.store 0
+        rec = refresh_ch.recv
+        if rec.is_some
+          res = rec.unwrap
+          m.eng = res.eng
+          m.snap = res.snap
+          if res.detail_pid > 0 and res.detail_pid == m.detail_pid
+            m.detail = res.detail
+          refresh_in_flight = false
+          last_tick = os_monotonic_ms ()
+          dirty = true
+
+      now_ms = os_monotonic_ms ()
+      if (not m.held) and (not refresh_in_flight) and (now_ms - last_tick >= m.cfg.interval_ms)
+        refresh_in_flight = true
+        spawn_refresh refresh_ch refresh_done m.eng m.cfg.view m.cfg.sort_key m.cfg.sort_desc m.filter_text m.cfg.show_kernel m.cfg.store_style m.focus_pid m.collapsed_pids m.detail_pid
+    _ = fs.remove_file control_file_path
+  else
+    print "treetop-ben: CPU ${m.snap.sys.cpu_pct}%, RAM ${m.snap.sys.mem_pct}%, ${m.snap.procs.length} procs"

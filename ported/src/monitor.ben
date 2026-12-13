@@ -1,0 +1,507 @@
+## Auto-ported from monitor.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import text
+
+## The QML-facing `Monitor` object, over `treetop_core::Engine`.
+## 
+## The engine samples on its own thread and hands each update here; it is
+## posted to the GUI thread through `updated(json)`, so the GUI thread never
+## touches /proc and only applies changed rows.
+# @attr [cxx_qt ::bridge ]
+# --- mod qobject (rs:monitor.rs:8) ---
+# macro include!(...)
+# type QString = String
+# @attr [qobject ]
+# type Monitor = MonitorRust
+## A sample: system readings plus a row diff
+## `{count, changed: [[index, row], ...]}`.
+# @attr [qsignal ]
+# rs:monitor.rs:22
+def updated self:Any json:String -> i64
+  0
+
+## Result of inspect_as_root: {pid, environ, files} or {pid, error}.
+# @attr [qsignal ]
+# rs:monitor.rs:26
+def inspected self:Any json:String -> i64
+  0
+
+## write_tray_icon finished: a file:// URL of the new icon.
+# @attr [qsignal ]
+# rs:monitor.rs:30
+def tray_icon_ready self:Any url:String -> i64
+  0
+
+## Root mode through polkit: one prompt, then privileged readings.
+# @attr [qinvokable ]
+# rs:monitor.rs:34
+def set_root_mode self:Any on:bool -> i64
+  0
+
+## Reads a process's environment/open files as root (helper, or a
+## one-time pkexec prompt); answers through inspected().
+# @attr [qinvokable ]
+# rs:monitor.rs:38
+def inspect_as_root self:Any pid:i64 -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:41
+def set_interval self:Any ms:i64 -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:43
+def set_rows_enabled self:Any enabled:bool -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:45
+def refresh self:Any -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:47
+def toggle self:Any key:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:49
+def set_expanded_all self:Any expanded:bool -> i64
+  0
+
+## Expand or collapse a process and everything below it.
+# @attr [qinvokable ]
+# rs:monitor.rs:52
+def set_subtree_expanded self:Any key:String expanded:bool -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:54
+def set_view self:Any view:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:56
+def set_sort self:Any key:String descending:bool -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:58
+def set_filter self:Any text:String -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:60
+def set_show_kernel self:Any show:bool -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:62
+def set_frozen self:Any frozen:bool -> i64
+  0
+
+## Hold the list still (new processes at the bottom, exited ones kept).
+# @attr [qinvokable ]
+# rs:monitor.rs:65
+def set_held self:Any held:bool -> i64
+  0
+
+## Show only this process's tree (0 shows everything again).
+# @attr [qinvokable ]
+# rs:monitor.rs:68
+def set_focus self:Any pid:i64 -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:70
+def send_signal self:Any pids:String signal:i64 -> String
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:72
+def renice self:Any pids:String nice:i64 -> String
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:74
+def signal_list self:Any -> String
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:76
+def details self:Any pid:i64 -> String
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:78
+def autostart_enabled self:Any -> bool
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:80
+def tray_widget_present self:Any -> bool
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:82
+def set_autostart self:Any on:bool -> String
+  0
+
+## Colours for command lines: dark background?, text colour.
+# @attr [qinvokable ]
+# rs:monitor.rs:87
+def set_palette self:Any dark:bool text:String -> i64
+  0
+
+## "full", "hash" or "compact".
+# @attr [qinvokable ]
+# rs:monitor.rs:90
+def set_store_style self:Any style:String -> i64
+  0
+
+## The column table (JSON).
+# @attr [qinvokable ]
+# rs:monitor.rs:93
+def columns self:Any -> String
+  0
+
+## A command laid out for the tooltip/details (rich text).
+# @attr [qinvokable ]
+# rs:monitor.rs:96
+def pretty_command self:Any command:String exe:String -> String
+  0
+
+## Every GPU with whether it's shown (JSON).
+# @attr [qinvokable ]
+# rs:monitor.rs:99
+def gpu_state self:Any hidden:String pinned:String -> String
+  0
+
+## Show/hide a GPU: {hidden, pinned} (comma lists) afterwards.
+# @attr [qinvokable ]
+# rs:monitor.rs:102
+def set_gpu_shown self:Any hidden:String pinned:String pdev:String show:bool -> String
+  0
+
+## Meter sections packed into columns (JSON).
+# @attr [qinvokable ]
+# rs:monitor.rs:105
+def plan self:Any width:f64 gap:f64 point_size:f64 cpu_combined:bool collapsed:String shown_gpus:i64 -> String
+  0
+
+## The Resources summary and each section's summary (JSON).
+# @attr [qinvokable ]
+# rs:monitor.rs:108
+def summaries self:Any hidden:String pinned:String -> String
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:110
+def help_text self:Any -> String
+  0
+
+## The window's heartbeat (for coming back after a rebuild).
+# @attr [qinvokable ]
+# rs:monitor.rs:113
+def mark_alive self:Any visible:bool -> i64
+  0
+
+# @attr [qinvokable ]
+# rs:monitor.rs:115
+def last_alive self:Any -> String
+  0
+
+## An environment variable as rich text.
+# @attr [qinvokable ]
+# rs:monitor.rs:118
+def env_html self:Any name:String value:String -> String
+  0
+
+## Write the live tray icon (an SVG) off the GUI thread, alternating
+## between two files so the tray sees a new URL; tray_icon_ready
+## follows with its URL.
+# @attr [qinvokable ]
+# rs:monitor.rs:123
+def write_tray_icon self:Any svg:String -> i64
+  0
+
+# --- impl Monitor (rs:monitor.rs:126) ---
+# --- impl Monitor (rs:monitor.rs:127) ---
+# use core::pin::Pin
+# use cxx_qt::Threading
+# use cxx_qt_lib::QString
+# use serde_json::{json,Value}
+# use std::sync::{Arc,Mutex}
+# use treetop_core::command
+# use treetop_core::engine::{pid_list,Engine}
+# use treetop_core::layout::{self,Histories}
+## What the update thread needs to turn rows into rich text.
+# rs:monitor.rs:140
+struct Palette
+  dark: bool
+  text: String
+
+def Palette_default -> Palette
+  Palette
+    dark: false
+    text: ""
+
+# rs:monitor.rs:146
+struct Latest
+  snap: Value
+  hist: Histories
+
+## The QML-facing object: a thin wrapper over the shared `Engine`.
+# rs:monitor.rs:152
+struct MonitorRust
+  engine: Engine
+  palette: Palette
+  latest: Latest
+
+# --- impl MonitorRust (rs:monitor.rs:158) ---
+# rs:monitor.rs:159
+def MonitorRust_default -> MonitorRust
+  MonitorRust { engine: Engine_new, palette: (Arc_new (rs_compat.mutex_new (Palette { dark: true, text: "#ffffff" }))), latest: (Arc_new (rs_compat.mutex_new Latest_default)) }
+
+# rs:monitor.rs:168
+def list s:String -> Array[String]
+  (((s.split ",") |> map str_trim) |> filter (fn (x) = not x.is_empty)) |> map String_from
+
+## Rows as the QML table takes them: cells and colours as \u{1} -joined
+## strings (one role each, cheap for ListModel), the command as rich text.
+# rs:monitor.rs:174
+def for_qml inout row:Value p:Palette -> i64
+  mut join = fn (v) = (v.as_array |> map (fn (a) = (a |> map (fn (x) = x ?? "")).join "\u{1}")).unwrap_or_default
+  mut cells = join row["cells"]
+  mut colors = join row["colors"]
+  mut html = command_html (command_spans_from_json row["cmd"]) p.dark p.text
+  mut o = row.as_object_mut.unwrap
+  o.remove "cmd"
+  o.insert "cells" (json_macro cells)
+  o.insert "colors" (json_macro colors)
+  o.insert "cmdHtml" (json_macro html)
+
+# --- impl Monitor (rs:monitor.rs:188) ---
+# rs:monitor.rs:189
+def Monitor_initialize self:Monitor -> i64
+  mut qt = self.qt_thread
+  mut palette = self.palette
+  mut latest = self.latest
+  self.engine.start fn (out_in)
+    mut out = out_in
+    if out["rowsOnly"].is_null
+      mut l = latest.lock.unwrap
+      l.hist.push out
+      mut snap = out
+      snap.as_object_mut.unwrap.remove "rows"
+      l.snap = snap
+    _if0 = ((out.get_mut "rows").and_then (fn (r) = r.get_mut "changed")).and_then Value_as_array_mut
+    if _if0.is_some
+      mut changed = _if0.unwrap
+      mut p = palette.lock.unwrap
+      for _pair in changed.iter_mut
+        mut pair = _pair
+        for_qml pair[1] p
+    mut text = out
+    (qt.queue (fn (obj) = obj.updated (QString_from text))).is_some
+
+# --- impl Monitor (rs:monitor.rs:215) ---
+# rs:monitor.rs:216
+def Monitor_set_palette self:Monitor dark:bool text:String -> i64
+  mut text = text
+  mut text = rs_compat.if_else (text.length == 9) "#${text[rs_compat.range_from 3]}" text
+  if true
+    mut p = self.palette.lock.unwrap
+    if (p.dark == dark) and (p.text == text)
+      return 0
+    p = Palette { dark: dark, text: text }
+  self.engine.resend
+
+# rs:monitor.rs:230
+def Monitor_set_store_style self:Monitor style:String -> i64
+  self.engine.set_store_style style
+
+# rs:monitor.rs:234
+def Monitor_columns self:Monitor -> String
+  QString_from treetop_core_columns_table_json
+
+# rs:monitor.rs:238
+def Monitor_pretty_command self:Monitor command:String exe:String -> String
+  mut p = self.palette.lock.unwrap
+  mut lines = command_pretty command exe
+  mut html = lines |> map (fn (l) = command_html l p.dark p.text)
+  QString_from ("<span style='white-space:pre'>" + (html.join "<br>") + "</span>")
+
+# rs:monitor.rs:245
+def Monitor_gpu_entries self:Monitor hidden:String pinned:String -> Array[GpuEntry]
+  mut l = self.latest.lock.unwrap
+  layout_gpus l.snap l.hist.gpu (list hidden) (list pinned)
+
+# rs:monitor.rs:250
+def Monitor_gpu_state self:Monitor hidden:String pinned:String -> String
+  mut v = (self.gpu_entries hidden pinned) |> map (fn (g) = json_macro g.reason)
+  QString_from (json_macro v)
+
+# rs:monitor.rs:259
+def Monitor_set_gpu_shown self:Monitor hidden:String pinned:String pdev:String show:bool -> String
+  mut pdev = pdev
+  mut idle = (self.gpu_entries hidden pinned).any (fn (g) = (g.pdev == pdev) and g.idle)
+  _tup1 = layout_set_gpu_shown (list hidden) (list pinned) pdev show idle
+  mut h = _tup1[0]
+  mut p = _tup1[1]
+  QString_from (json_macro (p.join ","))
+
+# rs:monitor.rs:266
+def Monitor_plan self:Monitor width:f64 gap:f64 point_size:f64 cpu_combined:bool collapsed:String shown_gpus:i64 -> String
+  mut l = self.latest.lock.unwrap
+  mut collapsed = list collapsed
+  mut input = layout.PlanInput
+    width: width
+    gap: gap
+    min_col: 300.0
+    core_col: 150.0
+    chars_per_unit: (1.0 / (point_size * 0.8).rs_compat.max_i64 1.0)
+    snap: l.snap
+    cpu_combined: cpu_combined
+    collapsed: collapsed
+    shown_gpus: (shown_gpus.rs_compat.max_i64 0)
+  mut v = match_expr input.plan
+  QString_from v
+
+# rs:monitor.rs:287
+def Monitor_summaries self:Monitor hidden:String pinned:String -> String
+  mut shown = (self.gpu_entries hidden pinned) |> filter (fn (g) = g.shown)
+  mut l = self.latest.lock.unwrap
+  mut v = json_macro ((layout_summary l.snap shown).join "\n")
+  for s in ["cpu", "mem", "gpu", "storage", "sensors", "system"]
+    v[s] = json_macro (layout_section_summary s l.snap shown)
+  QString_from v
+
+# rs:monitor.rs:297
+def Monitor_mark_alive self:Monitor visible:bool -> i64
+  treetop_core_settings_mark_alive visible
+
+# rs:monitor.rs:301
+def Monitor_last_alive self:Monitor -> String
+  QString_from treetop_core_settings_last_alive
+
+# rs:monitor.rs:305
+def Monitor_write_tray_icon self:Monitor svg:String -> i64
+  # rs:monitor.rs:307
+  FLIP = rs_compat.atomic_new false
+  mut name = rs_compat.if_else (FLIP.fetch_xor true 0) "tray-a.svg" "tray-b.svg"
+  mut svg = svg
+  mut qt = self.qt_thread
+  spawn fn ()
+    mut dir = (((var_os "XDG_RUNTIME_DIR") |> map Path).unwrap_or_else temp_dir).join "treetop"
+    mut path = dir.join name
+    if (create_dir_all dir).is_some and (write path svg).is_some
+      mut url = "file://${path.display}"
+      qt.queue (fn (obj) = obj.tray_icon_ready (QString_from url))
+
+# rs:monitor.rs:324
+def Monitor_env_html self:Monitor name:String value:String -> String
+  mut p = self.palette.lock.unwrap
+  mut lines = command_env_lines name value
+  QString_from ((lines |> map (fn (l) = command_html l p.dark p.text)).join "<br>")
+
+# rs:monitor.rs:330
+def Monitor_help_text self:Monitor -> String
+  QString_from (treetop_core_keys_help_text treetop_core_keys_Frontend_Window)
+
+# rs:monitor.rs:334
+def Monitor_set_interval self:Monitor ms:i64 -> i64
+  self.engine.set_interval ms
+
+# rs:monitor.rs:338
+def Monitor_set_rows_enabled self:Monitor enabled:bool -> i64
+  self.engine.set_rows_enabled enabled
+
+# rs:monitor.rs:342
+def Monitor_refresh self:Monitor -> i64
+  self.engine.refresh
+
+# rs:monitor.rs:346
+def Monitor_toggle self:Monitor key:String -> i64
+  self.engine.toggle key
+
+# rs:monitor.rs:350
+def Monitor_set_expanded_all self:Monitor expanded:bool -> i64
+  self.engine.set_expanded_all expanded
+
+# rs:monitor.rs:354
+def Monitor_set_subtree_expanded self:Monitor key:String expanded:bool -> i64
+  self.engine.set_subtree_expanded key expanded
+
+# rs:monitor.rs:358
+def Monitor_set_view self:Monitor view:String -> i64
+  self.engine.set_view view
+
+# rs:monitor.rs:362
+def Monitor_set_sort self:Monitor key:String descending:bool -> i64
+  self.engine.set_sort key descending
+
+# rs:monitor.rs:366
+def Monitor_set_filter self:Monitor text:String -> i64
+  self.engine.set_filter text
+
+# rs:monitor.rs:370
+def Monitor_set_show_kernel self:Monitor show:bool -> i64
+  self.engine.set_show_kernel show
+
+# rs:monitor.rs:374
+def Monitor_set_focus self:Monitor pid:i64 -> i64
+  self.engine.set_focus pid
+
+# rs:monitor.rs:378
+def Monitor_set_frozen self:Monitor frozen:bool -> i64
+  self.engine.set_frozen frozen
+
+# rs:monitor.rs:382
+def Monitor_set_held self:Monitor held:bool -> i64
+  self.engine.set_held held
+
+# rs:monitor.rs:386
+def Monitor_set_root_mode self:Monitor on:bool -> i64
+  self.engine.set_root_mode on
+
+# rs:monitor.rs:390
+def Monitor_inspect_as_root self:Monitor pid:i64 -> i64
+  mut qt = self.qt_thread
+  self.engine.inspect_as_root pid fn (v)
+    mut text = v
+    qt.queue (fn (obj) = obj.inspected (QString_from text))
+
+# rs:monitor.rs:398
+def Monitor_send_signal self:Monitor pids:String signal:i64 -> String
+  QString_from (self.engine.send_signal (pid_list pids) signal)
+
+# rs:monitor.rs:402
+def Monitor_renice self:Monitor pids:String nice:i64 -> String
+  QString_from (self.engine.renice (pid_list pids) nice)
+
+# rs:monitor.rs:406
+def Monitor_tray_widget_present self:Monitor -> bool
+  crate_autostart_tray_widget_present
+
+# rs:monitor.rs:410
+def Monitor_autostart_enabled self:Monitor -> bool
+  crate_autostart_enabled
+
+# rs:monitor.rs:414
+def Monitor_set_autostart self:Monitor on:bool -> String
+  QString_from ((crate_autostart_set on).unwrap_or_else (fn (e) = e))
+
+# rs:monitor.rs:418
+def Monitor_signal_list self:Monitor -> String
+  QString_from self.engine.signal_list
+
+# rs:monitor.rs:422
+def Monitor_details self:Monitor pid:i64 -> String
+  QString_from (self.engine.details pid)
+

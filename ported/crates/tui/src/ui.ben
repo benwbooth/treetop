@@ -1,0 +1,1398 @@
+## Auto-ported from ui.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import mod
+import text
+
+## Draws the screen, mirroring the Qt window from top to bottom, and
+## records what's clickable where (`App::hits`) for input.rs.
+# use crate::app::{Act,App,Item,Popup}
+# use crate::theme::{self,hex}
+# use crate::widgets::{elide_middle,fill,fit,meter,sparkline,tint}
+# use ratatui::buffer::Buffer
+# use ratatui::layout::Rect
+# use ratatui::style::{Color,Modifier,Style}
+# use ratatui::Frame
+# use serde_json::Value
+# use treetop_core::columns::{self,Column}
+# use treetop_core::command::{self,Kind,Spans}
+# use treetop_core::format::{self,bytes,pct,rate,Rgb}
+# use treetop_core::keys::{self,FooterAction,Frontend}
+# use treetop_core::layout::{self,GpuEntry,PlanInput}
+# use unicode_width::UnicodeWidthChar
+# rs:ui.rs:20
+enum Hit
+  Act(Act)
+  GpuCard(String)
+  Row(i64)
+  Expander(i64)
+  Command(i64)
+  Cell(i64, String)
+  Total(i64)
+  Header(String)
+  Gap(String)
+  Table
+  VBar
+  HBar
+  DetailsV
+  DetailsH
+  Menu(i64, i64)
+  DetailsTab(i64)
+  DetailsRoot
+  EnvFilter
+  Popup
+  Footer(FooterAction)
+  Filter
+  Tip(String)
+
+# rs:ui.rs:49
+struct Geometry
+  hits: Array[Tuple[Rect, Hit]]
+  cols: Array[Tuple[String, i64, i64]]
+  table: Rect
+  header_y: i64
+  cmd_x: i64
+  vbar: Option[Tuple[Rect, i64, i64]]
+  hbar: Option[Tuple[Rect, i64, i64]]
+  dvbar: Option[Tuple[Rect, i64, i64]]
+  dhbar: Option[Tuple[Rect, i64, i64]]
+  dsize: Array[i64]
+
+def Geometry_default -> Geometry
+  Geometry
+    hits: []
+    cols: []
+    header_y: 0
+    cmd_x: 0
+    vbar: None
+    hbar: None
+    dvbar: None
+    dhbar: None
+    dsize: []
+
+# --- impl Geometry (rs:ui.rs:66) ---
+# rs:ui.rs:67
+def Geometry_at self:Geometry x:i64 y:i64 -> Option[Hit]
+  (self.hits.rev.rs_compat.str_find (fn (r, _) = (((x >= r.x) and (x < (r.x + r.width))) and (y >= r.y)) and (y < (r.y + r.height)))) |> map (fn (_, h) = h)
+
+# rs:ui.rs:73
+def st fg:Color -> Style
+  Style_default.fg fg
+
+## Control characters (newlines and tabs inside command lines and scripts)
+## would move the terminal's cursor: draw them as spaces.
+# rs:ui.rs:79
+def clean c:String -> String
+  if c.is_control
+    " "
+  else
+    c
+
+# rs:ui.rs:83
+def put inout buf:Buffer x:i64 y:i64 text:String style:Style max:i64 -> i64
+  if max == 0
+    return 0
+  mut text = text.rs_compat.str_chars |> map clean
+  _tup0 = buf.set_stringn x y text max style
+  mut r_end = _tup0[0]
+  r_end.rs_compat.saturating_sub x
+
+# rs:ui.rs:92
+def n v:Value -> f64
+  v.as_f64 ?? 0.0
+
+# rs:ui.rs:96
+def draw inout f:Frame inout app:App -> Geometry
+  mut area = f.area
+  mut buf = f.buffer_mut
+  fill buf area theme_bg
+  mut g = Geometry
+    hits: []
+    cols: []
+    table: Rect_default
+    header_y: 0
+    cmd_x: 0
+    vbar: None
+    hbar: None
+    dvbar: None
+    dhbar: None
+    dsize: [0, 0, 0, 0]
+  if (area.height < 6) or (area.width < 30)
+    put buf 0 0 "treetop: the terminal is too small" (st theme_text) area.width
+    return g
+  mut y = 0
+  toolbar buf app g area.width
+  y += 1
+  resources_header buf app g y area.width
+  y += 1
+  mut footer_y = area.height - 1
+  if app.opts.show_resources
+    mut budget = (footer_y.rs_compat.saturating_sub y).rs_compat.saturating_sub ((area.height / 3).rs_compat.max_i64 6)
+    mut used = 0
+    if app.opts.show_cards and (budget >= 5)
+      cards buf app g (Rect_new 0 y area.width 5)
+      used += 5
+    mut rest = budget.rs_compat.saturating_sub used
+    mut r = Rect_new 1 (y + used) (area.width.rs_compat.saturating_sub 2) rest
+    mut h = rs_compat.if_else (app.view == "gpu") (gpu_panels buf app g r) (rs_compat.if_else app.opts.show_meters (meters buf app g r) 0)
+    y += used + h
+  if app.focus_pid > 0
+    focus_bar buf app g y area.width
+    y += 1
+  table buf app g (Rect_new 0 y area.width (footer_y - y))
+  footer buf app g footer_y area.width
+  popups buf app g area
+  tooltip buf app g area
+  g
+
+# rs:ui.rs:137
+def toolbar inout buf:Buffer app:App inout g:Geometry w:i64 -> i64
+  mut y = 0
+  mut x = 1
+  mut item = fn (buf_in, g_in, x_in, text, style, hit, tip)
+    mut buf = buf_in
+    mut g = g_in
+    mut x = x_in
+    mut n = put buf x y text style (w.rs_compat.saturating_sub x)
+    g.hits.push [Rect_new x y n 1, mod.Hit.Tip tip]
+    g.hits.push [Rect_new x y n 1, hit]
+    x += n + 1
+  item buf g x "≡" ((st theme_text).add_modifier Modifier.BOLD) (mod.Hit.Act Act.Options) "Options"
+  mut vname = match_expr app.view
+  mut style = ((Style_default.bg (theme_over_bg theme.HIGHLIGHT 0.25)).fg theme_text).add_modifier Modifier.BOLD
+  item buf g x " $vname ▾ " style (mod.Hit.Act Act.ChooseView) "View: the process tree, a flat list, grouped by container, or the GPU view"
+  if rs_compat.matches_pat app.view
+    put buf x y "│" (st theme_dim) 1
+    x += 2
+    _tup1 = rs_compat.if_else (app.collapsed_count > 0) ["⊞ Expand all", "Expand every branch of the tree (*)"] ["⊟ Collapse all", "Collapse the tree to its top-level processes (_)"]
+    mut label = _tup1[0]
+    mut tip = _tup1[1]
+    item buf g x label (st theme_text) (mod.Hit.Act Act.ExpandOrCollapseAll) tip
+  mut hold_style = rs_compat.if_else app.held (((Style_default.bg (theme_over_bg theme.YELLOW 0.35)).fg theme_text).add_modifier Modifier.BOLD) (st theme_text)
+  mut hold_tip = rs_compat.if_else app.held "Holding: the list keeps its rows; new processes join at the bottom and exited ones are struck out. Click (or Space) to go live." "Hold the list still: no rows move; new processes join at the bottom, exited ones are struck out (Space)"
+  item buf g x (rs_compat.if_else app.held " ‖ Held " " ‖ Hold ") hold_style (mod.Hit.Act Act.ToggleHold) hold_tip
+  put buf x y "│" (st theme_dim) 1
+  x += 2
+  mut fw = 64.rs_compat.min_i64 (w.rs_compat.saturating_sub (x + 12))
+  if fw >= 8
+    mut editing = app.editing_filter
+    mut bg = rs_compat.if_else editing (theme_over_bg theme.HIGHLIGHT 0.25) theme_track
+    tint buf x y fw bg
+    mut text = rs_compat.if_else (app.opts.filter.is_empty and not editing) "" app.opts.filter
+    if not text.is_empty or editing
+      mut shown = (text.rs_compat.str_chars.rev.take (fw - 2)).rev
+      mut n = put buf (x + 1) y shown ((st theme_text).bg bg) (fw - 2)
+      if editing
+        put buf ((x + 1) + n) y "▏" ((st (theme_hex theme.HIGHLIGHT)).bg bg) 1
+    g.hits.push [Rect_new x y fw 1, mod.Hit.Filter]
+    x += fw + 2
+  mut root = rs_compat.if_else app.root_starting "◌ root…" (rs_compat.if_else app.root_on "◉ root" "○ root")
+  mut right = [[root, rs_compat.if_else app.root_on ((st (hex theme.ORANGE)).add_modifier Modifier.BOLD) (st theme_dim), mod.Hit.Act Act.ToggleRoot]]
+  mut total = (right |> map (fn (t, _, _) = t.rs_compat.str_chars.count + 2)).sum
+  mut rx = (w.rs_compat.saturating_sub total).rs_compat.max_i64 x
+  for _for2 in right
+    mut t = _for2[0]
+    mut s = _for2[1]
+    mut h = _for2[2]
+    mut n = put buf rx y t s (w.rs_compat.saturating_sub rx)
+    g.hits.push [Rect_new rx y n 1, h]
+    rx += n + 2
+  mut tip = rs_compat.if_else app.root_on "Root access is on: every process's disk I/O, GPU use, executable path, environment and open files are visible, and signals to root's processes need no further prompts. Click to turn off." "Root access is off: other users' (e.g. root's) disk I/O, GPU use, paths, environment and files are hidden by the kernel. Click to turn it on (asks once: polkit, or sudo in a terminal without it)."
+  _if3 = g.hits.rs_compat.str_find (fn (_, h) = h == mod.Hit.Act Act.ToggleRoot)
+  if _if3.is_some
+    _tu4 = _if3.unwrap
+    mut r = _tu4[0]
+    g.hits.push [r, mod.Hit.Tip tip]
+    g.hits.push [r, mod.Hit.Act Act.ToggleRoot]
+
+# rs:ui.rs:224
+def resources_header inout buf:Buffer app:App inout g:Geometry y:i64 w:i64 -> i64
+  mut arrow = rs_compat.if_else app.opts.show_resources "▾" "▸"
+  mut shown = app.shown_gpus
+  mut summary = (layout_summary app.snap shown).join " · "
+  mut n = put buf 1 y "$arrow Resources " ((st theme_text).add_modifier Modifier.BOLD) w
+  put buf (1 + n) y summary (st theme_dim) (w.rs_compat.saturating_sub (n + 4))
+  put buf (w - 2) y "r" (st theme_dim) 1
+  g.hits.push [Rect_new 0 y w 1, mod.Hit.Act Act.ToggleResources]
+
+# rs:ui.rs:236
+def cards inout buf:Buffer app:App inout g:Geometry r:Rect -> i64
+  mut s = app.snap
+  mut h = app.hist
+  mut shown = app.shown_gpus
+  struct
+  (Card < 'a) > (Option < String) > ,
+  mut temp = n s["cpu"]["temp"]
+  mut v = [Card
+    title: "CPU"
+    accent: theme.GREEN
+    value: (pct (n s["cpu"]["total"]))
+    detail: ("" + (rs_compat.if_else (temp > 0.0) "${format_fixed temp 0}°C · " "") + "load ${layout_load s}")
+    series: [[h.cpu, theme.GREEN]]
+    max: (Some 100.0)
+    mirror: false
+    click: (Some Act.ToggleCpuCombined)
+    gpu: None
+    hide: None]
+  mut mt = n s["mem"]["total"]
+  v.push (Card
+    title: "Memory"
+    accent: theme.YELLOW
+    value: (rs_compat.if_else (mt > 0.0) (pct ((n s["mem"]["used"] / mt) * 100.0)) "")
+    detail: ("" + (bytes (n s["mem"]["used"])) + " / ${bytes mt}" + (rs_compat.if_else (n s["mem"]["swapUsed"] > 0.0) (" · swap " + (bytes (n s["mem"]["swapUsed"])) + "") "") + "")
+    series: [[h.mem, theme.YELLOW]]
+    max: (Some 100.0)
+    mirror: false
+    click: None
+    gpu: None
+    hide: None)
+  for e in shown
+    mut gp = s["gpus"][e.index]
+    mut empty: Array[f64] = []
+    v.push (Card
+      title: "▾ GPU ${e.number}"
+      accent: theme.MAGENTA
+      value: ("" + (format_fixed (n gp["busy"]) 0) + "%")
+      detail: ("" + (rs_compat.if_else (n gp["temp"] > 0.0) ("" + (format_fixed (n gp["temp"]) 0) + "°C") "") + "" + (rs_compat.if_else (n gp["power"] > 0.0) (" · " + (format_fixed (n gp["power"]) 0) + "W") "") + "")
+      series: [[((h.gpu.get e.index) |> map (fn (x) = x.as_slice)) ?? empty, theme.MAGENTA]]
+      max: (Some 100.0)
+      mirror: false
+      click: (Some (Act.ToggleView "gpu"))
+      gpu: (Some e.pdev)
+      hide: (Some e.pdev))
+    v.push (Card
+      title: "VRAM ${e.number}"
+      accent: theme.PINK
+      value: ("" + (format_fixed ((n gp["vramUsed"] / (n gp["vramTotal"]).rs_compat.max_i64 1.0) * 100.0) 0) + "%")
+      detail: ("" + (bytes (n gp["vramUsed"])) + " / " + (bytes (n gp["vramTotal"])) + "" + (rs_compat.if_else (n gp["gttUsed"] > 0.0) (" · GTT " + (bytes (n gp["gttUsed"])) + "") "") + "")
+      series: [[((h.vram.get e.index) |> map (fn (x) = x.as_slice)) ?? empty, theme.PINK]]
+      max: (Some 100.0)
+      mirror: false
+      click: (Some (Act.ToggleView "gpu"))
+      gpu: (Some e.pdev)
+      hide: None)
+  _tup5 = [n s["disk"]["read"], n s["disk"]["write"]]
+  mut rd = _tup5[0]
+  mut wr = _tup5[1]
+  v.push (Card
+    title: "Disk"
+    accent: theme.CYAN
+    value: (rate (rd + wr))
+    detail: "R ${rate rd} · W ${rate wr}"
+    series: [[h.rd, theme.CYAN], [h.wr, theme.ORANGE]]
+    max: None
+    mirror: true
+    click: None
+    gpu: None
+    hide: None)
+  _tup6 = [n s["net"]["rx"], n s["net"]["tx"]]
+  mut rx = _tup6[0]
+  mut tx = _tup6[1]
+  v.push (Card
+    title: "Network"
+    accent: theme.BLUE
+    value: (rate (rx + tx))
+    detail: "↓ ${rate rx} · ↑ ${rate tx}"
+    series: [[h.rx, theme.BLUE], [h.tx, theme.RED]]
+    max: None
+    mirror: true
+    click: None
+    gpu: None
+    hide: None)
+  mut count = v.length
+  mut cw = (r.width.rs_compat.saturating_sub 1) / count.rs_compat.max_i64 1
+  for _for7 in v.enumerate
+    mut i = _for7[0]
+    mut c = _for7[1]
+    mut x = (r.x + 1) + (i * cw)
+    mut w = cw.rs_compat.saturating_sub 1
+    if w < 8
+      continue
+    mut card = Rect_new x r.y w r.height
+    mut bg = theme_over_bg c.accent 0.08
+    fill buf card bg
+    mut border = theme_over_bg c.accent 0.35
+    for xx in x..x + w
+      (buf[[xx, r.y]].set_char "─").set_fg border
+      (buf[[xx, (r.y + r.height) - 1]].set_char "─").set_fg border
+    for yy in r.y..r.y + r.height
+      (buf[[x, yy]].set_char "│").set_fg border
+      (buf[[(x + w) - 1, yy]].set_char "│").set_fg border
+    buf[[x, r.y]].set_char "╭"
+    buf[[(x + w) - 1, r.y]].set_char "╮"
+    buf[[x, (r.y + r.height) - 1]].set_char "╰"
+    buf[[(x + w) - 1, (r.y + r.height) - 1]].set_char "╯"
+    mut tn = put buf (x + 1) r.y " ${c.title} " (((st (hex c.accent)).bg bg).add_modifier Modifier.BOLD) (w - 2)
+    mut vw = c.value.rs_compat.str_chars.count
+    if ((vw + tn) + 3) < w
+      put buf (((x + w) - 2) - vw) r.y c.value (((st theme_text).bg bg).add_modifier Modifier.BOLD) vw
+    put buf (x + 1) (r.y + 1) (fit c.detail (w - 2)) ((st theme_dim).bg bg) (w - 2)
+    mut series = c.series |> map (fn (s, col) = [s, hex col])
+    sparkline buf (Rect_new (x + 1) (r.y + 2) (w - 2) (r.height - 3)) series c.max c.mirror
+    _if8 = c.hide
+    if _if8.is_some
+      mut p = _if8.unwrap
+      g.hits.push [Rect_new (x + 2) r.y 1 1, mod.Hit.Act (Act.SetGpuShown p false)]
+    _if9 = c.gpu
+    if _if9.is_some
+      mut p = _if9.unwrap
+      mut name = ((app.gpus.rs_compat.str_find (fn (e) = e.pdev == p)) |> map (fn (e) = e.name)).unwrap_or_default
+      g.hits.push [card, mod.Hit.Tip "$name\nClick for the GPU view · right-click to hide"]
+      g.hits.push [card, mod.Hit.GpuCard p]
+    _if10 = c.click
+    if _if10.is_some
+      mut a = _if10.unwrap
+      g.hits.push [card, mod.Hit.Act a]
+    _if11 = c.hide
+    if _if11.is_some
+      mut p = _if11.unwrap
+      g.hits.push [Rect_new (x + 2) r.y 1 1, mod.Hit.Act (Act.SetGpuShown p false)]
+
+# rs:ui.rs:389
+def section_header inout buf:Buffer inout g:Geometry x:i64 y:i64 w:i64 title:String open:bool summary:String toggle:Act action:Option[Tuple[String, Act, String]] -> i64
+  mut arrow = rs_compat.if_else open "▾" "▸"
+  mut n = put buf x y "$arrow $title" ((st (hex theme.CYAN)).add_modifier Modifier.BOLD) w
+  mut aw = 0
+  _if12 = action
+  if _if12.is_some
+    _tu13 = _if12.unwrap
+    mut text = _tu13[0]
+    mut act = _tu13[1]
+    mut tip = _tu13[2]
+    aw = text.rs_compat.str_chars.count + 1
+    mut ax = ((x + w) - aw) + 1
+    put buf ax y text ((st (hex theme.MAGENTA)).add_modifier Modifier.UNDERLINED) aw
+    g.hits.push [Rect_new ax y aw 1, mod.Hit.Tip tip]
+    g.hits.push [Rect_new ax y aw 1, mod.Hit.Act act]
+  put buf ((x + n) + 1) y summary (st theme_dim) (w.rs_compat.saturating_sub ((n + 1) + aw))
+  g.hits.insert 0 [Rect_new x y (w.rs_compat.saturating_sub aw) 1, mod.Hit.Act toggle]
+
+# rs:ui.rs:404
+def cpu_segs v:Value -> Array[Tuple[f64, Color]]
+  [[n v[1], hex theme.BLUE], [n v[0], hex theme.GREEN], [n v[2], hex theme.RED], [n v[3], hex theme.ORANGE]]
+
+## Draws one section; returns the lines it took.
+# rs:ui.rs:410
+def section inout buf:Buffer app:App inout g:Geometry name:String x:i64 y:i64 w:i64 core_cols:i64 max_y:i64 -> i64
+  mut s = app.snap
+  mut shown = app.shown_gpus
+  mut sum = layout_section_summary name s shown
+  mut l = 0
+  mut line = fn (l) = (y + l) < max_y
+  _m14 = name
+  match _m14
+    "cpu" ->
+      section_header buf g x y w "CPU" (not app.opts.cpu_combined) sum Act.ToggleCpuCombined None
+      l += 1
+      mut c = s["cpu"]
+      if app.opts.cpu_combined
+        if line l
+          mut v = [c["user"], c["nice"], c["system"], c["other"]]
+          mut text = "usr " + (pct (n c["user"])) + " sys " + (pct (n c["system"])) + "  " + (pct (n c["total"])) + ""
+          meter buf x (y + l) w "all" 6 (cpu_segs (Value.Array v.to_vec)) 100.0 text
+        l += 1
+      else
+        mut cores = c["cores"].as_array.unwrap_or_default
+        mut cols = core_cols.rs_compat.max_i64 1
+        mut rows = cores.length.div_ceil cols
+        mut cw = (w + 1) / cols
+        for _for15 in cores.enumerate
+          mut i = _for15[0]
+          mut core = _for15[1]
+          _tup16 = [i / rows.rs_compat.max_i64 1, i % rows.rs_compat.max_i64 1]
+          mut col = _tup16[0]
+          mut row = _tup16[1]
+          if not (line (l + row))
+            continue
+          mut total = ((n core[0] + n core[1]) + n core[2]) + n core[3]
+          meter buf (x + (col * cw)) ((y + l) + row) (cw.rs_compat.saturating_sub 1) i 3 (cpu_segs core) 100.0 (pct total)
+        l += rows
+    "mem" ->
+      mut open = app.section_open "mem"
+      section_header buf g x y w "Memory" open sum (Act.ToggleSection "mem") None
+      l += 1
+      if open
+        mut m = s["mem"]
+        mut total = (n m["total"]).rs_compat.max_i64 1.0
+        if line l
+          mut segs = [[n m["used"], hex theme.GREEN], [n m["buffers"], hex theme.BLUE], [n m["cached"], hex theme.YELLOW]]
+          meter buf x (y + l) w "Mem" 5 segs total ("" + (bytes (n m["used"])) + "/${bytes total}")
+        l += 1
+        if n m["swapTotal"] > 0.0
+          if line l
+            meter buf x (y + l) w "Swp" 5 [[n m["swapUsed"], hex theme.RED]] (n m["swapTotal"]) ("" + (bytes (n m["swapUsed"])) + "/" + (bytes (n m["swapTotal"])) + "")
+          l += 1
+    "gpu" ->
+      mut open = app.section_open "gpu"
+      mut hidden = app.gpus |> filter (fn (e) = not e.shown)
+      mut action = (not hidden.is_empty).then fn ()
+        mut tip = (hidden |> map (fn (e) = "GPU${e.number} ${e.name} (${e.reason})")).join "\n" + "\nClick to choose which GPUs to show"
+        ["+${hidden.length} hidden", Act.ChooseGpus, tip]
+      section_header buf g x y w "GPU" open sum (Act.ToggleSection "gpu") action
+      l += 1
+      if open
+        for e in shown
+          mut gp = s["gpus"][e.index]
+          if line l
+            mut n1 = put buf x (y + l) "▾ GPU${e.number}  " (st theme_text) w
+            put buf (x + n1) (y + l) e.name (st theme_dim) (w.rs_compat.saturating_sub n1)
+            g.hits.push [Rect_new x (y + l) w 1, mod.Hit.Tip "${e.name}\n▾ hides it · the GPU card or g opens the GPU view"]
+            g.hits.push [Rect_new x (y + l) w 1, mod.Hit.Act (Act.SetGpuShown e.pdev false)]
+          l += 1
+          if line l
+            mut text = "" + (format_fixed (n gp["busy"]) 0) + "%" + (rs_compat.if_else (n gp["temp"] > 0.0) (" " + (format_fixed (n gp["temp"]) 0) + "°C") "") + "" + (rs_compat.if_else (n gp["power"] > 0.0) (" " + (format_fixed (n gp["power"]) 0) + "W") "") + ""
+            meter buf x (y + l) w "busy" 6 [[n gp["busy"], hex theme.MAGENTA]] 100.0 text
+          l += 1
+          if line l
+            meter buf x (y + l) w "VRAM" 6 [[n gp["vramUsed"], hex theme.PINK]] ((n gp["vramTotal"]).rs_compat.max_i64 1.0) ("" + (bytes (n gp["vramUsed"])) + "/" + (bytes (n gp["vramTotal"])) + "")
+          l += 1
+    "storage" ->
+      mut open = app.section_open "storage"
+      section_header buf g x y w "Storage" open sum (Act.ToggleSection "storage") None
+      l += 1
+      if open
+        mut lw = (w / 3).rs_compat.clamp_i64 6 16
+        for fs in s["disk"]["filesystems"].as_array.unwrap_or_default
+          if line l
+            _tup17 = [n fs["used"], (n fs["total"]).rs_compat.max_i64 1.0]
+            mut used = _tup17[0]
+            mut total = _tup17[1]
+            mut color = rs_compat.if_else ((used / total) > 0.9) theme.RED theme.CYAN
+            mut mount = fs["mount"] ?? ""
+            meter buf x (y + l) w "${elide_middle mount (lw - 1)} " lw [[used, hex color]] total "${bytes used}/${bytes total}"
+            mut tip = "$mount · " + (fs["device"] ?? "") + " (" + (fs["type"] ?? "") + ")"
+            g.hits.push [Rect_new x (y + l) w 1, mod.Hit.Tip tip]
+          l += 1
+    "system" ->
+      mut open = app.section_open "system"
+      section_header buf g x y w "System" open sum (Act.ToggleSection "system") None
+      l += 1
+      if open
+        mut p = s["procs"]
+        mut cyan = st (hex theme.CYAN)
+        mut bold = (st theme_text).add_modifier Modifier.BOLD
+        if line l
+          mut xx = x
+          mut seg = fn (buf_in, t, s)
+            mut buf = buf_in
+            xx += put buf xx (y + l) t s ((x + w).rs_compat.saturating_sub xx)
+          seg buf "Tasks: " cyan
+          seg buf (p["tasks"].as_i64 ?? 0) bold
+          seg buf (", " + (p["threads"].as_i64 ?? 0) + " thr, " + (p["kthreads"].as_i64 ?? 0) + " kthr; ") (st theme_text)
+          seg buf ("" + (p["running"].as_i64 ?? 0) + " running") ((st (hex theme.GREEN)).add_modifier Modifier.BOLD)
+          mut c = p["containers"].as_i64 ?? 0
+          if c > 0
+            seg buf "; " (st theme_text)
+            seg buf "$c containers" ((st (hex theme.MAGENTA)).add_modifier Modifier.BOLD)
+        l += 1
+        if line l
+          mut xx = x
+          for _for18 in [["Load: ", cyan], [(layout_load s)[rs_compat.range_full], bold], ["  Up: ", cyan], [(format_uptime (n s["uptime"]))[rs_compat.range_full], bold]]
+            mut t = _for18[0]
+            mut s = _for18[1]
+            xx += put buf xx (y + l) t s ((x + w).rs_compat.saturating_sub xx)
+        l += 1
+        if line l
+          mut xx = x + put buf x (y + l) "Net: " cyan w
+          for i in s["net"]["interfaces"].as_array.unwrap_or_default |> filter (fn (i) = i["physical"].as_bool == Some true)
+            xx += put buf xx (y + l) (i["name"] ?? "") bold ((x + w).rs_compat.saturating_sub xx)
+            xx += put buf xx (y + l) (" ↓" + (rate (n i["rx"])) + " ↑" + (rate (n i["tx"])) + "  ") (st theme_text) ((x + w).rs_compat.saturating_sub xx)
+        l += 1
+    "sensors" ->
+      mut open = app.section_open "sensors"
+      section_header buf g x y w "Sensors" open sum (Act.ToggleSection "sensors") None
+      l += 1
+      if open
+        for _for19 in layout_sensor_groups s
+          mut dev = _for19[0]
+          mut items = _for19[1]
+          mut parts: Array[Tuple[String, Style]] = [["$dev ", (st (hex theme.CYAN)).add_modifier Modifier.BOLD]]
+          for it in items
+            mut v = n it["value"]
+            _tup20 = rs_compat.if_else (it["kind"] == "fan") ["${format_fixed v 0}rpm", hex theme.BLUE] ["${format_fixed v 0}°", hex (format_temp_color v)]
+            mut val = _tup20[0]
+            mut col = _tup20[1]
+            parts.push [" " + (it["label"] ?? "") + " ", st theme_dim]
+            parts.push [val, (st col).add_modifier Modifier.BOLD]
+          mut xx = x
+          for _for21 in parts
+            mut t = _for21[0]
+            mut sty = _for21[1]
+            mut tw = t.rs_compat.str_chars.count
+            if ((xx + tw) > (x + w)) and (xx > x)
+              l += 1
+              xx = x + 2
+            if line l
+              xx += put buf xx (y + l) t sty ((x + w).rs_compat.saturating_sub xx)
+          l += 1
+    _ ->
+      0
+  l
+
+# rs:ui.rs:598
+def meters inout buf:Buffer app:App inout g:Geometry r:Rect -> i64
+  if (r.height == 0) or (r.width < 20)
+    return 0
+  mut shown = app.shown_gpus
+  mut input = PlanInput
+    width: (r.width as f64)
+    gap: 2.0
+    min_col: 38.0
+    core_col: 19.0
+    chars_per_unit: 1.0
+    snap: app.snap
+    cpu_combined: app.opts.cpu_combined
+    collapsed: app.opts.collapsed
+    shown_gpus: shown.length
+  _opt22 = input.plan
+  if _opt22.is_none
+    return 0
+  mut plan = _opt22.unwrap
+  mut tallest = 0
+  for _for23 in plan.columns.enumerate
+    mut ci = _for23[0]
+    mut col = _for23[1]
+    mut x = r.x + (ci * (plan.col_w + 2))
+    mut y = r.y
+    for name in col
+      if y >= (r.y + r.height)
+        break
+      mut used = section buf app g name x y plan.col_w plan.core_cols (r.y + r.height)
+      y += used
+    tallest = tallest.rs_compat.max_i64 (y - r.y)
+  tallest.rs_compat.min_i64 r.height
+
+# rs:ui.rs:633
+def IDLE_TIP -> String
+  "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU."
+# rs:ui.rs:634
+def IDLE_GUESS_TIP -> String
+  "\n\nRight now no compute work is running, yet the GPU stays busy (and at full clock): ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. treetop hasn't seen which program ran work last, so this goes to the newest program holding queues — a guess until it sees one at work."
+# rs:ui.rs:636
+def gpu_panels inout buf:Buffer app:App inout g:Geometry r:Rect -> i64
+  mut s = app.snap
+  mut y = r.y
+  mut bottom = r.y + r.height
+  mut names = ["GFX", "Compute", "DMA", "Decode", "Encode"]
+  for e in app.shown_gpus
+    if (y + 3) > bottom
+      break
+    mut gp = s["gpus"][e.index]
+    mut hn = put buf r.x y "▾ " (st theme_text) 2
+    g.hits.push [Rect_new r.x y 2 1, mod.Hit.Act (Act.SetGpuShown e.pdev false)]
+    mut x = r.x + hn
+    x += put buf x y "GPU${e.number} " ((st (hex theme.MAGENTA)).add_modifier Modifier.BOLD) r.width
+    x += put buf x y "${e.name}  " (st theme_text) (r.width.rs_compat.saturating_sub (x - r.x))
+    mut info = gp["link"] ?? ""
+    _if24 = gp["perfLevel"] |> filter (fn (p) = not p.is_empty)
+    if _if24.is_some
+      mut p = _if24.unwrap
+      info += "  ·  dpm $p"
+    info += "  ·  ${e.pdev}"
+    put buf x y info (st theme_dim) ((r.x + r.width).rs_compat.saturating_sub x)
+    g.hits.push [Rect_new r.x y r.width 1, mod.Hit.GpuCard e.pdev]
+    y += 1
+    mut lw = (r.width / 3).rs_compat.max_i64 24
+    mut kw = 28.rs_compat.min_i64 (r.width / 4)
+    mut gx = (r.x + lw) + 2
+    mut sx = (gx + kw) + 2
+    mut ly = y
+    mut m = fn (buf_in, ly_in, label, segs, max, text)
+      mut buf = buf_in
+      mut ly = ly_in
+      if ly < bottom
+        meter buf r.x ly lw label 9 segs max text
+      ly += 1
+    mut v = fn (x, unit, d) = rs_compat.if_else x.is_null "—" "${format_fixed (n x) d}$unit"
+    m buf ly "Busy" [[n gp["busy"], hex theme.MAGENTA]] 100.0 (v gp["busy"] "%" 0)
+    if not gp["memBusy"].is_null
+      m buf ly "Mem bus" [[n gp["memBusy"], hex theme.CYAN]] 100.0 (v gp["memBusy"] "%" 0)
+    for _for25 in names.enumerate
+      mut i = _for25[0]
+      mut name = _for25[1]
+      mut val = n gp["engines"][i]
+      mut shade = (Rgb_hex theme.MAGENTA).lighter (1.0 + ((i as f64) * 0.12))
+      m buf ly name [[val, theme_c shade]] 100.0 "${format_fixed val 0}%"
+    mut rocm = gp["rocm"].as_array.unwrap_or_default
+    for x in rocm.take 4
+      if ly >= bottom
+        break
+      mut pct = n x["pct"]
+      mut name = x["name"] ?? ""
+      mut idle = x["idle"].as_bool ?? false
+      m buf ly name [[pct, hex theme.ORANGE]] 100.0 ("ROCm " + (x["user"] ?? "") + " " + (bytes (n x["vram"])) + " " + (rs_compat.if_else (not idle) "" (rs_compat.if_else (x["guess"].as_bool ?? false) "idle? " "idle ")) + "${format_fixed pct 0}%")
+      g.hits.push [Rect_new r.x (ly - 1) lw 1, mod.Hit.Tip ("$name (PID " + (x["pid"]) + ", " + (x["user"] ?? "") + ", " + (bytes (n x["vram"])) + " VRAM) holds ROCm compute queues on this GPU. The kernel doesn't time ROCm work per program, so this is an estimate: the GPU's busy time that timed work doesn't explain, split by how often each program's waves were on the GPU." + (rs_compat.if_else (not idle) "" (rs_compat.if_else (x["guess"].as_bool ?? false) IDLE_GUESS_TIP IDLE_TIP)) + "")]
+    mut un = n gp["unattributed"]
+    if (un >= 20.0) and (ly < bottom)
+      mut t = "⚠ ${format_fixed un 0}% of the busy time isn't from any process treetop can see"
+      put buf r.x ly t (st (hex theme.RED)) (lw + kw)
+      mut tip = rs_compat.if_else rocm.is_empty "Other users' processes without root access, or a stuck GPU job." ("None of the ROCm programs here (" + ((rocm |> filter_map (fn (x) = x["name"])).join ", ") + ") had work on the GPU when sampled: other users' processes without root access, or a stuck GPU job.")
+      g.hits.push [Rect_new r.x ly lw 1, mod.Hit.Tip tip]
+      ly += 1
+    m buf ly "VRAM" [[n gp["vramUsed"], hex theme.PINK]] ((n gp["vramTotal"]).rs_compat.max_i64 1.0) ("" + (bytes (n gp["vramUsed"])) + "/" + (bytes (n gp["vramTotal"])) + "")
+    if n gp["gttTotal"] > 0.0
+      m buf ly "GTT" [[n gp["gttUsed"], hex theme.CYAN]] (n gp["gttTotal"]) ("" + (bytes (n gp["gttUsed"])) + "/" + (bytes (n gp["gttTotal"])) + "")
+    mut fan = rs_compat.if_else gp["fanRpm"].is_null "—" ("" + (v gp["fanRpm"] " rpm" 0) + "" + (rs_compat.if_else gp["fanPct"].is_null "" (" (" + (v gp["fanPct"] "%" 0) + ")")) + "")
+    mut pairs = [["Shader clock", v gp["sclk"] " MHz" 0], ["Memory clock", v gp["mclk"] " MHz" 0], ["Edge temp", v gp["temp"] "°C" 0], ["Junction", v gp["tempJunction"] "°C" 0], ["Memory temp", v gp["tempMem"] "°C" 0], ["Power", rs_compat.if_else gp["power"].is_null "—" ("" + (format_fixed (n gp["power"]) 0) + " / " + (format_fixed (n gp["powerCap"]) 0) + " W")], ["Voltage", v gp["voltage"] " mV" 0], ["Fan", fan]]
+    for _for26 in pairs.enumerate
+      mut i = _for26[0]
+      mut k = _for26[1][0]
+      mut val = _for26[1][1]
+      mut yy = y + i
+      if (yy < bottom) and (kw > 10)
+        put buf gx yy k (st theme_dim) kw
+        mut vw = val.rs_compat.str_chars.count
+        put buf (gx + kw.rs_compat.saturating_sub vw) yy val (st theme_text) vw
+    mut h = ((ly - y).rs_compat.max_i64 pairs.length).rs_compat.min_i64 (bottom.rs_compat.saturating_sub y)
+    mut sw = (r.x + r.width).rs_compat.saturating_sub sx
+    if (sw > 8) and (h > 1)
+      mut empty: Array[f64] = []
+      mut busy = (app.hist.gpu.get e.index) ?? empty
+      mut vram = (app.hist.vram.get e.index) ?? empty
+      sparkline buf (Rect_new sx y sw h) [[busy, hex theme.MAGENTA], [vram, hex theme.CYAN]] (Some 100.0) false
+    y += h + 1
+  for e in app.gpus |> filter (fn (e) = not e.shown)
+    if y >= bottom
+      break
+    mut t = "▸ GPU${e.number} (${e.name}) is ${e.reason}  + show"
+    mut n1 = put buf r.x y t (st theme_dim) r.width
+    g.hits.push [Rect_new r.x y n1 1, mod.Hit.Act (Act.SetGpuShown e.pdev true)]
+    y += 1
+  y - r.y
+
+# rs:ui.rs:758
+def focus_bar inout buf:Buffer app:App inout g:Geometry y:i64 w:i64 -> i64
+  mut bg = theme_over_bg theme.CYAN 0.14
+  tint buf 0 y w bg
+  mut f = app.snap["procs"]["focus"]
+  mut x = 1
+  mut seg = fn (buf_in, g_in, x_in, t, s, hit)
+    mut buf = buf_in
+    mut g = g_in
+    mut x = x_in
+    mut n1 = put buf x y t (s.bg bg) (w.rs_compat.saturating_sub x)
+    _if27 = hit
+    if _if27.is_some
+      mut h = _if27.unwrap
+      g.hits.push [Rect_new x y n1 1, h]
+    x += n1
+  seg buf g x "⌂ All" ((st (hex theme.CYAN)).add_modifier Modifier.UNDERLINED) (Some (mod.Hit.Act (Act.Focus 0)))
+  mut chain = f["chain"].as_array.unwrap_or_default
+  for a in chain.rev
+    seg buf g x " ▸ " (st theme_dim) None
+    mut pid = a["pid"].as_i64 ?? 0
+    seg buf g x (a["name"] ?? "") ((st (hex theme.CYAN)).add_modifier Modifier.UNDERLINED) (Some (mod.Hit.Act (Act.Focus pid)))
+  seg buf g x " ▸ " (st theme_dim) None
+  mut me = "" + (f["name"] ?? "") + " (PID " + (f["pid"].as_i64 ?? 0) + ", " + (f["count"].as_i64 ?? 0) + " processes)"
+  seg buf g x me ((st theme_text).add_modifier Modifier.BOLD) None
+  mut exit = "✕ Show everything (Esc)"
+  mut ex = w.rs_compat.saturating_sub (exit.rs_compat.str_chars.count + 1)
+  if ex > x
+    put buf ex y exit ((st theme_text).bg bg) (w - ex)
+    g.hits.push [Rect_new ex y (w - ex) 1, mod.Hit.Act (Act.Focus 0)]
+
+# rs:ui.rs:790
+struct Line
+  cells: Array[Tuple[String, Style]]
+
+def Line_default -> Line
+  Line
+    cells: []
+
+# --- impl Array[Span] (rs:ui.rs:794) ---
+# rs:ui.rs:795
+def Array[Span]_push inout self:Array[Span] t:String s:Style -> i64
+  for c in t.rs_compat.str_chars |> map clean
+    self.cells.push [c, s]
+    if c.width ?? 1 == 2
+      self.cells.push ["\0", s]
+
+# rs:ui.rs:804
+def Array[Span]_len self:Array[Span] -> i64
+  self.cells.length
+
+# rs:ui.rs:809
+def kind_style k:Kind bg:Array[i64] -> Style
+  _tup28 = k.color true
+  mut c = _tup28[0]
+  mut a = _tup28[1]
+  mut fg = match_expr c
+  mut s = st fg
+  if k.bold
+    s.add_modifier Modifier.BOLD
+  else
+    s
+
+# rs:ui.rs:819
+def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> i64
+  if r.height < 2
+    return 0
+  mut cols = app.visible_columns
+  mut fixed = cols |> filter (fn (c) = c.chars > 0)
+  mut x = 1
+  for c in fixed
+    g.cols.push [c.key, x, c.chars]
+    x += c.chars + 1
+  g.cmd_x = x
+  g.header_y = r.y
+  mut hs = app.hscroll
+  mut hy = r.y
+  tint buf 0 hy r.width (hex theme.HEADER)
+  mut hover_key = (app.mouse.and_then (fn (mx, my) = (my == hy).then_some mx)).and_then fn (mx)
+    mut cx = mx + hs
+    (g.cols.rs_compat.str_find (fn (_, x, w) = (cx >= x) and (cx < ((x + w) + 1)))) |> map (fn (k, _, _) = k)
+  mut header = Line { cells: [[" ", Style_default]] }
+  mut spans: Array[Tuple[String, i64, i64]] = []
+  for c in cols
+    mut start = header.length
+    mut sorted = c.key == app.opts.sort_key
+    mut arrow = rs_compat.if_else sorted (rs_compat.if_else app.opts.sort_desc "▾" "▴") ""
+    mut title = "${c.title}$arrow"
+    mut bg = rs_compat.if_else sorted (hex theme.HEADER_SORTED) (rs_compat.if_else (Some c.key == hover_key) (hex theme.HEADER_HOVER) (hex theme.HEADER))
+    mut s = ((Style_default.fg (hex theme.HEADER_TEXT)).bg bg).add_modifier Modifier.BOLD
+    if c.chars > 0
+      header.push (format_pad title c.chars c.right) s
+    else
+      header.push title s
+    spans.push [c.key, start, header.length]
+  for _for29 in header.cells.enumerate.skip hs
+    mut i = _for29[0]
+    mut ch = _for29[1][0]
+    mut s = _for29[1][1]
+    mut sx = i - hs
+    if sx >= r.width
+      break
+    if ch != "\0"
+      (buf[[sx, hy]].set_char ch).set_style s
+  for _for30 in spans
+    mut k = _for30[0]
+    mut a = _for30[1]
+    mut b = _for30[2]
+    _tup31 = [(a).rs_compat.saturating_sub hs, (b).rs_compat.saturating_sub hs]
+    mut a = _tup31[0]
+    mut b = _tup31[1]
+    if b > a
+      g.hits.push [Rect_new a hy ((b - a).rs_compat.min_i64 (r.width.rs_compat.saturating_sub a)) 1, mod.Hit.Header k]
+  for _for32 in g.cols
+    mut k = _for32[0]
+    mut x = _for32[1]
+    mut w = _for32[2]
+    mut gx = (x + w).rs_compat.saturating_sub hs
+    if gx < r.width
+      g.hits.push [Rect_new gx hy 1 1, mod.Hit.Gap k]
+  mut hidden = app.opts.hidden_cols.length
+  mut btn = rs_compat.if_else (hidden > 0) " ⋯ columns ($hidden hidden) " " ⋯ columns "
+  mut bw = btn.rs_compat.str_chars.count
+  mut bx = r.width.rs_compat.saturating_sub bw
+  put buf bx hy btn (((Style_default.fg (hex theme.HEADER_TEXT)).bg (hex theme.HEADER)).add_modifier Modifier.BOLD) bw
+  g.hits.push [Rect_new bx hy bw 1, mod.Hit.Act Act.ColumnMenu]
+  _if33 = app.drag
+  if _if33.is_some
+    mut cx = mx + hs
+    mut at = ((g.cols.rs_compat.str_find (fn (_, x, w) = cx < ((x + (w / 2)) + 1))) |> map (fn (_, x, _) = x)) ?? g.cmd_x
+    mut sx = (at.rs_compat.saturating_sub 1).rs_compat.saturating_sub hs
+    if sx < r.width
+      (buf[[sx, hy]].set_char "▏").set_fg (hex theme.TAG)
+  mut full = Rect_new r.x (r.y + 1) r.width (r.height - 1)
+  mut widest = (app.rows |> map fn (row)
+    mut badge = (row["container"] |> map (fn (c) = rs_compat.if_else c.is_empty 0 (c.rs_compat.str_chars.count + 6))) ?? 0
+    (((((g.cmd_x + 1) + (row["prefix"] |> map (fn (p) = p.rs_compat.str_chars.count)) ?? 0) + 2) + badge) + 6) + (row["cmdText"] |> map (fn (t) = t.rs_compat.str_chars.count.rs_compat.min_i64 (command.MAX_ROW_COMMAND + 2))) ?? 0).max ?? 0
+  mut view_w = full.width.rs_compat.saturating_sub 1
+  mut need_h = (widest > view_w) and (full.height > 2)
+  mut body = Rect_new full.x full.y view_w (full.height - need_h)
+  app.hmax = widest.rs_compat.saturating_sub view_w
+  app.view_w = view_w
+  app.hscroll = app.hscroll.rs_compat.min_i64 app.hmax
+  g.table = body
+  app.page = body.height
+  app.table_y = body.y
+  app.clamp_scroll
+  g.hits.push [body, mod.Hit.Table]
+  mut r = Rect_new r.x r.y view_w r.height
+  mut bar_track = theme_text_a 0.06
+  mut bar_thumb = theme_text_a 0.35
+  mut track = Rect_new view_w body.y 1 body.height
+  mut total = app.rows.length.rs_compat.max_i64 1
+  _tup34 = thumb track.height body.height total app.top
+  mut vstart = _tup34[0]
+  mut vlen = _tup34[1]
+  for yy in 0..track.height
+    mut on = (yy >= vstart) and (yy < (vstart + vlen))
+    ((buf[[track.x, track.y + yy]].set_char (rs_compat.if_else on "┃" "│")).set_fg (rs_compat.if_else on bar_thumb bar_track)).set_bg theme_bg
+  g.vbar = Some [track, vstart, vlen]
+  g.hits.push [track, mod.Hit.VBar]
+  if need_h
+    mut track = Rect_new 0 (body.y + body.height) view_w 1
+    _tup35 = thumb track.width view_w widest app.hscroll
+    mut hstart = _tup35[0]
+    mut hlen = _tup35[1]
+    for xx in 0..track.width
+      mut on = (xx >= hstart) and (xx < (hstart + hlen))
+      ((buf[[track.x + xx, track.y]].set_char (rs_compat.if_else on "━" "─")).set_fg (rs_compat.if_else on bar_thumb bar_track)).set_bg theme_bg
+    g.hbar = Some [track, hstart, hlen]
+    g.hits.push [track, mod.Hit.HBar]
+  mut base = Rgb_hex theme.BG
+  mut alt = Rgb_hex theme.ALT
+  mut view = app.view
+  for _for36 in (app.top..app.rows.length).enumerate
+    mut vi = _for36[0]
+    mut i = _for36[1]
+    if vi >= body.height
+      break
+    mut y = body.y + vi
+    mut row = app.rows[i]
+    mut current = row["key"] == Some app.cur_key
+    mut group = row["group"].as_bool ?? false
+    mut kernel = row["kernel"].as_bool ?? false
+    mut container = row["container"] ?? ""
+    mut chip = format_container_color container
+    mut row_bg = rs_compat.if_else current (Rgb_hex theme.HIGHLIGHT) (rs_compat.if_else group ((chip |> map (fn (c) = c.over base 0.16)) ?? base) (match_expr chip))
+    mut exited = row["exited"].as_bool ?? false
+    mut fg = rs_compat.if_else current (hex theme.HIGHLIGHT_TEXT) (rs_compat.if_else (kernel or exited) theme_dim theme_text)
+    mut line = Line { cells: [] }
+    mut bgc = theme_c row_bg
+    mut tagged = app.tagged.contains (row["pid"].as_i64 ?? 0)
+    line.push (rs_compat.if_else tagged "▌" " ") ((st (hex theme.TAG)).bg bgc)
+    mut cells = row["cells"].as_array
+    mut colors = row["colors"].as_array
+    mut cut: Array[Tuple[String, i64, i64]] = []
+    for c in fixed
+      mut idx = (columns_cell_index c.key) ?? 0
+      mut text = ((cells.and_then (fn (a) = a.get idx)).and_then (fn (v) = v)) ?? ""
+      mut color = rs_compat.if_else current fg ((((colors.and_then (fn (a) = a.get idx)).and_then (fn (v) = v)) |> map hex) ?? fg)
+      if text.rs_compat.str_chars.count > c.chars
+        cut.push [c.key, line.length, c.chars]
+      line.push (format_pad text c.chars c.right) (st color)
+    mut cmd_start = line.length
+    line.push (rs_compat.if_else (chip.is_some and not group) "▎" " ") (st ((chip |> map theme_c) ?? fg))
+    mut prefix = row["prefix"] ?? ""
+    if ((view == "containers") and (row["depth"].as_i64 ?? 0 > 0)) and prefix.is_empty
+      prefix = "  "
+    line.push prefix (st (rs_compat.if_else current fg theme_dim))
+    mut exp = None
+    mut has_kids = (row["hasChildren"].as_bool ?? false and (view != "flat")) and (view != "gpu")
+    if has_kids
+      mut at = line.length
+      line.push (rs_compat.if_else (row["expanded"].as_bool ?? true) "▾ " "▸ ") (st fg)
+      exp = Some at
+    mut show_badge = chip.is_some and (group or ((view != "containers") and ((row["containerRoot"].as_bool ?? false or (view == "flat")) or (view == "gpu"))))
+    if show_badge
+      mut engine = row["engine"] ?? ""
+      mut label = rs_compat.if_else (engine.is_empty or (engine == "docker")) " ⬢ $container " " ⬢ $container · $engine "
+      line.push label (((Style_default.fg (hex "#101418")).bg (theme_c chip.unwrap)).add_modifier Modifier.BOLD)
+      line.push " " (st fg)
+    mut agg = row["aggCount"].as_i64 ?? 0
+    mut sigma = None
+    if agg > 0
+      sigma = Some line.length
+      line.push "×$agg " ((st (hex theme.AGG)).add_modifier Modifier.BOLD)
+    mut cmd_text = row["cmdText"] ?? ""
+    mut text_at = line.length
+    if group or exited
+      line.push cmd_text (st theme_dim)
+    elif current
+      mut t = cmd_text.rs_compat.str_chars.take command.MAX_ROW_COMMAND
+      line.push t (st fg)
+    else
+      mut spans = command_spans_from_json row["cmd"]
+      for _for37 in spans
+        mut k = _for37[0]
+        mut t = _for37[1]
+        line.push t (kind_style k row_bg)
+    mut bgs: Array[Array[i64]] = array_repeat row_bg (line.length.rs_compat.max_i64 (r.width + app.hscroll))
+    if not current
+      for _for38 in g.cols
+        mut k = _for38[0]
+        mut x = _for38[1]
+        mut w = _for38[2]
+        if app.opts.tint
+          _if39 = columns_tint k
+          if _if39.is_some
+            mut tc = _if39.unwrap
+            mut c = (Rgb_hex tc).over row_bg (columns_tint_opacity k)
+            for _b in (bgs.iter_mut.skip x).take (w + 1)
+              mut b = _b
+              b = c
+    for _for40 in g.cols
+      mut k = _for40[0]
+      mut x = _for40[1]
+      mut w = _for40[2]
+      _if41 = columns_usage_bar row k
+      if _if41.is_some
+        _tu42 = _if41.unwrap
+        mut frac = _tu42[0]
+        mut color = _tu42[1]
+        mut cells_n = ((frac * (w as f64)).round).rs_compat.max_i64 1
+        mut a = rs_compat.if_else current 0.55 0.32
+        for _b in (bgs.iter_mut.skip x).take cells_n
+          mut b = _b
+          b = color.over b a
+    for sx in 0..r.width
+      mut li = sx + app.hscroll
+      mut strike = rs_compat.if_else (exited and (li >= text_at)) Modifier.CROSSED_OUT Modifier_empty
+      mut bg = theme_c ((bgs.get li) ?? row_bg)
+      mut cell = buf[[sx, y]]
+      cell.set_bg bg
+      _if43 = line.cells.get li
+      if _if43.is_some
+        _tu44 = _if43.unwrap
+        mut ch = _tu44[0]
+        mut s = _tu44[1]
+        if ch != "\0"
+          cell.set_char ch
+          cell.set_fg (s.fg ?? fg)
+          cell.modifier = s.add_modifier | strike
+          _if45 = s.bg
+          if _if45.is_some
+            mut b = _if45.unwrap
+            cell.set_bg b
+    g.hits.push [Rect_new 0 y r.width 1, mod.Hit.Row i]
+    mut to_screen = fn (at, w)
+      mut a = at - app.hscroll
+      if (a < 0) or (a >= r.width)
+        return None
+      Some (Rect_new a y ((w).rs_compat.min_i64 (r.width - a)) 1)
+    _if46 = to_screen cmd_start (line.length - cmd_start)
+    if _if46.is_some
+      mut rr = _if46.unwrap
+      g.hits.push [Rect_new rr.x y (r.width - rr.x) 1, mod.Hit.Command i]
+    for _for47 in cut
+      mut k = _for47[0]
+      mut at = _for47[1]
+      mut w = _for47[2]
+      _if48 = to_screen at w
+      if _if48.is_some
+        mut rr = _if48.unwrap
+        g.hits.push [rr, mod.Hit.Cell i k]
+    _if49 = sigma
+    if _if49.is_some
+      mut at = _if49.unwrap
+      _if50 = to_screen at "×$agg".rs_compat.str_chars.count
+      if _if50.is_some
+        mut rr = _if50.unwrap
+        g.hits.push [rr, mod.Hit.Total i]
+    _if51 = exp
+    if _if51.is_some
+      mut at = _if51.unwrap
+      mut r_from = cmd_start + 1
+      _if52 = to_screen r_from ((at + 2) - r_from)
+      if _if52.is_some
+        mut rr = _if52.unwrap
+        g.hits.push [rr, mod.Hit.Expander i]
+
+## A scrollbar thumb: (start, length) on a track `len` cells long showing
+## `view` of `total` items from `pos`.
+# rs:ui.rs:1107
+def thumb len:i64 view:i64 total:i64 pos:i64 -> Array[i64]
+  if (total <= view) or (len == 0)
+    return [0, len]
+  mut l = ((((view as f64) / (total as f64)) * (len as f64)).round).rs_compat.clamp_i64 1 len
+  mut max_pos = (total - view) as f64
+  mut start = (((pos as f64) / max_pos).rs_compat.min_i64 1.0 * ((len - l) as f64)).round
+  [start, l]
+
+## The scroll position for a thumb dragged to `start`.
+# rs:ui.rs:1118
+def thumb_pos len:i64 thumb_len:i64 view:i64 total:i64 start:i64 -> i64
+  if (total <= view) or (len <= thumb_len)
+    return 0
+  mut f = ((start.rs_compat.max_i64 0 as f64) / ((len - thumb_len) as f64)).rs_compat.min_i64 1.0
+  (f * ((total - view) as f64)).round
+
+# rs:ui.rs:1128
+def footer inout buf:Buffer app:App inout g:Geometry y:i64 w:i64 -> i64
+  tint buf 0 y w (hex theme.FOOTER_BG)
+  mut x = 0
+  for _for53 in keys_footer Frontend.Terminal app.view
+    mut k = _for53[0]
+    mut label = _for53[1]
+    mut act = _for53[2]
+    mut kn = put buf x y k (((st theme_text).bg (hex theme.FOOTER_BG)).add_modifier Modifier.BOLD) (w.rs_compat.saturating_sub x)
+    mut ln = put buf (x + kn) y " $label " ((Style_default.fg (hex theme.HEADER_TEXT)).bg (hex theme.HEADER)) (w.rs_compat.saturating_sub (x + kn))
+    g.hits.push [Rect_new x y (kn + ln) 1, mod.Hit.Footer act]
+    x += kn + ln
+  mut right = ""
+  if app.held
+    right += "‖ held · Space resumes   "
+  _if54 = app.status_text
+  if _if54.is_some
+    mut s = _if54.unwrap
+    right += s
+  if not right.is_empty
+    mut max = w.rs_compat.saturating_sub (x + 1)
+    mut n1 = right.rs_compat.str_chars.count
+    mut full = (right.replacen "   " "\n" 1).trim
+    mut t = rs_compat.if_else (n1 > max) ((once "…").chain (right.rs_compat.str_chars.skip ((n1 - max) + 1))) right
+    mut tw = t.rs_compat.str_chars.count
+    put buf (w - tw) y t ((st (hex theme.YELLOW)).bg (hex theme.FOOTER_BG)) tw
+    app.status_rect.set (Some [w - tw, y, tw])
+    if n1 > max
+      g.hits.push [Rect_new (w - tw) y tw 1, mod.Hit.Tip full]
+  else
+    app.status_rect.set None
+
+# rs:ui.rs:1164
+def boxed inout buf:Buffer r:Rect title:String -> i64
+  fill buf r (hex "#2a2e32")
+  mut border = theme_dim
+  for x in r.x..r.x + r.width
+    (buf[[x, r.y]].set_char "─").set_fg border
+    (buf[[x, (r.y + r.height) - 1]].set_char "─").set_fg border
+  for y in r.y..r.y + r.height
+    (buf[[r.x, y]].set_char "│").set_fg border
+    (buf[[(r.x + r.width) - 1, y]].set_char "│").set_fg border
+  buf[[r.x, r.y]].set_char "╭"
+  buf[[(r.x + r.width) - 1, r.y]].set_char "╮"
+  buf[[r.x, (r.y + r.height) - 1]].set_char "╰"
+  buf[[(r.x + r.width) - 1, (r.y + r.height) - 1]].set_char "╯"
+  if not title.is_empty
+    put buf (r.x + 2) r.y " $title " (((st theme_text).add_modifier Modifier.BOLD).bg (hex "#2a2e32")) (r.width.rs_compat.saturating_sub 4)
+
+# rs:ui.rs:1184
+def popups inout buf:Buffer inout app:App inout g:Geometry area:Rect -> i64
+  _opt55 = app.popup
+  if _opt55.is_none
+    return 0
+  mut p = _opt55.unwrap
+  _m56 = p
+  match _m56
+    Popup.Menus(stack) ->
+      mut px = 0
+      mut py = 0
+      for _for57 in stack.iter_mut.enumerate
+        mut level = _for57[0]
+        mut m = _for57[1]
+        mut w = (m.items |> map (fn (i) = (i.label.rs_compat.str_chars.count + rs_compat.if_else (i == Item.Sub) 3 0) + 2)).max ?? 10 + 4
+        mut h = m.items.length + 2
+        mut w = w.rs_compat.min_i64 area.width
+        mut h = h.rs_compat.min_i64 area.height
+        mut x = rs_compat.if_else (level > 0) px (rs_compat.if_else (m.x == 65535) (area.width.rs_compat.saturating_sub (w + 1)) (rs_compat.if_else (m.x == (65535 - 1)) (area.width / 3) m.x))
+        mut y = rs_compat.if_else (level > 0) py m.y
+        if (x + w) > area.width
+          x = area.width.rs_compat.saturating_sub w
+        if (y + h) > area.height
+          y = area.height.rs_compat.saturating_sub h
+        m.x = x
+        m.y = y
+        mut r = Rect_new x y w h
+        boxed buf r ""
+        g.hits.push [r, mod.Hit.Popup]
+        for _for58 in m.items.enumerate
+          mut i = _for58[0]
+          mut it = _for58[1]
+          mut iy = (y + 1) + i
+          if iy >= ((y + h) - 1)
+            break
+          mut sel = i == m.sel
+          mut bg = rs_compat.if_else (sel and it.selectable) (hex theme.HIGHLIGHT) (hex "#2a2e32")
+          tint buf (x + 1) iy (w - 2) bg
+          _m59 = it
+          match _m59
+            Item.Sep ->
+              for xx in (x + 1)..(x + w) - 1
+                (buf[[xx, iy]].set_char "─").set_fg (theme_text_a 0.2)
+            Item.Title(t) ->
+              put buf (x + 2) iy t ((st theme_dim).bg bg) (w - 3)
+            _ ->
+              mut fgc = rs_compat.if_else it.selectable theme_text theme_dim
+              mut label = it.label
+              _tup60 = (label.split_once "\t") ?? [label, ""]
+              mut text = _tup60[0]
+              mut keys = _tup60[1]
+              put buf (x + 2) iy text ((st fgc).bg bg) (w - 4)
+              if not keys.is_empty
+                mut kw = keys.rs_compat.str_chars.count
+                put buf ((((x + w) - 2) - kw) - rs_compat.if_else (it == Item.Sub) 2 0) iy keys ((st theme_dim).bg bg) kw
+              if it == Item.Sub
+                put buf ((x + w) - 3) iy "▸" ((st fgc).bg bg) 1
+              g.hits.push [Rect_new (x + 1) iy (w - 2) 1, mod.Hit.Menu level i]
+        px = (x + w) - 1
+        py = (y + 1) + m.sel
+    Popup.Help(scroll) ->
+      mut text = keys_help_text Frontend.Terminal
+      mut lines = text.lines
+      mut w = ((lines |> map (fn (l) = l.rs_compat.str_chars.count)).max ?? 40 + 4).rs_compat.min_i64 area.width
+      mut h = (lines.length + 2).rs_compat.min_i64 area.height
+      mut r = Rect_new ((area.width - w) / 2) ((area.height - h) / 2) w h
+      boxed buf r "treetop keys"
+      g.hits.push [r, mod.Hit.Popup]
+      scroll = (scroll).rs_compat.min_i64 (lines.length.rs_compat.saturating_sub (h - 2))
+      for _for61 in (lines.skip scroll).enumerate
+        mut i = _for61[0]
+        mut l = _for61[1]
+        if i >= (h - 2)
+          break
+        put buf (r.x + 2) ((r.y + 1) + i) l ((st theme_text).bg (hex "#2a2e32")) (w - 4)
+    Popup.Details(d) -> details buf d g area
+
+# rs:ui.rs:1266
+def details inout buf:Buffer inout d:Details inout g:Geometry area:Rect -> i64
+  mut w = ((area.width.rs_compat.saturating_sub 8).rs_compat.min_i64 120).rs_compat.max_i64 (40.rs_compat.min_i64 area.width)
+  mut h = ((area.height.rs_compat.saturating_sub 4).rs_compat.min_i64 44).rs_compat.max_i64 (10.rs_compat.min_i64 area.height)
+  mut r = Rect_new ((area.width - w) / 2) ((area.height - h) / 2) w h
+  mut info = d.info
+  boxed buf r ("PID ${d.pid} — " + (info["name"] ?? "") + "")
+  g.hits.push [r, mod.Hit.Popup]
+  mut bg = hex "#2a2e32"
+  mut env = info["environ"].as_array
+  mut files = info["files"].as_array
+  mut tabs = ["Overview", (env.as_ref |> map (fn (e) = "Environment (${e.length})")) ?? "Environment", (files.as_ref |> map (fn (f) = "Open files (${f.length})")) ?? "Open files"]
+  mut x = r.x + 2
+  for _for62 in tabs.enumerate
+    mut i = _for62[0]
+    mut t = _for62[1]
+    mut on = i == d.tab
+    mut s = rs_compat.if_else on (((Style_default.fg theme_text).bg (theme_over_bg theme.HIGHLIGHT 0.4)).add_modifier Modifier.BOLD) ((st theme_dim).bg bg)
+    mut n1 = put buf x (r.y + 1) " $t " s (r.width.rs_compat.saturating_sub ((x - r.x) + 1))
+    g.hits.push [Rect_new x (r.y + 1) n1 1, mod.Hit.DetailsTab i]
+    x += n1 + 1
+  put buf (r.x + r.width.rs_compat.saturating_sub 18) (r.y + 1) "Esc closes · ←→ tabs" ((st theme_dim).bg bg) 17
+  mut body = Rect_new (r.x + 2) (r.y + 3) (r.width - 4) (r.height - 4)
+  mut lines: Array[Spans] = []
+  mut s = fn (t) = t
+  mut kv = fn (lines_in, k, v)
+    mut lines = lines_in
+    lines.push [[Kind.Dir, "$k"], [Kind.Plain, v]]
+  _m63 = d.tab
+  match _m63
+    0 ->
+      mut cmd = command_pretty (info["command"] ?? "") (info["exe"] ?? "")
+      for _for64 in cmd.enumerate
+        mut i = _for64[0]
+        mut l = _for64[1]
+        mut v = [[Kind.Dir, rs_compat.if_else (i == 0) ("" + ("Command") + "") (" ".rs_compat.str_repeat 18)]]
+        v.extend l
+        lines.push v
+      kv lines "Executable" (s (info["exe"] ?? ""))
+      kv lines "Working dir" (s (info["cwd"] ?? ""))
+      kv lines "State" (s (info["state"] ?? ""))
+      kv lines "Parent PID" (s (info["ppid"] ?? ""))
+      kv lines "Threads" (s (info["threads"] ?? ""))
+      mut fds = info["fds"].as_i64 ?? -1
+      mut of = match_expr [files, fds]
+      kv lines "Open files" of
+      kv lines "UIDs" ((info["uid"] ?? "").split_whitespace.join "  ")
+      kv lines "Peak VM / swap" ("" + (info["vmPeak"] ?? "") + " / " + (info["vmSwap"] ?? "") + "")
+      kv lines "Disk read / write" (rs_compat.if_else info["readBytes"].is_null "(needs root)" ("" + (bytes (n info["readBytes"])) + " / " + (bytes (n info["writeBytes"])) + ""))
+      kv lines "Context switches" ("" + (info["ctxtVoluntary"] ?? "") + " voluntary, " + (info["ctxtInvoluntary"] ?? "") + " forced")
+      kv lines "cgroup" (s (info["cgroup"] ?? ""))
+      mut cname = (info["containerName"] |> map (fn (c) = "$c (" + (info["engine"] ?? "") + ")")) ?? "—"
+      kv lines "Container" cname
+      kv lines "Image" (s (info["containerImage"] ?? "—"))
+      kv lines "Container ID" ((info["containerId"] |> map (fn (c) = c.rs_compat.str_chars.take 12)) ?? "—")
+      mut eng = (info["gpuEngines"].as_array |> map (fn (a) = (a |> map (fn (v) = "${format_fixed (n v) 0}%")).join " / ")).unwrap_or_default
+      mut gpus = info["gpus"] ?? ""
+      kv lines "GPU" (rs_compat.if_else gpus.is_empty "—" ("GPU$gpus · VRAM " + (bytes (n info["vram"])) + " · GTT " + (bytes (n info["gtt"])) + " · GFX/CMP/DMA/DEC/ENC $eng"))
+    1 -> match_expr env
+    _ -> match_expr files
+  mut top = rs_compat.if_else ((d.tab == 1) and env.is_some) 1 0
+  mut widest = (lines |> map (fn (l) = (l |> map (fn (_, t) = t.rs_compat.str_chars.count)).sum)).max ?? 0
+  mut lw = body.width.rs_compat.saturating_sub 1
+  mut need_h = widest > lw
+  mut list = Rect_new body.x (body.y + top) lw (body.height.rs_compat.saturating_sub (top + need_h))
+  mut rows = list.height
+  mut scroll = d.scroll[d.tab]
+  scroll = (scroll).rs_compat.min_i64 (lines.length.rs_compat.saturating_sub rows)
+  mut hs = d.hscroll[d.tab]
+  hs = (hs).rs_compat.min_i64 (widest.rs_compat.saturating_sub lw)
+  _tup65 = [scroll, hs]
+  mut scroll = _tup65[0]
+  mut hs = _tup65[1]
+  g.dsize = [rows, lines.length, lw, widest]
+  mut panel = Rgb_hex "#2a2e32"
+  for _for66 in (lines.skip scroll).enumerate
+    mut i = _for66[0]
+    mut l = _for66[1]
+    if i >= rows
+      break
+    mut y = list.y + i
+    mut cells: Array[Tuple[String, Style]] = []
+    for _for67 in l
+      mut k = _for67[0]
+      mut t = _for67[1]
+      mut sty = (kind_style k panel).bg bg
+      if k == Kind.Plain
+        sty = sty.fg theme_text
+      cells.extend (t.rs_compat.str_chars |> map (fn (c) = [clean c, sty]))
+    mut shown = (cells.skip hs).take lw
+    mut xx = list.x
+    for _for68 in shown
+      mut c = _for68[0]
+      mut sty = _for68[1]
+      xx += put buf xx y c sty 1
+    if l.first.is_some_and (fn (_, t) = t == "[ Read as root… ]")
+      if d.waiting_root
+        put buf list.x y "[ Waiting for authorization… ]" ((st theme_dim).bg bg) 30
+      g.hits.push [Rect_new list.x y 30 1, mod.Hit.DetailsRoot]
+  mut track_c = theme_text_a 0.10
+  mut thumb_c = theme_text_a 0.40
+  mut vt = Rect_new (list.x + lw) list.y 1 list.height
+  _tup69 = thumb vt.height rows lines.length scroll
+  mut vs = _tup69[0]
+  mut vl = _tup69[1]
+  for yy in 0..vt.height
+    mut on = (yy >= vs) and (yy < (vs + vl))
+    (buf[[vt.x, vt.y + yy]].set_char (rs_compat.if_else on "┃" "│")).set_fg (rs_compat.if_else on thumb_c track_c)
+  g.dvbar = Some [vt, vs, vl]
+  g.hits.push [vt, mod.Hit.DetailsV]
+  if need_h
+    mut ht = Rect_new list.x (list.y + list.height) lw 1
+    _tup70 = thumb ht.width lw widest hs
+    mut hs0 = _tup70[0]
+    mut hl = _tup70[1]
+    for xx in 0..ht.width
+      mut on = (xx >= hs0) and (xx < (hs0 + hl))
+      (buf[[ht.x + xx, ht.y]].set_char (rs_compat.if_else on "━" "─")).set_fg (rs_compat.if_else on thumb_c track_c)
+    g.dhbar = Some [ht, hs0, hl]
+    g.hits.push [ht, mod.Hit.DetailsH]
+
+# rs:ui.rs:1429
+def needs_root inout lines:Array[Spans] -> i64
+  lines.push [[Kind.Plain, "The kernel only shows this to the process's owner (or root)."]]
+  lines.push []
+  lines.push [[Kind.Flag, "[ Read as root… ]"]]
+  lines.push []
+  lines.push [[Kind.Dir, "Or turn on root access (◉ root in the toolbar) to see it for every process."]]
+
+# rs:ui.rs:1439
+def wrap text:String w:i64 -> Array[String]
+  mut out = []
+  for para in text.lines
+    mut line = ""
+    for word in para.split " "
+      if (((line.rs_compat.str_chars.count + word.rs_compat.str_chars.count) + 1) > w) and not line.is_empty
+        out.push (take line)
+      if not line.is_empty
+        line.push " "
+      line += word
+    out.push line
+  out
+
+# rs:ui.rs:1457
+def tooltip inout buf:Buffer app:App g:Geometry area:Rect -> i64
+  if app.popup.is_some or app.drag.is_some
+    return 0
+  _opt71 = app.mouse
+  if _opt71.is_none
+    return 0
+  _tu72 = _opt71.unwrap
+  mut mx = _tu72[0]
+  mut my = _tu72[1]
+  mut since = app.mouse_moved.elapsed.as_millis
+  _opt73 = g.at mx my
+  if _opt73.is_none
+    return 0
+  mut hit = _opt73.unwrap
+  mut tip_hit = ((g.hits.rev |> filter (fn (r, _) = (((mx >= r.x) and (mx < (r.x + r.width))) and (my >= r.y)) and (my < (r.y + r.height)))) |> map (fn (_, h) = h)).rs_compat.str_find (fn (h) = rs_compat.matches_pat h)
+  _opt74 = tip_hit.r_or (Some hit)
+  if _opt74.is_none
+    return 0
+  mut h = _opt74.unwrap
+  _tup75 = match_expr h
+  mut delay = _tup75[0]
+  mut lines = _tup75[1]
+  if since < delay
+    return 0
+  draw_tip_box buf lines mx my area
+
+# rs:ui.rs:1504
+def draw_tip_box inout buf:Buffer lines:Array[Tuple[String, Style]] mx:i64 my:i64 area:Rect -> i64
+  mut w = ((lines |> map (fn (l, _) = l.rs_compat.str_chars.count)).max ?? 0 + 4).rs_compat.min_i64 area.width
+  mut h = (lines.length + 2).rs_compat.min_i64 area.height
+  mut x = mx + 2
+  mut y = my + 1
+  if (x + w) > area.width
+    x = area.width.rs_compat.saturating_sub w
+  if (y + h) > area.height
+    y = my.rs_compat.saturating_sub h
+  mut r = Rect_new x y w h
+  boxed buf r ""
+  for _for76 in lines.enumerate
+    mut i = _for76[0]
+    mut l = _for76[1][0]
+    mut s = _for76[1][1]
+    if i >= (h - 2)
+      break
+    put buf (x + 2) ((y + 1) + i) l (s.bg (hex "#2a2e32")) (w - 4)
+
+# rs:ui.rs:1525
+def draw_command_tip inout buf:Buffer app:App i:i64 mx:i64 my:i64 area:Rect since:i64 -> i64
+  if since < 700
+    return 0
+  mut r = app.rows[i]
+  mut lines = command_pretty (r["command"] ?? "") (r["exe"] ?? "")
+  mut who = "PID " + (r["pid"]) + " · " + (r["user"] ?? "") + ""
+  _if77 = r["container"] |> filter (fn (c) = not c.is_empty and (c != "Host"))
+  if _if77.is_some
+    mut c = _if77.unwrap
+    who += " · ⬢ $c"
+  mut maxw = ((lines |> map (fn (l) = (command_text l).rs_compat.str_chars.count)).max ?? 0).rs_compat.max_i64 who.rs_compat.str_chars.count
+  mut w = (maxw + 4).rs_compat.min_i64 area.width
+  mut h = (lines.length + 4).rs_compat.min_i64 area.height
+  mut x = mx + 2
+  mut y = my + 1
+  if (x + w) > area.width
+    x = area.width.rs_compat.saturating_sub w
+  if (y + h) > area.height
+    y = my.rs_compat.saturating_sub h
+  mut rr = Rect_new x y w h
+  boxed buf rr ""
+  mut panel = Rgb_hex "#2a2e32"
+  for _for78 in lines.enumerate
+    mut li = _for78[0]
+    mut l = _for78[1]
+    if li >= (h - 4)
+      break
+    mut xx = x + 2
+    for _for79 in l
+      mut k = _for79[0]
+      mut t = _for79[1]
+      xx += put buf xx ((y + 1) + li) t ((kind_style k panel).bg (hex "#2a2e32")) (((x + w) - 2).rs_compat.saturating_sub xx)
+  put buf (x + 2) ((y + h) - 2) who ((st theme_dim).bg (hex "#2a2e32")) (w - 4)
+
+# --- mod tests (rs:ui.rs:1562) ---
+# use crate::app::{App,Msg,Popup}
+# use ratatui::backend::TestBackend
+# use ratatui::Terminal
+# use serde_json::json
+# rs:ui.rs:1568
+def fixture -> Value
+  mut row = json_macro 0.0
+  treetop_core_columns_decorate row treetop_core_command_StoreStyle_Compact
+  json_macro ,
+
+# rs:ui.rs:1590
+def render inout app:App -> String
+  mut t = (Terminal_new (TestBackend_new 160 40)).unwrap
+  (t.draw (fn (f) = draw f app)).unwrap
+  mut buf = t.backend.buffer
+  (0..40) |> map (fn (y) = ((0..160) |> map (fn (x) = buf[[x, y]].symbol)) + "\n")
+
+# rs:ui.rs:1601
+def draws_the_main_screen_menus_and_details -> i64
+  mut dir = temp_dir.join "treetop-tui-test-$id"
+  set_var "XDG_CONFIG_HOME" dir
+  _tup80 = sync_channel 8
+  mut tx = _tup80[0]
+  mut _rx = _tup80[1]
+  mut app = App_new treetop_core_Engine_new tx
+  app.on_msg (Msg.Update fixture)
+  mut s = render app
+  for want in ["Tree", "Resources", "CPU", "Memory", "GPU 1", "VRAM 1", "Disk", "Network", "PID", "systemd", "×3", "F9", "Test GPU"]
+    assert_macro (s.contains want) "{want:?} missing from:\n{s}"
+  app.run crate_app_Act_SignalMenu
+  mut s = render app
+  assert_macro (s.contains "Terminate (15)" and s.contains "Send signal") "signal menu:\n{s}"
+  app.popup = None
+  app.run crate_app_Act_Help
+  assert_macro ((render app).contains "treetop keys")
+  app.popup = None
+  app.set_view "gpu"
+  mut s = render app
+  assert_macro (s.contains "Shader clock" and s.contains "Compute") "GPU view:\n{s}"
+  assert_macro (rs_compat.matches_pat app.popup)
+  remove_dir_all dir
+

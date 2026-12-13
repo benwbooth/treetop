@@ -1,0 +1,57 @@
+## Direct 1-to-1 port of treetop/crates/tui/src/widgets.rs
+## Terminal progress meters and Unicode block sparklines.
+import tui_theme
+
+def meter_bar label:String pct:i64 width:i64 color:String detail:String -> String
+  mut p = pct
+  if p < 0
+    p = 0
+  if p > 100
+    p = 100
+  filled = (p * width) / 100
+  mut bar = ""
+  mut i: i64 = 0
+  while i < width
+    if i < filled
+      bar += "█"
+    else
+      bar += "░"
+    i += 1
+  "${tui_theme.cyan}${label}${tui_theme.reset} [${color}${bar}${tui_theme.reset}] ${detail}"
+
+def spark_char v:i64 max_v:i64 -> String
+  if max_v <= 0 or v <= 0
+    return "▁"
+  lvl = (v * 7) / max_v
+  if lvl <= 0
+    return "▁"
+  if lvl == 1
+    return "▂"
+  if lvl == 2
+    return "▃"
+  if lvl == 3
+    return "▄"
+  if lvl == 4
+    return "▅"
+  if lvl == 5
+    return "▆"
+  if lvl == 6
+    return "▇"
+  "█"
+
+def sparkline vals:Array[i64] width:i64 max_v:i64 color:String -> String
+  mut mx = max_v
+  if mx <= 0
+    mx = 1
+    for v in vals
+      if v > mx
+        mx = v
+  mut start: i64 = 0
+  if vals.length > width
+    start = vals.length - width
+  mut s = ""
+  mut i = start
+  while i < vals.length
+    s += spark_char vals[i] mx
+    i += 1
+  "${color}${s}${tui_theme.reset}"

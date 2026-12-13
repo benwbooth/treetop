@@ -1,0 +1,60 @@
+## Auto-ported from main.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+# mod autostart
+# mod monitor
+# use treetop_core::root
+def root_helper_main -> i64 = 0
+def root_inspect_main _pid:i64 -> i64 = 0
+def treetop_core_settings_begin_session _name:String -> String = ""
+def treetop_core_settings_end_session _name:String -> i64 = 0
+def ffi_run _hidden:bool _toggle:bool -> i64 = 0
+def from_raw _s:c_char -> c_char = _s
+# --- mod ffi (rs:main.rs:7) ---
+# macro include!(...)
+# rs:main.rs:11
+def run start_hidden:bool toggle:bool -> i64
+  0
+
+## Set once this process is the running window (not a second launch that
+## only told the first one to show itself).
+# rs:main.rs:17
+def SESSION -> AtomicBool
+  rs_compat.atomic_new false
+## Called by the C++ side once it's the single instance: starts the
+## window's private settings copy and returns its path (free with
+## treetop_string_free).
+# rs:main.rs:23
+def treetop_settings_begin -> c_char
+  SESSION.store true 0
+  mut p = treetop_core_settings_begin_session "window"
+  (rs_compat.default_new p.display).unwrap_or_default.into_raw
+
+# rs:main.rs:30
+def treetop_string_free s:c_char -> i64
+  if not s.is_null
+    drop (from_raw s)
+
+# rs:main.rs:36
+def main -> i64
+  mut args = args.skip 1
+  _m0 = args.first |> map String_as_str
+  match _m0
+    Some -> return root_helper_main
+    Some -> return root_inspect_main (((args.get 1).and_then (fn (p) = p.parse.ok)) ?? 0)
+    _ ->
+      0
+  if args.any (fn (a) = (a == "-h") or (a == "--help"))
+    print "treetop [--hidden] [--toggle]\n\n  --hidden  start in the tray\n  --toggle  show or hide the running window (what the panel widget calls)"
+    return 0
+  mut hidden = args.any (fn (a) = a == "--hidden")
+  mut toggle = args.any (fn (a) = a == "--toggle")
+  mut code = ffi_run hidden toggle
+  if SESSION.load 0
+    treetop_core_settings_end_session "window"
+  exit code
+

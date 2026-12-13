@@ -1,0 +1,65 @@
+## Auto-ported from HiddenChip.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Layouts
+# qml:HiddenChip.qml:5 (Rectangle)
+ui.Rect
+  id = chip
+  mut label: String = None
+  mut inline: bool = false
+  # signal restore()
+  implicitWidth = (inline ? row.implicitWidth : col.implicitWidth) + 16
+  implicitHeight = inline ? row.implicitHeight + 4 : col.implicitHeight + 12
+  radius = inline ? 3 : 6
+  color = hover.hovered ? Qt.rgba(win.cMagenta.r, win.cMagenta.g, win.cMagenta.b, 0.15) : "transparent"
+  border.color = Qt.rgba(win.dimColor.r, win.dimColor.g, win.dimColor.b, inline ? 0 : 0.5)
+  border.width = 1
+  # qml:HiddenChip.qml:18 (HoverHandler)
+  ui.HoverHandler
+    id = hover
+    cursorShape = Qt.PointingHandCursor
+  # qml:HiddenChip.qml:19 (TapHandler)
+  ui.MouseArea
+    onTapped = chip.restore()
+  # qml:HiddenChip.qml:21 (Column)
+  ui.Column
+    id = col
+    visible = !chip.inline
+    anchors.centerIn = parent
+    spacing = 4
+    # qml:HiddenChip.qml:26 (Text)
+    ui.Label
+      anchors.horizontalCenter = parent.horizontalCenter
+      text = chip.label
+      horizontalAlignment = Text.AlignHCenter
+      font = win.mono
+      color = win.dimColor
+    # qml:HiddenChip.qml:27 (Text)
+    ui.Label
+      anchors.horizontalCenter = parent.horizontalCenter
+      text = "+ show"
+      font.family = win.mono.family
+      font.pointSize = win.mono.pointSize
+      font.bold = true
+      color = win.cMagenta
+  # qml:HiddenChip.qml:29 (RowLayout)
+  ui.Row
+    id = row
+    visible = chip.inline
+    anchors.fill = parent
+    anchors.leftMargin = 8
+    # qml:HiddenChip.qml:34 (Text)
+    ui.Label
+      text = "▸ " + chip.label
+      font = win.mono
+      color = win.dimColor
+      Layout.fillWidth = true
+      elide = Text.ElideRight
+    # qml:HiddenChip.qml:35 (Text)
+    ui.Label
+      text = "+ show"
+      font.family = win.mono.family
+      font.pointSize = win.mono.pointSize
+      font.bold = true
+      color = win.cMagenta

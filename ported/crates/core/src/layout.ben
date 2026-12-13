@@ -1,0 +1,341 @@
+## Auto-ported from layout.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## What to show where, shared by both front ends: which GPUs are shown,
+## how the meter sections pack into columns, and the summary texts.
+# use crate::format::{self,bytes,pct,rate}
+# use serde_json::Value
+## How many samples of history the graphs keep.
+# rs:layout.rs:8
+def HISTORY -> i64
+  90
+## The graphs' histories, fed every sample.
+# rs:layout.rs:12
+struct Histories
+  cpu: Array[f64]
+  mem: Array[f64]
+  rx: Array[f64]
+  tx: Array[f64]
+  rd: Array[f64]
+  wr: Array[f64]
+  gpu: Array[Array[f64]]
+  vram: Array[Array[f64]]
+
+def Histories_default -> Histories
+  Histories
+    cpu: []
+    mem: []
+    rx: []
+    tx: []
+    rd: []
+    wr: []
+    gpu: []
+    vram: []
+
+# rs:layout.rs:24
+def push inout v:Array[f64] x:f64 -> i64
+  if v.length >= HISTORY
+    v.remove 0
+  v.push (rs_compat.if_else x.is_finite x 0.0)
+
+# --- impl Histories (rs:layout.rs:31) ---
+# rs:layout.rs:32
+def Histories_push inout self:Histories s:Value -> i64
+  mut n = fn (v) = v.as_f64 ?? 0.0
+  push self.cpu (n s["cpu"]["total"])
+  push self.mem ((n s["mem"]["used"] / (n s["mem"]["total"]).rs_compat.max_i64 1.0) * 100.0)
+  push self.rx (n s["net"]["rx"])
+  push self.tx (n s["net"]["tx"])
+  push self.rd (n s["disk"]["read"])
+  push self.wr (n s["disk"]["write"])
+  mut gpus = (s["gpus"].as_array |> map (fn (a) = a.as_slice)) ?? []
+  self.gpu.resize gpus.length []
+  self.vram.resize gpus.length []
+  for _for0 in gpus.enumerate
+    mut i = _for0[0]
+    mut g = _for0[1]
+    push self.gpu[i] (n g["busy"])
+    push self.vram[i] ((n g["vramUsed"] / (n g["vramTotal"]).rs_compat.max_i64 1.0) * 100.0)
+
+## A GPU that did nothing for the last minute (and doesn't drive a
+## display) folds away on its own; it comes back when it gets busy.
+# rs:layout.rs:52
+def gpu_idle gpu:Value busy_history:Array[f64] -> bool
+  if gpu["display"].as_bool ?? false or (busy_history.length < 20)
+    return false
+  mut recent = busy_history[rs_compat.range_from (busy_history.length.rs_compat.saturating_sub 60)]
+  mut total = gpu["vramTotal"].as_f64 ?? 0.0
+  mut vram = rs_compat.if_else (total > 0.0) ((gpu["vramUsed"].as_f64 ?? 0.0 / total) * 100.0) 0.0
+  (recent.fold f64.MIN f64_max < 3.0) and (vram < 10.0)
+
+# rs:layout.rs:63
+struct GpuEntry
+  index: i64
+  number: i64
+  pdev: String
+  name: String
+  idle: bool
+  shown: bool
+  reason: String
+
+def GpuEntry_default -> GpuEntry
+  GpuEntry
+    index: 0
+    number: 0
+    pdev: ""
+    name: ""
+    idle: false
+    shown: false
+    reason: ""
+
+## Every GPU with whether it's shown. `histories[i]` is GPU i's busy%.
+# rs:layout.rs:77
+def gpus snap:Value histories:Array[Array[f64]] hidden:Array[String] pinned:Array[String] -> Array[GpuEntry]
+  mut empty = []
+  (snap["gpus"].as_array ?? empty).enumerate |> map fn (i, g)
+    mut pdev = g["pdev"] ?? ""
+    mut idle = gpu_idle g (((histories.get i) |> map (fn (v) = v.as_slice)) ?? [])
+    mut is_hidden = hidden.contains pdev
+    mut shown = not is_hidden and (not idle or pinned.contains pdev)
+    GpuEntry
+      index: i
+      number: (i + 1)
+      name: (g["name"] ?? "")
+      idle: idle
+      shown: shown
+      reason: (rs_compat.if_else is_hidden "hidden" (rs_compat.if_else (not shown) "idle" ""))
+      pdev: pdev
+
+## Show or hide a GPU: (hidden, pinned) afterwards. Showing an idle GPU
+## pins it, so it stays shown while idle.
+# rs:layout.rs:104
+def set_gpu_shown hidden:Array[String] pinned:Array[String] pdev:String show:bool idle:bool -> Array[Array[String]]
+  mut h: Array[String] = hidden |> filter (fn (p) = p != pdev)
+  mut p: Array[String] = pinned.to_vec
+  if show
+    if idle and not (p.any (fn (x) = x == pdev))
+      p.push pdev
+  else
+    h.push pdev
+    p.retain (fn (x) = x != pdev)
+  [h, p]
+
+## Sensors grouped by device, in order: [(dev, [sensor...])].
+# rs:layout.rs:119
+def sensor_groups snap:Value -> Array[Tuple[String, Array[Value]]]
+  mut g: Array[Tuple[String, Array[Value]]] = []
+  for x in snap["sensors"].as_array.flatten
+    mut dev = x["dev"] ?? ""
+    if (g.last |> map (fn (d, _) = d != dev)) ?? true
+      g.push [dev, []]
+    g.last_mut.unwrap[1].push x
+  g
+
+## The inputs to section packing. Widths are in the front end's own units
+## (pixels for the Qt app, characters for the terminal).
+# rs:layout.rs:133
+struct PlanInput
+  width: f64
+  gap: f64
+  min_col: f64
+  core_col: f64
+  chars_per_unit: f64
+  snap: Value
+  cpu_combined: bool
+  collapsed: Array[String]
+  shown_gpus: i64
+
+def PlanInput_default -> PlanInput
+  PlanInput
+    width: 0.0
+    gap: 0.0
+    min_col: 0.0
+    core_col: 0.0
+    chars_per_unit: 0.0
+    cpu_combined: false
+    collapsed: []
+    shown_gpus: 0
+
+# rs:layout.rs:150
+struct Plan
+  cols: i64
+  col_w: f64
+  core_cols: i64
+  columns: Array[Array[String]]
+
+def Plan_default -> Plan
+  Plan
+    cols: 0
+    col_w: 0.0
+    core_cols: 0
+    columns: []
+
+# --- impl PlanInput (rs:layout.rs:159) ---
+# rs:layout.rs:160
+def PlanInput_open self:PlanInput s:String -> bool
+  not (self.collapsed.any (fn (c) = c == s))
+
+# rs:layout.rs:163
+def PlanInput_core_cols self:PlanInput col_w:f64 -> i64
+  ((col_w / self.core_col).floor).rs_compat.clamp_i64 1 4
+
+# rs:layout.rs:167
+def PlanInput_lines self:PlanInput name:String col_w:f64 -> i64
+  mut s = self.snap
+  mut n_cores = (s["cpu"]["cores"].as_array |> map (fn (a) = a.length)) ?? 0
+  mut n_gpus = (s["gpus"].as_array |> map (fn (a) = a.length)) ?? 0
+  mut n_fs = (s["disk"]["filesystems"].as_array |> map (fn (a) = a.length)) ?? 0
+  mut n_sensors = (s["sensors"].as_array |> map (fn (a) = a.length)) ?? 0
+  _m1 = name
+  match _m1
+    "cpu" ->
+      if self.cpu_combined
+        2
+      else
+        1 + n_cores.div_ceil (self.core_cols col_w)
+    "mem" -> 1 + rs_compat.if_else (self.open "mem") (rs_compat.if_else (s["mem"]["swapTotal"].as_f64 ?? 0.0 > 0.0) 2 1) 0
+    "gpu" -> rs_compat.if_else (n_gpus == 0) 0 (1 + rs_compat.if_else (self.open "gpu") (3 * self.shown_gpus) 0)
+    "storage" -> 1 + rs_compat.if_else (self.open "storage") n_fs 0
+    "system" -> 1 + rs_compat.if_else (self.open "system") 3 0
+    "sensors" ->
+      if n_sensors == 0
+        0
+      elif not (self.open "sensors")
+        1
+      else
+        mut per_line = ((col_w * self.chars_per_unit).floor).rs_compat.max_i64 10
+        1 + ((sensor_groups s) |> map fn (dev, items)
+          mut n = dev.rs_compat.str_chars.count + (items |> map (fn (x) = (x["label"] ?? "").rs_compat.str_chars.count + 7)).sum
+          n.div_ceil per_line).sum
+    _ -> 1
+
+# rs:layout.rs:205
+def PlanInput_plan self:PlanInput -> Option[Plan]
+  if self.width <= 0.0
+    return None
+  mut has_gpus = self.snap["gpus"].as_array.is_some_and (fn (a) = not a.is_empty)
+  mut has_sensors = self.snap["sensors"].as_array.is_some_and (fn (a) = not a.is_empty)
+  mut names = ["cpu", "mem", "gpu", "storage", "system", "sensors"] |> filter (fn (n) = ((n != "gpu") or has_gpus) and ((n != "sensors") or has_sensors))
+  mut best: Option[Tuple[f64, Plan]] = None
+  for cols in 1..=names.length.rs_compat.min_i64 5
+    mut col_w = (self.width - (self.gap * ((cols as f64) - 1.0))) / (cols as f64)
+    if (cols > 1) and (col_w < self.min_col)
+      break
+    mut heights = array_repeat 0.0 cols
+    mut columns: Array[Array[String]] = array_repeat [] cols
+    for n in names
+      mut c = 0
+      for i in 1..cols
+        if heights[i] < heights[c]
+          c = i
+      columns[c].push n
+      heights[c] += (self.lines n col_w as f64) + 0.3
+    mut h = heights.fold 0.0 f64_max
+    if (best.as_ref |> map (fn (bh, _) = h < (bh - 0.01))) ?? true
+      mut columns = columns |> filter (fn (c) = not c.is_empty)
+      best = Some [h, Plan
+        cols: cols
+        col_w: col_w.floor
+        core_cols: (self.core_cols col_w)
+        columns: columns]
+  _tup2 = best?
+  mut p = _tup2[1]
+  if p.columns.length < p.cols
+    p.cols = p.columns.length
+    p.col_w = ((self.width - (self.gap * ((p.cols as f64) - 1.0))) / (p.cols as f64)).floor
+    p.core_cols = self.core_cols p.col_w
+  Some p
+
+# rs:layout.rs:249
+def arr v:Value -> Array[Value]
+  (v.as_array |> map (fn (a) = a.as_slice)) ?? []
+
+# rs:layout.rs:252
+def num v:Value -> f64
+  v.as_f64 ?? 0.0
+
+## The Resources line (and tray tooltip): CPU · MEM · GPUs, net, disk.
+# rs:layout.rs:257
+def summary snap:Value shown:Array[GpuEntry] -> Array[String]
+  mut mem_total = num snap["mem"]["total"]
+  if mem_total <= 0.0
+    return ["treetop"]
+  mut t = "CPU " + (pct (num snap["cpu"]["total"])) + " · MEM " + (pct ((num snap["mem"]["used"] / mem_total) * 100.0)) + ""
+  for g in shown
+    t += " · GPU${g.number} " + (format_fixed (num snap["gpus"][g.index]["busy"]) 0) + "%"
+  [t, "↓ " + (rate (num snap["net"]["rx"])) + "  ↑ " + (rate (num snap["net"]["tx"])) + "", "Disk R " + (rate (num snap["disk"]["read"])) + "  W " + (rate (num snap["disk"]["write"])) + ""]
+
+## Each meter section's header summary.
+# rs:layout.rs:274
+def section_summary name:String snap:Value shown:Array[GpuEntry] -> String
+  _m3 = name
+  match _m3
+    "cpu" ->
+      mut temp = num snap["cpu"]["temp"]
+      "" + (pct (num snap["cpu"]["total"])) + " · " + ((arr snap["cpu"]["cores"]).length) + " threads" + (rs_compat.if_else (temp > 0.0) " · ${format_fixed temp 0}°C" "") + ""
+    "mem" ->
+      mut m = snap["mem"]
+      "" + (bytes (num m["used"])) + " / " + (bytes (num m["total"])) + "" + (rs_compat.if_else (num m["swapTotal"] > 0.0) (" · swap " + (bytes (num m["swapUsed"])) + "") "") + ""
+    "gpu" -> (shown |> map (fn (g) = "GPU${g.number} " + (format_fixed (num snap["gpus"][g.index]["busy"]) 0) + "%")).join " · "
+    "storage" ->
+      mut fs = arr snap["disk"]["filesystems"]
+      "" + (bytes (fs |> map (fn (f) = num f["used"])).sum) + " / " + (bytes (fs |> map (fn (f) = num f["total"])).sum) + " · R " + (rate (num snap["disk"]["read"])) + " W " + (rate (num snap["disk"]["write"])) + ""
+    "sensors" ->
+      mut all = arr snap["sensors"]
+      mut temps = (all |> filter (fn (x) = x["kind"] == "temp")) |> map (fn (x) = num x["value"])
+      mut fans = (all |> filter (fn (x) = x["kind"] == "fan")) |> map (fn (x) = num x["value"])
+      mut s = ""
+      if not temps.is_empty
+        s += "hottest ${format_fixed (temps.fold f64.MIN f64_max) 0}°C"
+      if not fans.is_empty
+        s += " · ${fans.length} " + (rs_compat.if_else (fans.length == 1) "fan " "fans ") + "" + ((fans |> map (fn (f) = format_fixed f 0)).join "/") + " rpm"
+      s
+    "system" -> "" + (snap["procs"]["tasks"].as_i64 ?? 0) + " tasks · load ${load snap}"
+    _ -> ""
+
+## "0.52 0.61 0.70"
+# rs:layout.rs:333
+def load snap:Value -> String
+  ((arr snap["load"]) |> map (fn (v) = format_fixed (num v) 2)).join " "
+
+# --- mod tests (rs:layout.rs:338) ---
+# use super::*
+# use serde_json::json
+# rs:layout.rs:343
+def gpu_rules -> i64
+  mut busy = json_macro 100.0
+  assert_macro (not (gpu_idle busy (array_repeat 0.0 10))) "too little history"
+  assert_macro (gpu_idle busy (array_repeat 0.0 30))
+  assert_macro (not (gpu_idle (json_macro true) (array_repeat 0.0 30))) "drives a display"
+  _tup4 = set_gpu_shown ["a"] [] "a" true true
+  mut h = _tup4[0]
+  mut p = _tup4[1]
+  assert_macro (h.is_empty and (p == ["a"]))
+  _tup5 = set_gpu_shown [] ["a"] "a" false true
+  mut h = _tup5[0]
+  mut p = _tup5[1]
+  assert_macro ((h == ["a"]) and p.is_empty)
+
+# rs:layout.rs:355
+def packing -> i64
+  mut snap = json_macro :[50.0]
+  mut input = PlanInput
+    width: 1600.0
+    gap: 18.0
+    min_col: 300.0
+    core_col: 150.0
+    chars_per_unit: 0.1
+    snap: snap
+    cpu_combined: false
+    collapsed: []
+    shown_gpus: 1
+  mut p = input.plan.unwrap
+  assert_macro ((p.cols >= 2) and (p.cols <= 5))
+  assert_eq_macro (p.columns |> map (fn (c) = c.length)).sum 6 "every section placed once"
+  mut narrow = PlanInput { width: 400.0 }
+  assert_eq_macro narrow.plan.unwrap.cols 1
+

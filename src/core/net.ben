@@ -1,0 +1,148 @@
+## Direct 1-to-1 port of treetop/crates/core/src/net.rs
+## Reads live RX/TX byte counters and computes real bytes/sec delta rates from /proc/net/dev.
+import fs
+import string
+
+struct NetIface
+  name: String
+  rx_bps: i64 = 0
+  tx_bps: i64 = 0
+  physical: bool = false
+  up: bool = false
+
+struct NetSample
+  rx_bytes: i64 = 0
+  tx_bytes: i64 = 0
+  rx_bps: i64 = 0
+  tx_bps: i64 = 0
+  iface_count: i64 = 0
+  interfaces: Array[NetIface] = []
+
+struct NetTracker
+  prev_names: Array[String] = []
+  prev_rx: Array[i64] = []
+  prev_tx: Array[i64] = []
+  last_ms: i64 = 0
+  has_prev: bool = false
+
+def new_tracker -> NetTracker
+  NetTracker {}
+
+def find_iface names:Array[String] target:String -> i64
+  mut i: i64 = 0
+  while i < names.length
+    if names[i] == target
+      return i
+    i += 1
+  -1
+
+def sample_net inout tr:NetTracker -> NetSample
+  now_ms = os_monotonic_ms ()
+  mut dt_ms = now_ms - tr.last_ms
+  if (not tr.has_prev) or dt_ms < 50
+    dt_ms = 1000
+  tr.last_ms = now_ms
+
+  p = "/proc/net/dev"
+  if not (fs.path_exists p)
+    return NetSample {}
+  raw = (fs.read_text p) ?? ""
+  mut rx_tot: i64 = 0
+  mut tx_tot: i64 = 0
+  mut rx_rate_tot: i64 = 0
+  mut tx_rate_tot: i64 = 0
+  mut count: i64 = 0
+  mut ifaces: Array[NetIface] = []
+  mut next_names: Array[String] = []
+  mut next_rx: Array[i64] = []
+  mut next_tx: Array[i64] = []
+
+  for line in raw.lines
+    if not (line.contains ":")
+      continue
+    parts = line.split ":"
+    if parts.length < 2
+      continue
+    iface = parts[0].trim
+    if iface == "lo"
+      continue
+    mut cols: Array[String] = []
+    for tok in parts[1].trim.split " "
+      if not tok.is_empty
+        cols.push tok
+    if cols.length < 9
+      continue
+    rx = cols[0].to_i64 ?? 0
+    tx = cols[8].to_i64 ?? 0
+    next_names.push iface
+    next_rx.push rx
+    next_tx.push tx
+
+    pidx = find_iface tr.prev_names iface
+    mut r_bps: i64 = 0
+    mut t_bps: i64 = 0
+    if tr.has_prev and pidx >= 0
+      dr = rx - tr.prev_rx[pidx]
+      dt_ = tx - tr.prev_tx[pidx]
+      if dr > 0
+        r_bps = (dr * 1000) / dt_ms
+      if dt_ > 0
+        t_bps = (dt_ * 1000) / dt_ms
+
+    physical = (fs.path_exists "/sys/class/net/$iface/device") or (iface.starts_with "wg") or (iface.starts_with "tailscale")
+    up = ((fs.read_text "/sys/class/net/$iface/operstate") ?? "").trim == "up"
+    if physical
+      rx_tot += rx
+      tx_tot += tx
+      rx_rate_tot += r_bps
+      tx_rate_tot += t_bps
+    if physical or r_bps > 0 or t_bps > 0
+      count += 1
+      ifaces.push NetIface
+        name: iface
+        rx_bps: r_bps
+        tx_bps: t_bps
+        physical
+        up
+
+  tr.prev_names = next_names
+  tr.prev_rx = next_rx
+  tr.prev_tx = next_tx
+  tr.has_prev = true
+
+  NetSample
+    rx_bytes: rx_tot
+    tx_bytes: tx_tot
+    rx_bps: rx_rate_tot
+    tx_bps: tx_rate_tot
+    iface_count: count
+    interfaces: ifaces
+
+impl NetTracker
+  def sample_net_state inout self -> NetSample
+    sample_net self
+
+## Counts active TCP/UDP socket queue bytes / connections mapped via /proc/net/{tcp,tcp6,udp,udp6}
+## and /proc/<pid>/fd for per-process network activity estimation when unprivileged.
+def proc_socket_inodes -> Array[String]
+  mut out: Array[String] = []
+  for fpath in ["/proc/net/tcp", "/proc/net/tcp6", "/proc/net/udp", "/proc/net/udp6"]
+    raw = (fs.read_text fpath) ?? ""
+    mut first = true
+    for line in raw.lines
+      if first
+        first = false
+        continue
+      mut cols: Array[String] = []
+      for tok in line.trim.split " "
+        if not tok.is_empty
+          cols.push tok
+      if cols.length >= 10
+        inode = cols[9]
+        if inode != "0" and (not inode.is_empty)
+          out.push "$inode:${cols[4]}"
+  out
+
+def read_net -> NetSample
+  mut tr = new_tracker
+  tr.sample_net_state

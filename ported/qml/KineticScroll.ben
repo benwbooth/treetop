@@ -1,0 +1,40 @@
+## Auto-ported from KineticScroll.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml:KineticScroll.qml:9 (WheelHandler)
+ui.WheelHandler
+  id = k
+  mut view: Flickable = None
+  mut step: i64 = 72
+  mut sideStep: i64 = 80
+  mut touchGain: i64 = 1.8
+  active: bool = animY.running or animX.running or coast.running or fling.running
+  target = null
+  acceptedDevices = PointerDevice.Mouse | PointerDevice.TouchPad
+  mut targetY: i64 = 0
+  mut targetX: i64 = 0
+  mut lastWheel: i64 = 0
+  mut tpLast: i64 = 0
+  mut tpVx: i64 = 0
+  mut tpVy: i64 = 0
+  # qml:KineticScroll.qml:30
+  def clampY y:Any -> Any
+    { const lo = view.originY - view.topMargin const hi = Math.max(lo, view.originY + view.contentHeight - view.height + view.bottomMargin) return Math.max(lo, Math.min(y, hi)) }
+  # qml:KineticScroll.qml:35
+  def clampX x:Any -> Any
+    { const lo = view.originX - view.leftMargin const hi = Math.max(lo, view.originX + view.contentWidth - view.width + view.rightMargin) return Math.max(lo, Math.min(x, hi)) }
+  # qml:KineticScroll.qml:40
+  def stop -> Any
+    { animY.stop(); animX.stop(); coast.stop(); fling.stop(); tpVx = 0; tpVy = 0 }
+  # qml:KineticScroll.qml:41
+  def glideY d:Any -> Any
+    { if(!animY.running) targetY = view.contentY targetY = clampY(targetY + d) animY.stop(); animY.from = view.contentY; animY.to = targetY; animY.start() }
+  # qml:KineticScroll.qml:46
+  def glideX d:Any -> Any
+    { if(!animX.running) targetX = view.contentX targetX = clampX(targetX + d) animX.stop(); animX.from = view.contentX; animX.to = targetX; animX.start() }
+  onWheel = (ev) => { const now = Date.now() const touch = ev.pixelDelta.x != = 0 or ev.pixelDelta.y != = 0 or(ev.device and ev.device.type == = PointerDevice.TouchPad) or(ev.angleDelta.x % 120 != = 0) or(ev.angleDelta.y % 120 != = 0) const gap = now - lastWheel const fast = gap < 40 ? 4 :(gap < 80 ? 2.8 :(gap < 160 ? 1.7 : 1)) if(touch and(ev.pixelDelta.x or ev.pixelDelta.y or ev.angleDelta.x or ev.angleDelta.y)) { animY.stop(); animX.stop(); coast.stop() view.cancelFlick() const px = ev.pixelDelta.x != = 0 or ev.pixelDelta.y != = 0 let dx = -(px ? ev.pixelDelta.x : ev.angleDelta.x / 2) * touchGain let dy = -(px ? ev.pixelDelta.y : ev.angleDelta.y / 2) * touchGain if(ev.modifiers & Qt.ShiftModifier) { dx = dx or dy; dy = 0 } const dt = Math.max(1, now - tpLast) tpVx = tpVx * 0.6 +(dx / dt * 1000) * 0.4 tpVy = tpVy * 0.6 +(dy / dt * 1000) * 0.4 tpLast = now if(dx != = 0) view.contentX = clampX(view.contentX + dx) if(dy != = 0) view.contentY = clampY(view.contentY + dy) fling.restart() } else if(ev.angleDelta.x != = 0 or((ev.modifiers & Qt.ShiftModifier) and ev.angleDelta.y != = 0)) { coast.stop() lastWheel = now glideX(-(ev.angleDelta.x != = 0 ? ev.angleDelta.x : ev.angleDelta.y) / 120 * sideStep * fast) } else if(ev.angleDelta.y != = 0) { coast.stop() lastWheel = now glideY(- ev.angleDelta.y / 120 * step * fast) } ev.accepted = true }
+  mut animY: NumberAnimation = NumberAnimation { target : k.view; property : "contentY"; duration : 110; easing.type : Easing.OutCubic }
+  mut animX: NumberAnimation = NumberAnimation { target : k.view; property : "contentX"; duration : 110; easing.type : Easing.OutCubic }
+  mut fling: Timer = Timer { interval : 40 onTriggered : { k.coast.vx = Math.abs(k.tpVx) > 120 ? k.tpVx * 1.2 : 0 k.coast.vy = Math.abs(k.tpVy) > 120 ? k.tpVy * 1.2 : 0 if(k.coast.vx != = 0 or k.coast.vy != = 0) k.coast.start() k.tpVx = 0 k.tpVy = 0 } }
+  mut coast: FrameAnimation = FrameAnimation { property real vx : 0 property real vy : 0 onTriggered : { const dt = Math.min(0.05, frameTime) const decay = Math.exp(- dt / 0.5) if(vx != = 0) { const x = k.clampX(k.view.contentX + vx * dt) if(x == = k.view.contentX) vx = 0; else k.view.contentX = x vx *= decay if(Math.abs(vx) < 12) vx = 0 } if(vy != = 0) { const y = k.clampY(k.view.contentY + vy * dt) if(y == = k.view.contentY) vy = 0; else k.view.contentY = y vy *= decay if(Math.abs(vy) < 12) vy = 0 } if(vx == = 0 and vy == = 0) stop() } }

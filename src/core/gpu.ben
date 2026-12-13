@@ -1,0 +1,237 @@
+## Direct 1-to-1 port of treetop/crates/core/src/gpu.rs
+## Reads live AMD/DRM GPU utilization, VRAM, GTT, temps (edge/junction/mem),
+## power/cap, shader/mem clocks, voltage, fan RPM/PWM, PCIe link, and display status.
+import fs
+import string
+
+struct GpuInfo
+  card: String
+  pdev: String = ""
+  name: String
+  busy_pct: i64 = 0
+  mem_busy_pct: i64 = -1
+  vram_used_bytes: i64 = 0
+  vram_total_bytes: i64 = 0
+  gtt_used_bytes: i64 = 0
+  gtt_total_bytes: i64 = 0
+  temp_c: i64 = 0
+  temp_junction_c: i64 = 0
+  temp_mem_c: i64 = 0
+  power_w: i64 = 0
+  power_cap_w: i64 = 0
+  sclk_mhz: i64 = 0
+  mclk_mhz: i64 = 0
+  voltage_mv: i64 = 0
+  fan_rpm: i64 = 0
+  fan_pct: i64 = -1
+  link: String = ""
+  perf_level: String = ""
+  has_display: bool = false
+  shown: bool = true
+
+impl GpuInfo
+  def vram_pct self -> i64
+    if self.vram_total_bytes <= 0
+      return 0
+    (self.vram_used_bytes * 100) / self.vram_total_bytes
+
+  def gtt_pct self -> i64
+    if self.gtt_total_bytes <= 0
+      return 0
+    (self.gtt_used_bytes * 100) / self.gtt_total_bytes
+
+def list_dir_entries dir:String -> Array[String]
+  r = fs_list_dir dir
+  if r.is_ok
+    return r.unwrap
+  []
+
+def drives_display card:String -> bool
+  entries = list_dir_entries "/sys/class/drm"
+  prefix = "$card-"
+  for e in entries
+    if e.starts_with prefix
+      p = "/sys/class/drm/$e"
+      st = ((fs.read_text "$p/status") ?? "").trim
+      en = ((fs.read_text "$p/enabled") ?? "enabled").trim
+      if st == "connected" and en != "disabled"
+        return true
+  false
+
+def hwmon_temp_by_label hw:String target:String -> i64
+  mut i: i64 = 1
+  while i <= 4
+    lbl = ((fs.read_text "$hw/temp${i}_label") ?? "").trim
+    if lbl == target
+      raw = ((fs.read_text "$hw/temp${i}_input") ?? "").to_i64 ?? 0
+      if raw > 0
+        return raw / 1000
+    i += 1
+  0
+
+def hwmon_freq_by_label hw:String target:String -> i64
+  mut i: i64 = 1
+  while i <= 3
+    lbl = ((fs.read_text "$hw/freq${i}_label") ?? "").trim
+    if lbl == target
+      raw = ((fs.read_text "$hw/freq${i}_input") ?? "").to_i64 ?? 0
+      if raw > 0
+        return raw / 1000000
+    i += 1
+  0
+
+def read_gpus -> Array[GpuInfo]
+  mut out: Array[GpuInfo] = []
+  mut idx: i64 = 0
+  while idx < 8
+    card = "card$idx"
+    dev = "/sys/class/drm/$card/device"
+    if not (fs.path_exists dev)
+      idx += 1
+      continue
+    busy_p = "$dev/gpu_busy_percent"
+    vram_u_p = "$dev/mem_info_vram_used"
+    vram_t_p = "$dev/mem_info_vram_total"
+    if (fs.path_exists busy_p) or (fs.path_exists vram_t_p)
+      busy = ((fs.read_text busy_p) ?? "").to_i64 ?? 0
+      mut mem_busy: i64 = -1
+      mb_p = "$dev/mem_busy_percent"
+      if fs.path_exists mb_p
+        mem_busy = ((fs.read_text mb_p) ?? "").to_i64 ?? 0
+      vu = ((fs.read_text vram_u_p) ?? "").to_i64 ?? 0
+      vt = ((fs.read_text vram_t_p) ?? "").to_i64 ?? 0
+      gu = ((fs.read_text "$dev/mem_info_gtt_used") ?? "").to_i64 ?? 0
+      gt = ((fs.read_text "$dev/mem_info_gtt_total") ?? "").to_i64 ?? 0
+
+      ## PCI address from symlink target
+      link_raw = fs.read_link "/sys/class/drm/$card/device"
+      mut pdev = ""
+      if not link_raw.is_empty
+        lparts = link_raw.split "/"
+        pdev = lparts[-1]
+
+      ## Friendly name
+      mut name = ((fs.read_text "$dev/product_name") ?? "").trim
+      if name.is_empty
+        vendor = ((fs.read_text "$dev/vendor") ?? "").trim
+        dev_id = ((fs.read_text "$dev/device") ?? "").trim
+        if vendor == "0x1002"
+          if dev_id == "0x744c"
+            name = "Radeon RX 7900 XTX"
+          elif vt >= 2147483648
+            name = "AMD Radeon dGPU ($dev_id)"
+          else
+            name = "AMD Radeon iGPU (integrated)"
+        elif vendor == "0x10de"
+          name = "NVIDIA GPU ($dev_id)"
+        elif vendor == "0x8086"
+          name = "Intel GPU ($dev_id)"
+        else
+          name = "GPU $idx"
+
+      ## hwmon readings
+      mut temp_c: i64 = 0
+      mut temp_j: i64 = 0
+      mut temp_m: i64 = 0
+      mut power_w: i64 = 0
+      mut power_cap_w: i64 = 0
+      mut sclk_mhz: i64 = 0
+      mut mclk_mhz: i64 = 0
+      mut voltage_mv: i64 = 0
+      mut fan_rpm: i64 = 0
+      mut fan_pct: i64 = -1
+      hw_entries = list_dir_entries "$dev/hwmon"
+      if not hw_entries.is_empty
+        hw = "$dev/hwmon/${hw_entries[0]}"
+        temp_c = hwmon_temp_by_label hw "edge"
+        if temp_c == 0
+          t1 = ((fs.read_text "$hw/temp1_input") ?? "").to_i64 ?? 0
+          if t1 > 0
+            temp_c = t1 / 1000
+        temp_j = hwmon_temp_by_label hw "junction"
+        temp_m = hwmon_temp_by_label hw "mem"
+        mut pw_uw = ((fs.read_text "$hw/power1_average") ?? "").to_i64 ?? 0
+        if pw_uw == 0
+          pw_uw = ((fs.read_text "$hw/power1_input") ?? "").to_i64 ?? 0
+        if pw_uw > 0
+          power_w = pw_uw / 1000000
+        pcap = ((fs.read_text "$hw/power1_cap") ?? "").to_i64 ?? 0
+        if pcap > 0
+          power_cap_w = pcap / 1000000
+        sclk_mhz = hwmon_freq_by_label hw "sclk"
+        mclk_mhz = hwmon_freq_by_label hw "mclk"
+        voltage_mv = ((fs.read_text "$hw/in0_input") ?? "").to_i64 ?? 0
+        fan_rpm = ((fs.read_text "$hw/fan1_input") ?? "").to_i64 ?? 0
+        pwm_p = "$hw/pwm1"
+        if fs.path_exists pwm_p
+          pwm = ((fs.read_text pwm_p) ?? "").to_i64 ?? 0
+          mut pmax = ((fs.read_text "$hw/pwm1_max") ?? "").to_i64 ?? 255
+          if pmax <= 0
+            pmax = 255
+          fan_pct = (pwm * 100) / pmax
+
+      ## PCIe link & DPM performance level
+      spd = ((fs.read_text "$dev/current_link_speed") ?? "").trim
+      wid = ((fs.read_text "$dev/current_link_width") ?? "").trim
+      mut pcie_link = ""
+      if (not spd.is_empty) and (not wid.is_empty)
+        clean_spd = string.replace spd " PCIe" ""
+        pcie_link = "PCIe $clean_spd x$wid"
+      perf = ((fs.read_text "$dev/power_dpm_force_performance_level") ?? "").trim
+      disp = drives_display card
+
+      out.push GpuInfo
+        card
+        pdev
+        name
+        busy_pct: busy
+        mem_busy_pct: mem_busy
+        vram_used_bytes: vu
+        vram_total_bytes: vt
+        gtt_used_bytes: gu
+        gtt_total_bytes: gt
+        temp_c
+        temp_junction_c: temp_j
+        temp_mem_c: temp_m
+        power_w
+        power_cap_w
+        sclk_mhz
+        mclk_mhz
+        voltage_mv
+        fan_rpm
+        fan_pct
+        link: pcie_link
+        perf_level: perf
+        has_display: disp
+        shown: true
+    idx += 1
+
+  ## Sort: display-driving primary GPU first, then VRAM descending
+  mut sorted: Array[GpuInfo] = []
+  mut used: Array[bool] = []
+  mut k: i64 = 0
+  while k < out.length
+    used.push false
+    k += 1
+  mut pick: i64 = 0
+  while pick < out.length
+    mut best: i64 = -1
+    mut j: i64 = 0
+    while j < out.length
+      if not used[j]
+        if best < 0
+          best = j
+        else
+          a = out[j]
+          b = out[best]
+          if a.has_display and (not b.has_display)
+            best = j
+          elif a.has_display == b.has_display and a.vram_total_bytes > b.vram_total_bytes
+            best = j
+      j += 1
+    if best < 0
+      break
+    used[best] = true
+    sorted.push out[best]
+    pick += 1
+  sorted

@@ -1,0 +1,12 @@
+## Auto-ported from config.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import org . kde . plasma . configuration
+# qml:config.qml:4 (ConfigModel)
+ui.ConfigModel
+  # qml:config.qml:5 (ConfigCategory)
+  ui.ConfigCategory
+    name = i18n("General")
+    icon = "utilities-system-monitor"
+    source = "configGeneral.qml"

@@ -1,0 +1,518 @@
+## Direct 1-to-1 port of treetop/crates/core/src/processes.rs
+## Live /proc/<pid>/{stat,status,cmdline,io,cgroup} sampling with real 2-sample CPU% delta,
+## MEM%, disk I/O rates, /etc/passwd username resolution, ppid tree with collapse/focus,
+## container grouping, kernel thread toggle, sorting, and filtering — zero CLI deps!
+import fs
+import ffi
+import string
+import core_command
+import core_containers
+import core_format
+
+struct ProcRow
+  pid: i64 = 0
+  ppid: i64 = 0
+  uid: i64 = 0
+  user: String = ""
+  name: String = ""
+  cmd: String = ""
+  state: String = "?"
+  threads: i64 = 1
+  ni: i64 = 0
+  rss_kib: i64 = 0
+  virt_kib: i64 = 0
+  cpu_x10: i64 = 0
+  mem_x10: i64 = 0
+  cpu: String = "0.0"
+  mem: String = "0.0"
+  io_r_bps: i64 = 0
+  io_w_bps: i64 = 0
+  net_bps: i64 = 0
+  kernel: bool = false
+  container: String = ""
+  depth: i64 = 0
+  prefix: String = ""
+  has_children: bool = false
+  collapsed: bool = false
+  fold_count: i64 = 0
+  ticks: i64 = 0
+
+struct ProcTracker
+  user_uids: Array[i64] = []
+  user_names: Array[String] = []
+  users_loaded: bool = false
+  prev_pids: Array[i64] = []
+  prev_ticks: Array[i64] = []
+  prev_io_r: Array[i64] = []
+  prev_io_w: Array[i64] = []
+  last_ms: i64 = 0
+  has_prev: bool = false
+  clk_tck: i64 = 100
+  page_kib: i64 = 4
+  total_tasks: i64 = 0
+  running_tasks: i64 = 0
+  ctr_ids: Array[String] = []
+  ctr_names: Array[String] = []
+  ctr_ms: i64 = 0
+
+def sysconf_val name:i64 fallback:i64 -> i64
+  mut res = fallback
+  unsafe
+    h = ffi.dlopen ""
+    fn_sc = ffi.dlsym h "sysconf"
+    if fn_sc != 0
+      v = ffi.call1 fn_sc name
+      if v > 0
+        res = v
+  res
+
+def new_tracker -> ProcTracker
+  tck = sysconf_val 2 100
+  mut pk = (sysconf_val 30 4096) / 1024
+  if pk <= 0
+    pk = 4
+  ProcTracker { clk_tck: tck, page_kib: pk }
+
+def load_users inout tr:ProcTracker -> ()
+  if tr.users_loaded
+    return ()
+  tr.users_loaded = true
+  raw = (fs.read_text "/etc/passwd") ?? ""
+  for line in raw.lines
+    parts = line.split ":"
+    if parts.length >= 3
+      uid = parts[2].to_i64 ?? -1
+      if uid >= 0
+        tr.user_uids.push uid
+        tr.user_names.push parts[0]
+
+def lookup_user tr:ProcTracker uid:i64 -> String
+  mut i: i64 = 0
+  while i < tr.user_uids.length
+    if tr.user_uids[i] == uid
+      return tr.user_names[i]
+    i += 1
+  "$uid"
+
+def find_pid_idx pids:Array[i64] target:i64 -> i64
+  mut i: i64 = 0
+  while i < pids.length
+    if pids[i] == target
+      return i
+    i += 1
+  -1
+
+def is_numeric_pid name:String -> bool
+  if name.is_empty
+    return false
+  mut i: i64 = 0
+  while i < name.length
+    b = str_byte_at name i
+    if b < 48 or b > 57
+      return false
+    i += 1
+  true
+
+def find_first_lparen s:String -> i64
+  mut i: i64 = 0
+  while i < s.length
+    if (str_byte_at s i) == 40
+      return i
+    i += 1
+  -1
+
+def find_last_rparen s:String -> i64
+  mut i = s.length - 1
+  while i >= 0
+    if (str_byte_at s i) == 41
+      return i
+    i -= 1
+  -1
+
+def detect_container cgroup_raw:String ctr_ids:Array[String] ctr_names:Array[String] -> String
+  tag = core_containers.container_id_tag cgroup_raw
+  if not tag.is_empty
+    colon = str_index_of tag ":"
+    if colon > 0
+      eng = tag[0:colon]
+      cid = tag[(colon + 1):]
+      mut i: i64 = 0
+      while i < ctr_ids.length
+        if ctr_ids[i] == cid
+          return "$eng:${ctr_names[i]}"
+        i += 1
+      if cid.length >= 12
+        return "$eng:${cid[0:12]}"
+      return "$eng:$cid"
+  ""
+
+def is_collapsed collapsed_pids:Array[i64] pid:i64 -> bool
+  for cp in collapsed_pids
+    if cp == pid
+      return true
+  false
+
+def compare_better a:ProcRow b:ProcRow sort_key:String sort_desc:bool -> bool
+  if sort_key == "pid"
+    if sort_desc
+      return a.pid > b.pid
+    return a.pid < b.pid
+  elif sort_key == "mem" or sort_key == "res"
+    if a.rss_kib != b.rss_kib
+      if sort_desc
+        return a.rss_kib > b.rss_kib
+      return a.rss_kib < b.rss_kib
+    return a.pid < b.pid
+  elif sort_key == "io"
+    ia = a.io_r_bps + a.io_w_bps
+    ib = b.io_r_bps + b.io_w_bps
+    if ia != ib
+      if sort_desc
+        return ia > ib
+      return ia < ib
+    return a.cpu_x10 > b.cpu_x10
+  elif sort_key == "time"
+    if sort_desc
+      return a.ticks > b.ticks
+    return a.ticks < b.ticks
+  elif sort_key == "net"
+    if sort_desc
+      return a.net_bps > b.net_bps
+    return a.net_bps < b.net_bps
+  elif sort_key == "user"
+    if sort_desc
+      return a.user > b.user
+    return a.user < b.user
+  elif sort_key == "cmd"
+    if sort_desc
+      return a.cmd > b.cmd
+    return a.cmd < b.cmd
+  ## Default: cpu (tie-break by rss)
+  if a.cpu_x10 != b.cpu_x10
+    if sort_desc
+      return a.cpu_x10 > b.cpu_x10
+    return a.cpu_x10 < b.cpu_x10
+  if a.rss_kib != b.rss_kib
+    return a.rss_kib > b.rss_kib
+  a.pid < b.pid
+
+def sort_indices rows:Array[ProcRow] idxs:Array[i64] sort_key:String sort_desc:bool -> Array[i64]
+  mut out: Array[i64] = []
+  mut used: Array[bool] = []
+  mut k: i64 = 0
+  while k < idxs.length
+    used.push false
+    k += 1
+  mut pick: i64 = 0
+  while pick < idxs.length
+    mut best: i64 = -1
+    mut j: i64 = 0
+    while j < idxs.length
+      if not used[j]
+        if best < 0
+          best = j
+        elif compare_better rows[idxs[j]] rows[idxs[best]] sort_key sort_desc
+          best = j
+      j += 1
+    if best < 0
+      break
+    used[best] = true
+    out.push idxs[best]
+    pick += 1
+  out
+
+def count_descendants rows:Array[ProcRow] pid:i64 -> i64
+  mut total: i64 = 0
+  mut i: i64 = 0
+  while i < rows.length
+    if rows[i].ppid == pid and rows[i].pid != pid
+      total += 1 + (count_descendants rows rows[i].pid)
+    i += 1
+  total
+
+def emit_tree_dfs rows:Array[ProcRow] idx:i64 depth:i64 ancestor_bars:String is_last:bool sort_key:String sort_desc:bool collapsed_pids:Array[i64] inout out:Array[ProcRow] limit:i64 -> ()
+  if out.length >= limit
+    return ()
+  mut r = rows[idx]
+  ## Find children of r.pid
+  mut kids: Array[i64] = []
+  mut i: i64 = 0
+  while i < rows.length
+    if rows[i].ppid == r.pid and rows[i].pid != r.pid
+      kids.push i
+    i += 1
+  r.depth = depth
+  r.has_children = not kids.is_empty
+  r.collapsed = is_collapsed collapsed_pids r.pid
+  if r.collapsed and r.has_children
+    r.fold_count = count_descendants rows r.pid
+  if depth == 0
+    r.prefix = ""
+  elif is_last
+    r.prefix = "${ancestor_bars}└─ "
+  else
+    r.prefix = "${ancestor_bars}├─ "
+  out.push r
+
+  if r.collapsed or kids.is_empty
+    return ()
+  ordered_kids = sort_indices rows kids sort_key sort_desc
+  mut next_bars = ancestor_bars
+  if depth > 0
+    if is_last
+      next_bars = "${ancestor_bars}   "
+    else
+      next_bars = "${ancestor_bars}│  "
+  mut ki: i64 = 0
+  while ki < ordered_kids.length
+    emit_tree_dfs rows ordered_kids[ki] (depth + 1) next_bars (ki == ordered_kids.length - 1) sort_key sort_desc collapsed_pids out limit
+    if out.length >= limit
+      return ()
+    ki += 1
+
+def list_dir_entries dir:String -> Array[String]
+  r = fs_list_dir dir
+  if r.is_ok
+    return r.unwrap
+  []
+
+def sample_processes inout tr:ProcTracker mem_total_kib:i64 view:String sort_key:String sort_desc:bool filter_text:String show_kernel:bool store_style:String focus_pid:i64 collapsed_pids:Array[i64] limit:i64 -> Array[ProcRow]
+  load_users tr
+  now_ms = os_monotonic_ms ()
+  if view == "containers" and (tr.ctr_ms == 0 or now_ms - tr.ctr_ms > 3000)
+    tr.ctr_ms = now_ms
+    mut cids: Array[String] = []
+    mut cnames: Array[String] = []
+    for ci in core_containers.query_containers
+      cids.push ci.id
+      cnames.push ci.name
+    tr.ctr_ids = cids
+    tr.ctr_names = cnames
+  mut dt_ms = now_ms - tr.last_ms
+  if (not tr.has_prev) or dt_ms < 50
+    dt_ms = 1000
+  tr.last_ms = now_ms
+
+  entries = list_dir_entries "/proc"
+  needle = filter_text.trim.to_lower
+  mut all: Array[ProcRow] = []
+  mut next_pids: Array[i64] = []
+  mut next_ticks: Array[i64] = []
+  mut next_io_r: Array[i64] = []
+  mut next_io_w: Array[i64] = []
+  mut total_tasks: i64 = 0
+  mut running_tasks: i64 = 0
+
+  for ename in entries
+    if not (is_numeric_pid ename)
+      continue
+    pid = ename.to_i64 ?? 0
+    if pid <= 0
+      continue
+    pdir = "/proc/$pid"
+    stat_raw = (fs.read_text "$pdir/stat") ?? ""
+    if stat_raw.is_empty
+      continue
+    rp = find_last_rparen stat_raw
+    if rp < 2 or rp + 2 >= stat_raw.length
+      continue
+    lp = find_first_lparen stat_raw
+    mut proc_name = ename
+    if lp >= 0 and lp + 1 < rp
+      proc_name = stat_raw[(lp + 1):rp]
+    after = stat_raw[(rp + 2):].trim
+    sf = after.split " "
+    if sf.length < 22
+      continue
+    state = sf[0]
+    ppid = sf[1].to_i64 ?? 0
+    utime = sf[11].to_i64 ?? 0
+    stime = sf[12].to_i64 ?? 0
+    ni = sf[16].to_i64 ?? 0
+    threads = sf[17].to_i64 ?? 1
+    virt_bytes = sf[20].to_i64 ?? 0
+    rss_pages = sf[21].to_i64 ?? 0
+    rss_kib = rss_pages * tr.page_kib
+    virt_kib = virt_bytes / 1024
+    ticks = utime + stime
+
+    total_tasks += 1
+    if state == "R"
+      running_tasks += 1
+
+    ## Read UID from /proc/<pid>/status
+    mut uid: i64 = 0
+    st_raw = (fs.read_text "$pdir/status") ?? ""
+    for line in st_raw.lines
+      if line.starts_with "Uid:"
+        for tok in line[4:].trim.split "\t"
+          if not tok.is_empty
+            uid = tok.trim.to_i64 ?? 0
+            break
+        break
+
+    ## Read /proc/<pid>/io if readable (own processes or root)
+    mut cur_io_r: i64 = 0
+    mut cur_io_w: i64 = 0
+    io_raw = (fs.read_text "$pdir/io") ?? ""
+    if not io_raw.is_empty
+      for line in io_raw.lines
+        if line.starts_with "read_bytes:"
+          cur_io_r = line[11:].trim.to_i64 ?? 0
+        elif line.starts_with "write_bytes:"
+          cur_io_w = line[12:].trim.to_i64 ?? 0
+
+    next_pids.push pid
+    next_ticks.push ticks
+    next_io_r.push cur_io_r
+    next_io_w.push cur_io_w
+
+    ## Real 2-sample CPU% delta (tenths of a percent) & I/O rate delta
+    mut cpu_x10: i64 = 0
+    mut io_r_bps: i64 = 0
+    mut io_w_bps: i64 = 0
+    pidx = find_pid_idx tr.prev_pids pid
+    if tr.has_prev and pidx >= 0
+      d_ticks = ticks - tr.prev_ticks[pidx]
+      if d_ticks > 0
+        ## d_ticks / (clk_tck * dt_ms / 1000) * 1000 (x10%)
+        denom = dt_ms * tr.clk_tck
+        if denom > 0
+          cpu_x10 = (d_ticks * 1000000) / denom
+      dr = cur_io_r - tr.prev_io_r[pidx]
+      dw = cur_io_w - tr.prev_io_w[pidx]
+      if dr > 0
+        io_r_bps = (dr * 1000) / dt_ms
+      if dw > 0
+        io_w_bps = (dw * 1000) / dt_ms
+
+    mut mem_x10: i64 = 0
+    if mem_total_kib > 0 and rss_kib > 0
+      mem_x10 = (rss_kib * 1000) / mem_total_kib
+
+    raw_cmd = ((fs.read_text "$pdir/cmdline") ?? "").trim
+    is_kthread = (rss_kib == 0 and raw_cmd.is_empty) or pid == 2 or ppid == 2
+    if is_kthread and (not show_kernel)
+      continue
+
+    mut cmd = proc_name
+    if is_kthread
+      cmd = "[$proc_name]"
+    elif not raw_cmd.is_empty
+      cmd = core_command.format_cmdline raw_cmd store_style
+
+    user = lookup_user tr uid
+    mut container = ""
+    if view == "containers"
+      cg = (fs.read_text "$pdir/cgroup") ?? ""
+      container = detect_container cg tr.ctr_ids tr.ctr_names
+      if container.is_empty
+        continue
+
+    if not needle.is_empty
+      pid_s = "$pid"
+      if (not (cmd.to_lower.contains needle)) and (not (proc_name.to_lower.contains needle)) and (not (user.to_lower.contains needle)) and (not (pid_s.contains needle)) and (not (container.to_lower.contains needle))
+        continue
+
+    all.push ProcRow
+      pid
+      ppid
+      uid
+      user
+      name: proc_name
+      cmd
+      state
+      threads
+      ni
+      rss_kib
+      virt_kib
+      cpu_x10
+      mem_x10
+      cpu: core_format.pct_x10 cpu_x10
+      mem: core_format.pct_x10 mem_x10
+      io_r_bps
+      io_w_bps
+      kernel: is_kthread
+      container
+      ticks
+
+  tr.prev_pids = next_pids
+  tr.prev_ticks = next_ticks
+  tr.prev_io_r = next_io_r
+  tr.prev_io_w = next_io_w
+  tr.has_prev = true
+  tr.total_tasks = total_tasks
+  tr.running_tasks = running_tasks
+
+  ## Tree view (when not filtered, or focused on a specific PID)
+  if view == "tree" and needle.is_empty
+    mut roots: Array[i64] = []
+    if focus_pid > 0
+      mut fi: i64 = 0
+      while fi < all.length
+        if all[fi].pid == focus_pid
+          roots.push fi
+          break
+        fi += 1
+    if roots.is_empty
+      mut i: i64 = 0
+      while i < all.length
+        pp = all[i].ppid
+        mut has_parent = false
+        if pp > 0 and pp != all[i].pid
+          mut j: i64 = 0
+          while j < all.length
+            if all[j].pid == pp
+              has_parent = true
+              break
+            j += 1
+        if not has_parent
+          roots.push i
+        i += 1
+    ordered_roots = sort_indices all roots sort_key sort_desc
+    mut tree_out: Array[ProcRow] = []
+    mut ri: i64 = 0
+    while ri < ordered_roots.length
+      emit_tree_dfs all ordered_roots[ri] 0 "" (ri == ordered_roots.length - 1) sort_key sort_desc collapsed_pids tree_out limit
+      if tree_out.length >= limit
+        break
+      ri += 1
+    return tree_out
+
+  ## Flat / filtered / containers / gpu view: select top `limit` sorted rows
+  mut all_idxs: Array[i64] = []
+  mut k: i64 = 0
+  while k < all.length
+    all_idxs.push k
+    k += 1
+  mut out: Array[ProcRow] = []
+  mut used: Array[bool] = []
+  mut u: i64 = 0
+  while u < all.length
+    used.push false
+    u += 1
+  mut pick: i64 = 0
+  while pick < limit and pick < all.length
+    mut best: i64 = -1
+    mut j: i64 = 0
+    while j < all.length
+      if not used[j]
+        if best < 0
+          best = j
+        elif compare_better all[j] all[best] sort_key sort_desc
+          best = j
+      j += 1
+    if best < 0
+      break
+    used[best] = true
+    out.push all[best]
+    pick += 1
+  out
+
+impl ProcTracker
+  def sample_procs inout self mem_total_kib:i64 view:String sort_key:String sort_desc:bool filter_text:String show_kernel:bool store_style:String focus_pid:i64 collapsed_pids:Array[i64] limit:i64 -> Array[ProcRow]
+    sample_processes self mem_total_kib view sort_key sort_desc filter_text show_kernel store_style focus_pid collapsed_pids limit
+
+def read_processes sort_key:String filter_text:String store_style:String limit:i64 -> Array[ProcRow]
+  mut tr = new_tracker
+  tr.sample_procs 1 "flat" sort_key true filter_text false store_style 0 [] limit

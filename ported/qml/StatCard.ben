@@ -1,0 +1,82 @@
+## Auto-ported from StatCard.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Layouts
+# qml:StatCard.qml:5 (Rectangle)
+ui.Rect
+  id = card
+  mut title: String = None
+  mut value: String = None
+  mut detail: String = None
+  mut series: Any = spark.series
+  mut maximum: Any = spark.maximum
+  mut mirrored: Any = spark.mirrored
+  mut accent: String = "#3daee9"
+  mut textColor: String = None
+  mut dimColor: String = None
+  mut font: font = None
+  # signal clicked()
+  mut collapsible: bool = false
+  # signal collapseRequested()
+  radius = 6
+  color = Qt.rgba(accent.r, accent.g, accent.b, hover.hovered ? 0.14 : 0.08)
+  border.color = Qt.rgba(accent.r, accent.g, accent.b, 0.35)
+  implicitHeight = 92
+  implicitWidth = 170
+  # qml:StatCard.qml:28 (HoverHandler)
+  ui.HoverHandler
+    id = hover
+  # qml:StatCard.qml:29 (TapHandler)
+  ui.MouseArea
+    onTapped = card.clicked()
+  # qml:StatCard.qml:31 (ColumnLayout)
+  ui.Column
+    anchors.fill = parent
+    anchors.margins = 8
+    spacing = 1
+    # qml:StatCard.qml:35 (RowLayout)
+    ui.Row
+      Layout.fillWidth = true
+      # qml:StatCard.qml:37 (Text)
+      ui.Label
+        visible = card.collapsible
+        text = "▾"
+        color = collapseHover.hovered ? card.accent : card.dimColor
+        font.pointSize = card.font.pointSize
+        font.family = card.font.family
+        # qml:StatCard.qml:43 (HoverHandler)
+        ui.HoverHandler
+          id = collapseHover
+          cursorShape = Qt.PointingHandCursor
+        # qml:StatCard.qml:44 (TapHandler)
+        ui.MouseArea
+          onTapped = card.collapseRequested()
+      # qml:StatCard.qml:46 (Text)
+      ui.Label
+        text = card.title
+        color = card.accent
+        font.bold = true
+        font.pointSize = card.font.pointSize
+        font.family = card.font.family
+        Layout.fillWidth = true
+        elide = Text.ElideRight
+      # qml:StatCard.qml:47 (Text)
+      ui.Label
+        text = card.value
+        color = card.textColor
+        font.bold = true
+        font.pointSize = card.font.pointSize * 1.25
+        font.family = card.font.family
+    # qml:StatCard.qml:49 (Text)
+    ui.Label
+      text = card.detail
+      color = card.dimColor
+      font = card.font
+      Layout.fillWidth = true
+      elide = Text.ElideRight
+    # qml:StatCard.qml:50 (Sparkline)
+    ui.Sparkline
+      id = spark
+      Layout.fillWidth = true
+      Layout.fillHeight = true

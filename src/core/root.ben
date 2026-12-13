@@ -1,0 +1,123 @@
+## Direct 1-to-1 port of treetop/crates/core/src/root.rs
+## Process inspection entrypoint (CLI `--inspect PID`) and privileged `--root-helper`
+## JSON-line IPC server (invoked via pkexec / sudo).
+import fs
+import json
+import string
+import core_inspect
+import core_format
+import core_actions
+import core_cooling
+
+def inspect_main pid:i64 -> ()
+  d = core_inspect.inspect_pid pid
+  print "PID ${d.pid}: ${d.name} (${d.state}) threads=${d.threads} RSS=${core_format.kib_human d.rss_kib}"
+  if not d.unit.is_empty
+    print "  unit: ${d.unit}"
+  if not d.exe.is_empty
+    print "  exe:  ${d.exe}"
+  if not d.cmdline.is_empty
+    print "  cmd:  ${d.cmdline}"
+  if d.io_read_bytes > 0 or d.io_write_bytes > 0
+    print "  io:   read=${core_format.bytes_human d.io_read_bytes} write=${core_format.bytes_human d.io_write_bytes}"
+  print "  fds (${d.fd_count}):"
+  for f in d.fds
+    print "    fd ${f.fd} [${f.kind}] ${f.target}"
+  if d.env_count > 0
+    print "  env (${d.env_count} vars)"
+
+def list_proc_pids -> Array[i64]
+  mut out: Array[i64] = []
+  r = fs_list_dir "/proc"
+  if r.is_err
+    return out
+  for name in r.unwrap
+    p = name.to_i64 ?? 0
+    if p > 0
+      out.push p
+  out
+
+def helper_sample_json -> String
+  mut io_pairs: Array[String] = []
+  mut exe_pairs: Array[String] = []
+  for pid in list_proc_pids
+    io_raw = (fs.read_text "/proc/$pid/io") ?? ""
+    if not io_raw.is_empty
+      mut rb: i64 = 0
+      mut wb: i64 = 0
+      for line in io_raw.lines
+        if line.starts_with "read_bytes:"
+          rb = line[11:].trim.to_i64 ?? 0
+        elif line.starts_with "write_bytes:"
+          wb = line[12:].trim.to_i64 ?? 0
+      io_pairs.push "\"$pid\":[$rb,$wb]"
+    exe = fs.read_link "/proc/$pid/exe"
+    if not exe.is_empty
+      exe_pairs.push "${json.kv "$pid" exe}"
+  mut cool_items: Array[String] = []
+  for s in core_cooling.read_liquidctl
+    cool_items.push (json.obj [json.kv "dev" s.dev, json.kv "label" s.label, json.kv "kind" s.kind, json.kv_int "value" s.value])
+  "{\"io\":{${io_pairs.join ","}},\"exe\":{${exe_pairs.join ","}},\"cooling\":[${cool_items.join ","}],\"net\":{},\"netSecs\":1.0}"
+
+def helper_inspect_json pid:i64 -> String
+  d = core_inspect.inspect_pid pid
+  mut fd_items: Array[String] = []
+  for f in d.fds
+    fd_items.push (json.obj [json.kv "fd" f.fd, json.kv "kind" f.kind, json.kv "target" f.target])
+  mut env_items: Array[String] = []
+  for ev in d.env_vars
+    env_items.push (json.quote ev)
+  "{\"pid\":${d.pid},\"files\":[${fd_items.join ","}],\"environ\":[${env_items.join ","}]}"
+
+## Privileged stdin/stdout line IPC loop (`--root-helper`, launched via pkexec).
+def helper_main -> ()
+  while true
+    line_raw = stdin_read_line
+    if line_raw.is_empty
+      break
+    line = line_raw.trim
+    if line.is_empty
+      continue
+    if line == "sample"
+      print (helper_sample_json)
+    elif line.starts_with "inspect "
+      pid = line[8:].trim.to_i64 ?? 0
+      print (helper_inspect_json pid)
+    elif line.starts_with "signal "
+      parts = line[7:].trim.split " "
+      if parts.length >= 2
+        sig = parts[0].to_i64 ?? 15
+        mut ok_cnt: i64 = 0
+        mut errs: Array[String] = []
+        mut i: i64 = 1
+        while i < parts.length
+          pid = parts[i].to_i64 ?? 0
+          if pid > 0
+            if core_actions.posix_kill pid sig
+              ok_cnt += 1
+            else
+              errs.push (json.quote "PID $pid: permission denied")
+          i += 1
+        print "{\"ok\":$ok_cnt,\"errors\":[${errs.join ","}]}"
+      else
+        print "{\"ok\":0,\"errors\":[\"usage: signal <sig> <pid>...\"]}"
+    elif line.starts_with "renice "
+      parts = line[7:].trim.split " "
+      if parts.length >= 2
+        nv = parts[0].to_i64 ?? 0
+        mut ok_cnt: i64 = 0
+        mut errs: Array[String] = []
+        mut i: i64 = 1
+        while i < parts.length
+          pid = parts[i].to_i64 ?? 0
+          if pid > 0
+            if core_actions.posix_setpriority pid nv
+              ok_cnt += 1
+            else
+              errs.push (json.quote "PID $pid: permission denied")
+          i += 1
+        print "{\"ok\":$ok_cnt,\"errors\":[${errs.join ","}]}"
+      else
+        print "{\"ok\":0,\"errors\":[\"usage: renice <nice> <pid>...\"]}"
+    else
+      print "{\"error\":\"unknown command\"}"

@@ -1,0 +1,78 @@
+## Auto-ported from build.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import core
+
+# use cxx_qt_build::{CxxQtBuilder,QmlModule}
+# rs:build.rs:3
+def main -> i64
+  print "cargo:rerun-if-changed=qml"
+  print "cargo:rerun-if-changed=native"
+  print "cargo:rerun-if-env-changed=TREETOP_FONT_DIR"
+  _tup0 = qt_private_headers
+  mut private_headers = _tup0[0]
+  mut session_restore = _tup0[1]
+  mut qt_dirs = qt_runtime_dirs
+  mut builder = ((((((((((((CxxQtBuilder_new_qml_module ((QmlModule_new "com.benwbooth.treetop").qml_files ["qml/Main.qml", "qml/Meter.qml", "qml/Sparkline.qml", "qml/StatCard.qml", "qml/ProcessTable.qml", "qml/GpuPanel.qml", "qml/SectionHeader.qml", "qml/HiddenChip.qml", "qml/KineticScroll.qml", "qml/TipGate.qml", "qml/WindowControls.qml", "qml/AppMenu.qml", "qml/MacComboBox.qml", "qml/MacComboItem.qml", "qml/MacComboPopup.qml", "qml/MacMenuBackground.qml", "qml/MacMenuIcon.qml", "qml/MacMenuItem.qml", "qml/MacMenu.qml", "qml/MacMenuButton.qml", "qml/MacMenuSeparator.qml", "qml/MacMenuStyle.qml", "qml/ChromeButtons.qml", "qml/ChromeResizeEdges.qml", "qml/ChromeTitleArea.qml"])).crate_include_root (Some "native")).qrc_resources ["qml/treetop.svg", "qml/Fmt.js"]).files ["src/monitor.rs", "src/main.rs"]).cpp_file "native/treetop_app.cpp").cpp_file "native/global_menu.h").cpp_file "native/global_menu.cpp").qt_module "Gui").qt_module "Network").qt_module "DBus").qt_module "Quick").qt_module "QuickControls2").qt_module "Widgets"
+  mut builder = builder.cc_builder fn (cc)
+    cc.define "TREETOP_VERSION" (Some ("" + (env_macro "CARGO_PKG_VERSION") + ""))
+    cc.includes private_headers
+    if session_restore
+      cc.define "TREETOP_WAYLAND_SESSION_RESTORE" None
+    _if1 = var "TREETOP_FONT_DIR"
+    if _if1.is_some
+      mut fonts = _if1.unwrap
+      cc.define "TREETOP_FONT_DIR" (Some "$fonts")
+    _if2 = qt_dirs
+    if _if2.is_some
+      _tu3 = _if2.unwrap
+      mut plugins = _tu3[0]
+      mut qml = _tu3[1]
+      cc.define "TREETOP_QT_PLUGINS" (Some "$plugins")
+      cc.define "TREETOP_QT_QML" (Some "$qml")
+  builder.build
+
+## (QT_INSTALL_PLUGINS, QT_INSTALL_QML) of the Qt being built against,
+## when they're Nix store paths (immutable, so safe to bake in).
+# rs:build.rs:80
+def qt_runtime_dirs -> Option[Array[String]]
+  mut qmake = (var "QMAKE").unwrap_or_else (fn (_) = "qmake6")
+  mut query = fn (key) = (((rs_compat.default_new qmake).args ["-query", key]).output.ok |> filter (fn (o) = o.status.success)) |> map (fn (o) = (String_from_utf8_lossy o.stdout).trim)
+  _tup4 = [query "QT_INSTALL_PLUGINS"?, query "QT_INSTALL_QML"?]
+  mut plugins = _tup4[0]
+  mut qml = _tup4[1]
+  (plugins.starts_with "/nix/store/" and qml.starts_with "/nix/store/").then_some [plugins, qml]
+
+## Qt's private QtGui/QtCore header directories (the global menu bar needs
+## the QPA ones on any Qt), and whether this Qt is 6.11+, for
+## QWaylandWindow::setSessionRestoreId, which lets the compositor put the
+## window back where it was. Empty and false if they aren't installed.
+# rs:build.rs:98
+def qt_private_headers -> Tuple[Array[Path], bool]
+  mut qmake = (var "QMAKE").unwrap_or_else (fn (_) = "qmake6")
+  mut query = fn (key) = (((rs_compat.default_new qmake).args ["-query", key]).output.ok |> filter (fn (o) = o.status.success)) |> map (fn (o) = (String_from_utf8_lossy o.stdout).trim)
+  _opt5 = [query "QT_INSTALL_HEADERS", query "QT_VERSION"]
+  if (_opt5[0].is_none) or (_opt5[1].is_none)
+    return [[], false]
+  mut headers = _opt5[0].unwrap
+  mut version = _opt5[1].unwrap
+  mut headers = Path headers
+  mut gui = (headers.join "QtGui").join version
+  mut core = (headers.join "QtCore").join version
+  if not (gui.join "QtGui/qpa/qplatformwindow_p.h").is_file
+    return [[], false]
+  mut dirs = [gui.join "QtGui", gui, core.join "QtCore", core]
+  _if6 = [query "QT_INSTALL_ARCHDATA", query "QMAKE_XSPEC"]
+  if (_if6[0].is_some) and (_if6[1].is_some)
+    mut data = _if6[0].unwrap
+    mut spec = _if6[1].unwrap
+    mut mkspec = ((rs_compat.default_new data).join "mkspecs").join spec
+    if (mkspec.join "qplatformdefs.h").is_file
+      dirs.push mkspec
+  mut parts = (version.split ".") |> filter_map (fn (p) = p.parse.ok)
+  mut session_restore = (parts.length >= 2) and ([parts[0], parts[1]] >= [6, 11])
+  [dirs, session_restore]
+

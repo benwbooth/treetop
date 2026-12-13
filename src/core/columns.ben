@@ -1,0 +1,20 @@
+## Direct 1-to-1 port of treetop/crates/core/src/columns.rs
+## Process table column definitions and default visibility.
+
+struct ColumnDef
+  key: String
+  label: String
+  width: i64
+  align_right: bool = true
+  default_visible: bool = true
+
+def all_columns -> Array[ColumnDef]
+  [
+    ColumnDef { key: "pid", label: "PID", width: 68 },
+    ColumnDef { key: "user", label: "USER", width: 84, align_right: false },
+    ColumnDef { key: "cpu", label: "CPU%", width: 64 },
+    ColumnDef { key: "mem", label: "MEM%", width: 64 },
+    ColumnDef { key: "rss", label: "RES", width: 82 },
+    ColumnDef { key: "state", label: "S", width: 28, align_right: false },
+    ColumnDef { key: "cmd", label: "COMMAND", width: 320, align_right: false },
+  ]

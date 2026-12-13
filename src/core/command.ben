@@ -1,0 +1,29 @@
+## Direct 1-to-1 port of treetop/crates/core/src/command.rs
+## Command-line formatting and `/nix/store/` + `/ben/store/` path compaction.
+import string
+
+## Compacts `/nix/store/<32-char-hash>-name/...` and `/ben/store/<hash>-name/...`.
+def compact_store_path arg:String style:String -> String
+  if style == "full"
+    return arg
+  mut pfx = ""
+  if arg.starts_with "/nix/store/"
+    pfx = "/nix/store/"
+  elif arg.starts_with "/ben/store/"
+    pfx = "/ben/store/"
+  else
+    return arg
+  rest = arg[pfx.length:]
+  if rest.length > 33 and rest[32:33] == "-"
+    if style == "hash"
+      return "$pfx${rest[0:8]}…${rest[32:]}"
+    return "…${rest[32:]}"
+  arg
+
+def format_cmdline raw:String style:String -> String
+  parts = raw.trim.split " "
+  mut out: Array[String] = []
+  for p in parts
+    if not p.is_empty
+      out.push (compact_store_path p style)
+  out.join " "

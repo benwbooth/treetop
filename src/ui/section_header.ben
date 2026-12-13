@@ -1,0 +1,16 @@
+## Direct 1-to-1 port of treetop/qml/SectionHeader.qml
+## Collapsible section header in system monospace font with real ▾/▸ chevron.
+import ui
+
+def render title:String summary:String open:bool=true toggle_action:String="" action_text:String="" right_action:String="" -> El
+  mut chev = "▸"
+  if open
+    chev = "▾"
+  ui.Row spacing=6 height=18 action=toggle_action
+    ui.Label "$chev $title" size=11 bold=true mono=true height=16 fg=(ui.rgb 235 235 240)
+    if not summary.is_empty
+      ui.Label summary size=10 mono=true height=16 flex=1 fg=(ui.rgb 146 152 162)
+    else
+      ui.Spacer 1
+    if not action_text.is_empty
+      ui.Label action_text size=10 bold=true mono=true height=16 fg=(ui.rgb 192 111 216) action=right_action

@@ -1,0 +1,152 @@
+## Auto-ported from theme.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+
+## Colours: the Qt app's dark palette (Breeze-like base, htop accents),
+## drawn in true colour, or the nearest of the 256 when the terminal can't.
+# use ratatui::style::Color
+# use std::sync::OnceLock
+# use treetop_core::format::Rgb
+# rs:theme.rs:8
+def TRUECOLOR -> OnceLock[bool]
+  OnceLock_new
+# rs:theme.rs:10
+def truecolor -> bool
+  TRUECOLOR.get_or_init fn ()
+    mut ct = (var "COLORTERM").unwrap_or_default.to_lower
+    (((ct.contains "truecolor" or ct.contains "24bit") or (var "TERM").is_ok_and (fn (t) = t.contains "direct" or (t == "xterm-kitty"))) or (var_os "KONSOLE_VERSION").is_some) or (var_os "WT_SESSION").is_some
+
+## An RGB colour as the terminal can show it.
+# rs:theme.rs:19
+def c rgb:Array[i64] -> Color
+  _tup0 = rgb.bytes
+  mut r = _tup0[0]
+  mut g = _tup0[1]
+  mut b = _tup0[2]
+  if truecolor
+    Color.Rgb r g b
+  else
+    Color.Indexed (nearest256 r g b)
+
+# rs:theme.rs:28
+def hex s:String -> Color
+  c (Rgb_hex s)
+
+# rs:theme.rs:32
+def nearest256 r:i64 g:i64 b:i64 -> i64
+  mut q = fn (v)
+    if v < 48
+      0
+    elif v < 115
+      1
+    else
+      (v - 35) / 40
+  _tup1 = [q r, q g, q b]
+  mut qr = _tup1[0]
+  mut qg = _tup1[1]
+  mut qb = _tup1[2]
+  mut lv = fn (i) = rs_compat.if_else (i == 0) 0 (55 + (i * 40))
+  mut cube = [lv qr, lv qg, lv qb]
+  mut avg = ((r + g) + b) / 3
+  mut gi = ((avg - 8).rs_compat.max_i64 0 / 10).rs_compat.min_i64 23
+  mut grey = 8 + (gi * 10)
+  mut d = fn (a) = ((a[0] - r).pow 2 + (a[1] - g).pow 2) + (a[2] - b).pow 2
+  if d [grey, grey, grey] < d cube
+    232 + gi
+  else
+    ((16 + (36 * qr)) + (6 * qg)) + qb
+
+# rs:theme.rs:46
+def BG -> String
+  "#202326"
+# rs:theme.rs:47
+def ALT -> String
+  "#24272b"
+# rs:theme.rs:48
+def TEXT -> String
+  "#fcfcfc"
+# rs:theme.rs:49
+def HIGHLIGHT -> String
+  "#3daee9"
+# rs:theme.rs:50
+def HIGHLIGHT_TEXT -> String
+  "#fcfcfc"
+# rs:theme.rs:51
+def GREEN -> String
+  "#43c96b"
+# rs:theme.rs:52
+def BLUE -> String
+  "#4f8fe0"
+# rs:theme.rs:53
+def RED -> String
+  "#e05a4f"
+# rs:theme.rs:54
+def YELLOW -> String
+  "#d6b23e"
+# rs:theme.rs:55
+def CYAN -> String
+  "#4fb3d9"
+# rs:theme.rs:56
+def MAGENTA -> String
+  "#c06fd8"
+# rs:theme.rs:57
+def ORANGE -> String
+  "#e0894f"
+# rs:theme.rs:58
+def PINK -> String
+  "#d070a8"
+## The process table's header bar.
+# rs:theme.rs:60
+def HEADER -> String
+  "#2e9e5b"
+# rs:theme.rs:61
+def HEADER_SORTED -> String
+  "#57c785"
+# rs:theme.rs:62
+def HEADER_HOVER -> String
+  "#3bb06b"
+# rs:theme.rs:63
+def HEADER_TEXT -> String
+  "#0d1a12"
+# rs:theme.rs:64
+def FOOTER_BG -> String
+  "#16261c"
+# rs:theme.rs:65
+def AGG -> String
+  "#56b6e0"
+# rs:theme.rs:66
+def TAG -> String
+  "#e0c14f"
+# rs:theme.rs:68
+def bg -> Color
+  hex BG
+
+# rs:theme.rs:71
+def text -> Color
+  hex TEXT
+
+## Text at `a` over the base (dim text, track colours).
+# rs:theme.rs:75
+def text_a a:f64 -> Color
+  c ((Rgb_hex TEXT).over (Rgb_hex BG) a)
+
+# rs:theme.rs:78
+def dim -> Color
+  text_a 0.55
+
+## `color` at `a` over the base.
+# rs:theme.rs:82
+def over_bg color:String a:f64 -> Color
+  c ((Rgb_hex color).over (Rgb_hex BG) a)
+
+# rs:theme.rs:85
+def over color:Array[i64] under:Array[i64] a:f64 -> Color
+  c (color.over under a)
+
+# rs:theme.rs:88
+def track -> Color
+  text_a 0.07
+

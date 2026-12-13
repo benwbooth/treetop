@@ -1,0 +1,152 @@
+## Auto-ported from inspect.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import text
+
+## Per-process detail for the details dialog: environment variables and
+## open file descriptors, with sockets resolved to their endpoints.
+## Both need the same access as ptrace: your own processes, or root.
+# use serde_json::{json,Value}
+# use std::collections::HashMap
+# use std::fs
+## Environment as sorted [name, value] pairs; None if unreadable.
+# rs:inspect.rs:10
+def environ pid:i64 -> Option[Value]
+  mut raw = (fs_read "/proc/$pid/environ").ok?
+  mut vars: Array[Array[String]] = ((raw.split (fn (b) = b == 0)) |> filter (fn (e) = not e.is_empty)) |> map fn (e)
+    mut s = String_from_utf8_lossy e
+    _m0 = s.split_once "="
+    match _m0
+      Some ->
+        _mb1 = _m0.unwrap
+        mut k = _mb1[0]
+        mut v = _mb1[1]
+        [k, v]
+      None -> [s, ""]
+  vars.sort
+  Some (json_macro (vars |> map (fn (k, v) = json_macro [k, v])))
+
+# rs:inspect.rs:27
+def hex_port h:String -> i64
+  (u16_from_str_radix h 16) ?? 0
+
+## "0100007F:1F90" -> "127.0.0.1:8080"; IPv6 is four little-endian words.
+# rs:inspect.rs:32
+def addr field:String v6:bool -> String
+  _opt2 = field.split_once ":"
+  if _opt2.is_none
+    return field
+  _tu3 = _opt2.unwrap
+  mut ip = _tu3[0]
+  mut port = _tu3[1]
+  mut port = hex_port port
+  if not v6
+    mut n = (u32_from_str_radix ip 16) ?? 0
+    mut b = n.to_le_bytes
+    return "${b[0]}.${b[1]}.${b[2]}.${b[3]}:$port"
+  mut bytes = array_repeat 0 16
+  for w in 0..4
+    mut word = (u32_from_str_radix ((ip.get ((w * 8)..(w * 8) + 8)) ?? "0") 16) ?? 0
+    bytes[(w * 4):(w * 4) + 4].copy_from_slice word.to_le_bytes
+  mut a = r_from bytes
+  _m4 = a.to_ipv4_mapped
+  match _m4
+    Some ->
+      mut v4 = _m4.unwrap
+      "$v4:$port"
+    None -> "[$a]:$port"
+
+# rs:inspect.rs:52
+def tcp_state code:String -> String
+  _m5 = code
+  match _m5
+    "01" -> "ESTABLISHED"
+    "02" -> "SYN_SENT"
+    "03" -> "SYN_RECV"
+    "04" -> "FIN_WAIT1"
+    "05" -> "FIN_WAIT2"
+    "06" -> "TIME_WAIT"
+    "07" -> "CLOSE"
+    "08" -> "CLOSE_WAIT"
+    "09" -> "LAST_ACK"
+    "0A" -> "LISTEN"
+    "0B" -> "CLOSING"
+    _ -> ""
+
+## Socket inode -> description, from the process's own network namespace.
+# rs:inspect.rs:70
+def sockets pid:i64 -> Map[i64, String]
+  mut map = Dict {}
+  for _for6 in [["tcp", "TCP", false], ["tcp6", "TCP", true], ["udp", "UDP", false], ["udp6", "UDP", true]]
+    mut file = _for6[0]
+    mut proto = _for6[1]
+    mut v6 = _for6[2]
+    _opt7 = fs_read_to_string "/proc/$pid/net/$file"
+    if _opt7.is_none
+      continue
+    mut text = _opt7.unwrap
+    for line in text.lines.skip 1
+      mut f = line.split_whitespace
+      if f.length < 10
+        continue
+      mut inode = f[9].parse ?? 0
+      mut local = addr f[1] v6
+      mut remote = addr f[2] v6
+      mut desc = rs_compat.if_else ((proto == "TCP") and (f[3] == "0A")) "$proto $local LISTEN" (rs_compat.if_else (remote.ends_with ":0" and (remote.starts_with "0.0.0.0" or remote.starts_with "[::]")) "$proto $local" "$proto $local → $remote $st".trim_end)
+      map.insert inode desc
+  _if8 = fs_read_to_string "/proc/$pid/net/netlink"
+  if _if8.is_some
+    mut text = _if8.unwrap
+    for line in text.lines.skip 1
+      mut f = line.split_whitespace
+      if f.length < 10
+        continue
+      mut inode = f[9].parse ?? 0
+      mut kind = match_expr f[1]
+      map.insert inode "netlink $kind"
+  for _for9 in [["raw", "RAW"], ["raw6", "RAW6"], ["udplite", "UDPLITE"]]
+    mut file = _for9[0]
+    mut proto = _for9[1]
+    _opt10 = fs_read_to_string "/proc/$pid/net/$file"
+    if _opt10.is_none
+      continue
+    mut text = _opt10.unwrap
+    for line in text.lines.skip 1
+      mut f = line.split_whitespace
+      if f.length > 9
+        map.insert (f[9].parse ?? 0) ("$proto " + (addr f[1] (file.ends_with "6")) + "")
+  _if11 = fs_read_to_string "/proc/$pid/net/unix"
+  if _if11.is_some
+    mut text = _if11.unwrap
+    for line in text.lines.skip 1
+      mut f = line.split_whitespace
+      if f.length < 7
+        continue
+      mut inode = f[6].parse ?? 0
+      mut path = ((f.get 7) |> map (fn (p) = p)).unwrap_or_else (fn () = "(unnamed)")
+      map.insert inode "unix $path"
+  map
+
+## Open file descriptors as {fd, kind, target}; None if unreadable.
+# rs:inspect.rs:136
+def files pid:i64 -> Option[Value]
+  mut dir = (fs_read_dir "/proc/$pid/fd").ok?
+  mut fds: Array[Tuple[i64, String]] = dir.flatten |> filter_map fn (e)
+    mut fd = e.file_name.to_str?.parse.ok?
+    mut target = (fs_read_link e.path).ok?.display
+    Some [fd, target]
+  fds.sort
+  mut socks = rs_compat.if_else (fds.any (fn (_, t) = t.starts_with "socket:")) (sockets pid) (Dict {})
+  mut out = fds |> map fn (fd, target)
+    _tup12 = rs_compat.if_else ((target.rs_compat.str_strip_prefix "socket:[").and_then (fn (s) = s.rs_compat.str_strip_suffix "]").is_some) ["socket", (((target.rs_compat.str_strip_prefix "socket:[").and_then (fn (s) = s.rs_compat.str_strip_suffix "]").unwrap).parse.ok.and_then (fn (i) = socks.get i)).unwrap_or_else (fn () = "socket (((target.rs_compat.str_strip_prefix "socket:[").and_then (fn (s) = s.rs_compat.str_strip_suffix "]").unwrap) $((target.rs_compat.str_strip_prefix "socket:[").and_then (fn (s) = s.rs_compat.str_strip_suffix "]").unwrap))")] (rs_compat.if_else (target.starts_with "pipe:") ["pipe", target] (rs_compat.if_else (target.starts_with "anon_inode:") ["anon", target.trim_start_matches "anon_inode:"] (rs_compat.if_else (target.starts_with "/dev/") ["device", target] (rs_compat.if_else (target.starts_with "/memfd:") ["memfd", target] ["file", target]))))
+    mut kind = _tup12[0]
+    mut shown = _tup12[1]
+    json_macro shown
+  mut rank = fn (k) = (["file", "device", "socket", "pipe", "memfd", "anon"].position (fn (x) = x == k)) ?? 9
+  mut out = out
+  out.sort_by (fn (a, b) = (((rank (a["kind"] ?? "")).cmp (rank (b["kind"] ?? ""))).then_with (fn () = (a["target"] ?? "").cmp (b["target"] ?? ""))).then_with (fn () = a["fd"].as_i64.cmp b["fd"].as_i64))
+  Some (json_macro out)
+

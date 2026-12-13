@@ -1,0 +1,6 @@
+## Direct 1-to-1 port of treetop/qml/Sparkline.qml
+## Multi-point filled history graph (supports single-series & mirrored dual-series).
+import ui
+
+def render series:String height:i64=38 max_val:i64=100 mirrored:bool=false fg:Color=(ui.rgb 67 201 107) fg2:Color=(ui.rgb 224 137 79) -> El
+  ui.Sparkline series height=height max_val=max_val mirrored=mirrored fg=fg fg2=fg2

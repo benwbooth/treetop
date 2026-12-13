@@ -1,0 +1,152 @@
+## Auto-ported from configGeneral.qml via ben-port (QML -> BenUI).
+import ui
+
+# qml_import QtQuick
+# qml_import QtQuick . Controls as QQC2
+# qml_import QtQuick . Layouts
+# qml_import org . kde . kirigami as Kirigami
+# qml_import org . kde . kcmutils as KCM
+# qml:configGeneral.qml:7 (KCM.SimpleKCM)
+ui.KCM.SimpleKCM
+  mut cfg_showCpu: Any = showCpu.checked
+  mut cfg_showMemory: Any = showMemory.checked
+  mut cfg_showGpu: Any = showGpu.checked
+  mut cfg_showVram: Any = showVram.checked
+  mut cfg_hideIdleGpus: Any = hideIdle.checked
+  mut cfg_hideIdleGpusDefault: bool = None
+  mut cfg_showVramDefault: bool = None
+  mut cfg_hiddenGpus: Any = []
+  mut cfg_showDisk: Any = showDisk.checked
+  mut cfg_diskMode: String = "usage"
+  mut cfg_diskSensor: Any = diskSensor.text
+  mut cfg_showNetwork: Any = showNetwork.checked
+  mut cfg_showTemps: Any = showTemps.checked
+  mut cfg_showTempsDefault: bool = None
+  mut cfg_showGraphs: Any = showGraphs.checked
+  mut cfg_colorLabels: Any = colorLabels.checked
+  mut cfg_valuesInside: Any = valuesInside.checked
+  mut cfg_valuesInsideDefault: bool = None
+  mut cfg_labels: String = "vertical"
+  mut cfg_labelsDefault: String = None
+  mut cfg_graphWidth: Any = graphWidth.value
+  mut cfg_updateInterval: Any = interval.value
+  mut cfg_showCpuDefault: bool = None
+  mut cfg_showMemoryDefault: bool = None
+  mut cfg_showGpuDefault: bool = None
+  mut cfg_hiddenGpusDefault: Any = None
+  mut cfg_showDiskDefault: bool = None
+  mut cfg_diskModeDefault: String = None
+  mut cfg_diskSensorDefault: String = None
+  mut cfg_showNetworkDefault: bool = None
+  mut cfg_showGraphsDefault: bool = None
+  mut cfg_colorLabelsDefault: bool = None
+  mut cfg_graphWidthDefault: i64 = None
+  mut cfg_updateIntervalDefault: i64 = None
+  # qml:configGeneral.qml:36
+  def setGpu i:Any shown:Any -> Any
+    { const h = cfg_hiddenGpus.filter(x => x != = String(i)) if(!shown) h.push(String(i)) cfg_hiddenGpus = h }
+  # qml:configGeneral.qml:42 (Kirigami.FormLayout)
+  ui.Kirigami.FormLayout
+    # qml:configGeneral.qml:43 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = showCpu
+      Kirigami.FormData.label = i18n("Show:")
+      text = i18n("CPU")
+    # qml:configGeneral.qml:44 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = showMemory
+      text = i18n("Memory")
+    # qml:configGeneral.qml:45 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = showGpu
+      text = i18n("GPU")
+    # qml:configGeneral.qml:46 (Repeater)
+    ui.List
+      model = 4
+      # qml:configGeneral.qml:48 (QQC2.CheckBox)
+      ui.QQC2.CheckBox
+        visible = showGpu.checked
+        text = i18n("   GPU %1", index + 1)
+        checked = cfg_hiddenGpus.indexOf(String(index)) < 0
+        onToggled = setGpu(index, checked)
+    # qml:configGeneral.qml:55 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = showVram
+      visible = showGpu.checked
+      text = i18n("   GPU memory (VRAM)")
+    # qml:configGeneral.qml:56 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = hideIdle
+      visible = showGpu.checked
+      text = i18n("   Hide GPUs that are idle (not the one driving the display)")
+    # qml:configGeneral.qml:57 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = showDisk
+      text = i18n("Disk")
+    # qml:configGeneral.qml:58 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = showNetwork
+      text = i18n("Network")
+    # qml:configGeneral.qml:59 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = showTemps
+      text = i18n("Temperatures (CPU and GPU)")
+    # qml:configGeneral.qml:61 (Item)
+    ui.Box
+      Kirigami.FormData.isSection = true
+    # qml:configGeneral.qml:63 (QQC2.ComboBox)
+    ui.QQC2.ComboBox
+      Kirigami.FormData.label = i18n("Disk shows:")
+      model = [i18n("Space used"), i18n("Read + write speed")]
+      currentIndex = cfg_diskMode == = "io" ? 1 : 0
+      onActivated = cfg_diskMode = currentIndex == = 1 ? "io" : "usage"
+    # qml:configGeneral.qml:69 (QQC2.TextField)
+    ui.QQC2.TextField
+      id = diskSensor Kirigami.
+      FormData.label = i18n("Space sensor:")
+      enabled = cfg_diskMode != = "io"
+      placeholderText = "disk/all/usedPercent" QQC2.
+      ToolTip.text = i18n("A ksystemstats sensor id, e.g. disk/all/usedPercent for all disks, or disk/<id>/usedPercent for one (see 'kstatsviewer --list').") QQC2.
+      ToolTip.visible = hovered
+    # qml:configGeneral.qml:78 (Item)
+    ui.Box
+      Kirigami.FormData.isSection = true
+    # qml:configGeneral.qml:80 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = showGraphs
+      Kirigami.FormData.label = i18n("Look:")
+      text = i18n("History graphs")
+    # qml:configGeneral.qml:81 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = colorLabels
+      text = i18n("Coloured labels")
+    # qml:configGeneral.qml:82 (QQC2.CheckBox)
+    ui.QQC2.CheckBox
+      id = valuesInside
+      text = i18n("Values inside the graphs (compact)")
+    # qml:configGeneral.qml:83 (QQC2.ComboBox)
+    ui.QQC2.ComboBox
+      Kirigami.FormData.label = i18n("Labels:")
+      model = [i18n("Sideways (CPU written vertically)"), i18n("Stacked (C over P over U, letters upright)"), i18n("One letter (C, M, G…)"), i18n("Full (CPU, MEM…)"), i18n("None (colours only)")]
+      keys: Any = ["vertical", "stacked", "short", "full", "none"]
+      currentIndex = Math.max(0, keys.indexOf(cfg_labels))
+      onActivated = cfg_labels = keys[currentIndex]
+    # qml:configGeneral.qml:90 (RowLayout)
+    ui.Row
+      Kirigami.FormData.label = i18n("Graph width:")
+      # qml:configGeneral.qml:92 (QQC2.Slider)
+      ui.QQC2.Slider
+        id = graphWidth
+        from = 50
+        to = 250
+        stepSize = 10
+      # qml:configGeneral.qml:93 (QQC2.Label)
+      ui.QQC2.Label
+        text = graphWidth.value + "%"
+    # qml:configGeneral.qml:95 (QQC2.SpinBox)
+    ui.QQC2.SpinBox
+      id = interval Kirigami.
+      FormData.label = i18n("Update every (ms):")
+      from = 250
+      to = 10000
+      stepSize = 250

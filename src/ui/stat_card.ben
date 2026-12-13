@@ -1,0 +1,18 @@
+## Direct 1-to-1 port of treetop/qml/StatCard.qml
+## Summary metric card in system monospace font with accent color and real Sparkline.
+import ui
+import ui_sparkline
+
+def render title:String value:String detail:String series:String accent:Color max_val:i64=100 mirrored:bool=false accent2:Color=(ui.rgb 224 137 79) action:String="" hide_action:String="" -> El
+  mut h_ch: Array[El] = [
+    ui.Label title size=11 bold=true mono=true height=16 fg=accent,
+    ui.Label value size=12 bold=true mono=true height=16 flex=1 align=2 fg=(ui.rgb 242 242 246),
+  ]
+  if not hide_action.is_empty
+    h_ch.push (ui.Label "▾" size=12 mono=true width=16 height=16 align=1 fg=(ui.rgb 176 168 188) action=hide_action)
+  card_ch: Array[El] = [
+    ui.Row spacing=6 height=18 children=h_ch,
+    ui.Label detail size=10 mono=true height=14 fg=(ui.rgb 156 162 172),
+    ui_sparkline.render series height=34 max_val=max_val mirrored=mirrored fg=accent fg2=accent2,
+  ]
+  ui.Card pad=8 spacing=3 flex=1 radius=8 bg=(ui.rgb 34 37 42) border=(ui.rgba accent.r accent.g accent.b 140) action=action children=card_ch

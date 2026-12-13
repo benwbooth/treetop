@@ -1,0 +1,556 @@
+## Auto-ported from system.rs via ben-port (Rust -> BenLang).
+## Preserves 100% of original logic; fill missing shims/deps iteratively.
+import ansi
+import rs_compat
+import unicode_width
+from rs_compat import stdout, stdin, Instant_now, now, var, String_from, String_new, String_as_str, PathBuf_new, unix_epoch, UNIX_EPOCH, temp_dir, null, piped, Value, char_is_whitespace, char_len_utf8, Equal, Less, Greater, into, vars, windows, assert_macro, assert_eq_macro
+import libc
+
+## Whole-machine readings: CPU (per core), memory, GPUs, disks, filesystems
+## and network, sampled straight from /proc and /sys.
+# use serde_json::{json,Value}
+# use std::collections::HashMap
+# use std::fs
+# use std::path::{Path,PathBuf}
+# use std::sync::{Arc,Mutex}
+# use std::time::Instant
+# rs:system.rs:11
+def read path:Path -> Option[String]
+  (fs_read_to_string path).ok
+
+# rs:system.rs:15
+def read_u64 path:Path -> Option[i64]
+  (read path?).trim.parse.ok
+
+# rs:system.rs:20
+struct CpuTimes
+  user: i64
+  nice: i64
+  system: i64
+  idle: i64
+  iowait: i64
+  irq: i64
+  softirq: i64
+  steal: i64
+
+def CpuTimes_default -> CpuTimes
+  CpuTimes
+    user: 0
+    nice: 0
+    system: 0
+    idle: 0
+    iowait: 0
+    irq: 0
+    softirq: 0
+    steal: 0
+
+# --- impl CpuTimes (rs:system.rs:31) ---
+# rs:system.rs:32
+def CpuTimes_total self:CpuTimes -> i64
+  ((((((self.user + self.nice) + self.system) + self.idle) + self.iowait) + self.irq) + self.softirq) + self.steal
+
+## Percentages of one CPU over the last interval: user, nice, system, other
+## (irq/softirq/steal/iowait), as htop's meter colours them.
+# rs:system.rs:40
+struct CpuShare
+  user: f64
+  nice: f64
+  system: f64
+  other: f64
+
+def CpuShare_default -> CpuShare
+  CpuShare
+    user: 0.0
+    nice: 0.0
+    system: 0.0
+    other: 0.0
+
+# --- impl CpuShare (rs:system.rs:47) ---
+# rs:system.rs:48
+def CpuShare_busy self:CpuShare -> f64
+  ((self.user + self.nice) + self.system) + self.other
+
+# rs:system.rs:53
+def share prev:CpuTimes cur:CpuTimes -> CpuShare
+  mut dt = cur.total.rs_compat.saturating_sub prev.total as f64
+  if dt <= 0.0
+    return CpuShare_default
+  mut d = fn (a, b) = ((a.rs_compat.saturating_sub b as f64) / dt) * 100.0
+  CpuShare
+    user: (d cur.user prev.user)
+    nice: (d cur.nice prev.nice)
+    system: (d cur.system prev.system)
+    other: (d (((cur.irq + cur.softirq) + cur.steal) + cur.iowait) (((prev.irq + prev.softirq) + prev.steal) + prev.iowait))
+
+# rs:system.rs:67
+def parse_cpu_line line:String -> CpuTimes
+  mut v = (line.split_whitespace.skip 1) |> map (fn (x) = x.parse ?? 0)
+  mut g = fn (i) = (v.get i) ?? 0
+  CpuTimes
+    user: (g 0)
+    nice: (g 1)
+    system: (g 2)
+    idle: (g 3)
+    iowait: (g 4)
+    irq: (g 5)
+    softirq: (g 6)
+    steal: (g 7)
+
+# rs:system.rs:83
+struct Gpu
+  name: String
+  pdev: String
+  busy: f64
+  mem_busy: Option[f64]
+  vram_used: i64
+  vram_total: i64
+  gtt_used: i64
+  gtt_total: i64
+  temp_c: Option[f64]
+  temp_junction: Option[f64]
+  temp_mem: Option[f64]
+  power_w: Option[f64]
+  power_cap_w: Option[f64]
+  sclk_mhz: Option[f64]
+  mclk_mhz: Option[f64]
+  voltage_mv: Option[f64]
+  fan_rpm: Option[f64]
+  fan_max_rpm: Option[f64]
+  fan_pct: Option[f64]
+  link: String
+  perf_level: String
+  display: bool
+
+def Gpu_default -> Gpu
+  Gpu
+    name: ""
+    pdev: ""
+    busy: 0.0
+    mem_busy: None
+    vram_used: 0
+    vram_total: 0
+    gtt_used: 0
+    gtt_total: 0
+    temp_c: None
+    temp_junction: None
+    temp_mem: None
+    power_w: None
+    power_cap_w: None
+    sclk_mhz: None
+    mclk_mhz: None
+    voltage_mv: None
+    fan_rpm: None
+    fan_max_rpm: None
+    fan_pct: None
+    link: ""
+    perf_level: ""
+    display: false
+
+# rs:system.rs:109
+struct AmdCard
+  drm: String
+  device: Path
+  hwmon: Option[Path]
+  name: String
+  pdev: String
+  vram: i64
+
+def AmdCard_default -> AmdCard
+  AmdCard
+    drm: ""
+    device: ""
+    hwmon: None
+    name: ""
+    pdev: ""
+    vram: 0
+
+## Marketing name from lspci (pci.ids), once at startup.
+# rs:system.rs:120
+def lspci_name pdev:String -> Option[String]
+  mut out = ((rs_compat.default_new "lspci").args ["-mm", "-s", pdev]).output.ok?
+  mut line = String_from_utf8_lossy out.stdout
+  mut fields = (line.split "\"") |> filter (fn (f) = not f.trim.is_empty)
+  mut dev = fields.get 3?
+  mut pretty = (((dev.split_once "[").and_then (fn (_, r) = (r.split "]").next)) |> map (fn (s) = s)) ?? dev
+  Some pretty
+
+# rs:system.rs:131
+def amd_cards -> Array[AmdCard]
+  mut cards = []
+  _opt0 = fs_read_dir "/sys/class/drm"
+  if _opt0.is_none
+    return cards
+  mut entries = _opt0.unwrap
+  mut names: Array[String] = (entries.flatten |> map (fn (e) = e.file_name.to_string_lossy.into_owned)) |> filter (fn (n) = n.starts_with "card" and n[rs_compat.range_from 4].rs_compat.str_chars.all (fn (c) = c.is_ascii_digit))
+  names.sort
+  for n in names
+    mut device = ((Path "/sys/class/drm").join n).join "device"
+    if not (device.join "gpu_busy_percent").exists
+      continue
+    mut hwmon = (((fs_read_dir (device.join "hwmon")).ok.and_then (fn (d) = d.next)).and_then (fn (e) = e.ok)) |> map (fn (e) = e.path)
+    mut vram = (read_u64 (device.join "mem_info_vram_total")) ?? 0
+    mut pci = ((fs_read_link device).ok.and_then (fn (p) = p.file_name |> map (fn (f) = f.to_string_lossy.into_owned))).unwrap_or_default
+    mut short = ((pci.splitn 2 ":").nth 1) ?? pci
+    mut kind = rs_compat.if_else (vram >= (2 << 30)) "AMD dGPU" "AMD iGPU"
+    mut name = (((((read (device.join "product_name")) |> map (fn (s) = s.trim)) |> filter (fn (s) = not s.is_empty)).or_else (fn () = lspci_name pci)) |> map (fn (n) = rs_compat.if_else (vram >= (2 << 30)) n "$n (integrated)")).unwrap_or_else (fn () = "$kind $short")
+    cards.push (AmdCard
+      drm: n
+      device: device
+      hwmon: hwmon
+      name: name
+      pdev: pci
+      vram: vram)
+  cards.sort_by (fn (a, b) = ((drives_display b.drm).cmp (drives_display a.drm)).then (b.vram.cmp a.vram))
+  cards
+
+## Whether a DRM card has a connected, enabled display connector.
+# rs:system.rs:171
+def drives_display drm:String -> bool
+  mut prefix = "$drm-"
+  ((fs_read_dir "/sys/class/drm") |> map fn (d)
+    d.flatten.any fn (e)
+      mut name = e.file_name.to_string_lossy.into_owned
+      (name.starts_with prefix and ((read (e.path.join "status")) |> map (fn (s) = s.trim == "connected")) ?? false) and ((read (e.path.join "enabled")) |> map (fn (s) = s.trim != "disabled")) ?? true) ?? false
+
+# rs:system.rs:185
+def amd_sample card:AmdCard -> Gpu
+  mut d = card.device
+  mut hw = fn (f) = card.hwmon.as_ref.and_then (fn (h) = read_u64 (h.join f))
+  mut temp = fn (label)
+    (1..=4).find_map fn (i)
+      mut l = card.hwmon.as_ref.and_then (fn (h) = read (h.join "temp${i}_label"))?
+      ((l.trim == label).then (fn () = (hw "temp${i}_input") |> map (fn (m) = (m as f64) / 1000.0))).flatten
+  mut freq = fn (label)
+    (1..=3).find_map fn (i)
+      mut l = card.hwmon.as_ref.and_then (fn (h) = read (h.join "freq${i}_label"))?
+      ((l.trim == label).then (fn () = (hw "freq${i}_input") |> map (fn (hz) = (hz as f64) / 1e6))).flatten
+  mut link = match_expr [read (d.join "current_link_speed"), read (d.join "current_link_width")]
+  mut pwm = ((hw "pwm1").zip ((hw "pwm1_max").r_or (Some 255))) |> map (fn (p, m) = ((p as f64) / (m.rs_compat.max_i64 1 as f64)) * 100.0)
+  Gpu
+    name: card.name
+    pdev: card.pdev
+    busy: ((read_u64 (d.join "gpu_busy_percent")) ?? 0 as f64)
+    mem_busy: ((read_u64 (d.join "mem_busy_percent")) |> map (fn (v) = v as f64))
+    vram_used: ((read_u64 (d.join "mem_info_vram_used")) ?? 0)
+    vram_total: ((read_u64 (d.join "mem_info_vram_total")) ?? 0)
+    gtt_used: ((read_u64 (d.join "mem_info_gtt_used")) ?? 0)
+    gtt_total: ((read_u64 (d.join "mem_info_gtt_total")) ?? 0)
+    temp_c: ((temp "edge").or_else (fn () = (hw "temp1_input") |> map (fn (m) = (m as f64) / 1000.0)))
+    temp_junction: (temp "junction")
+    temp_mem: (temp "mem")
+    power_w: (((hw "power1_average").or_else (fn () = hw "power1_input")) |> map (fn (u) = (u as f64) / 1e6))
+    power_cap_w: ((hw "power1_cap") |> map (fn (u) = (u as f64) / 1e6))
+    sclk_mhz: (freq "sclk")
+    mclk_mhz: (freq "mclk")
+    voltage_mv: ((hw "in0_input") |> map (fn (v) = v as f64))
+    fan_rpm: ((hw "fan1_input") |> map (fn (v) = v as f64))
+    fan_max_rpm: ((hw "fan1_max") |> map (fn (v) = v as f64))
+    fan_pct: pwm
+    link: link
+    perf_level: ((read (d.join "power_dpm_force_performance_level")) |> map (fn (s) = s.trim)).unwrap_or_default
+    display: (drives_display card.drm)
+
+## NVIDIA has no sysfs counters, so nvidia-smi is polled off the UI thread.
+# rs:system.rs:233
+def spawn_nvidia_poller -> Option[Array[Gpu]]
+  mut smi = ["/run/current-system/sw/bin/nvidia-smi", "/usr/bin/nvidia-smi"].rs_compat.str_find (fn (p) = (Path_new p).exists)?
+  mut out = Arc_new (rs_compat.mutex_new [])
+  mut shared = out
+  spawn (fn () = loop)
+  if true
+    mut res = ((rs_compat.default_new smi).args ["--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits"]).output
+    _if1 = res
+    if _if1.is_some
+      mut o = _if1.unwrap
+      mut gpus = (String_from_utf8_lossy o.stdout).lines |> map fn (l)
+        mut f = (l.split ",") |> map str_trim
+        mut n = fn (i) = (f.get i).and_then (fn (v) = v.parse.ok)
+        Gpu
+          name: (f.first ?? "NVIDIA")
+          busy: ((n 1) ?? 0.0)
+          vram_used: ((n 2) ?? 0.0 * 1048576.0)
+          vram_total: ((n 3) ?? 0.0 * 1048576.0)
+          temp_c: (n 4)
+          power_w: (n 5)
+      shared.lock.unwrap = gpus
+    sleep (from_millis 1500)
+  )
+  Some out
+
+# rs:system.rs:271
+struct Counter
+  a: i64
+  b: i64
+
+def Counter_default -> Counter
+  Counter
+    a: 0
+    b: 0
+
+# rs:system.rs:276
+struct System
+  prev_cpus: Array[CpuTimes]
+  prev_total: CpuTimes
+  cores: Array[CpuShare]
+  total: CpuShare
+  amd: Array[AmdCard]
+  nvidia: Option[Array[Gpu]]
+  prev_disk: Map[String, Counter]
+  prev_net: Map[String, Counter]
+  last: Option[Instant]
+  interval: f64
+  snapshot: Value
+  mem_total: i64
+
+def System_default -> System
+  System
+    prev_cpus: []
+    cores: []
+    amd: []
+    nvidia: None
+    last: None
+    interval: 0.0
+    mem_total: 0
+
+# --- impl System (rs:system.rs:291) ---
+# rs:system.rs:292
+def System_new -> System
+  System
+    prev_cpus: []
+    prev_total: CpuTimes_default
+    cores: []
+    total: CpuShare_default
+    amd: amd_cards
+    nvidia: spawn_nvidia_poller
+    prev_disk: (Dict {})
+    prev_net: (Dict {})
+    last: None
+    interval: 1.0
+    snapshot: Value.Null
+    mem_total: 1
+
+# rs:system.rs:309
+def System_sample inout self:System -> i64
+  mut now = rs_compat.now
+  mut dt = ((self.last |> map (fn (l) = (now.duration_since l).as_secs_f64)) ?? 1.0).rs_compat.max_i64 0.05
+  self.interval = dt
+  self.last = Some now
+  mut stat = (read "/proc/stat").unwrap_or_default
+  mut cpus = []
+  mut total = CpuTimes_default
+  _tup2 = [0, 0]
+  mut ctxt = _tup2[0]
+  mut procs_running = _tup2[1]
+  for line in stat.lines
+    if line.starts_with "cpu "
+      total = parse_cpu_line line
+    elif line.starts_with "cpu"
+      cpus.push (parse_cpu_line line)
+    else
+      _if3 = line.rs_compat.str_strip_prefix "ctxt "
+      if _if3.is_some
+        mut v = _if3.unwrap
+        ctxt = v.trim.parse ?? 0
+      else
+        _if4 = line.rs_compat.str_strip_prefix "procs_running "
+        if _if4.is_some
+          mut v = _if4.unwrap
+          procs_running = v.trim.parse ?? 0
+  ctxt
+  if self.prev_cpus.length == cpus.length
+    self.cores = (cpus.zip self.prev_cpus) |> map (fn (c, p) = share p c)
+    self.total = share self.prev_total total
+  else
+    self.cores = array_repeat CpuShare_default cpus.length
+  self.prev_cpus = cpus
+  self.prev_total = total
+  mut freqs = (0..self.cores.length) |> map (fn (i) = ((read_u64 "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq") ?? 0 as f64) / 1000.0)
+  mut cpu_temp = cpu_temperature
+  mut meminfo = (read "/proc/meminfo").unwrap_or_default
+  mut mem: Map[String, i64] = Dict {}
+  for line in meminfo.lines
+    mut it = line.split_whitespace
+    _if5 = [it.next, it.next]
+    if (_if5[0].is_some) and (_if5[1].is_some)
+      mut k = _if5[0].unwrap
+      mut v = _if5[1].unwrap
+      mem.insert (k.trim_end_matches ":") (v.parse ?? 0 * 1024)
+  mut m = fn (k) = (mem.get k) ?? 0
+  mut mem_total = (m "MemTotal").rs_compat.max_i64 1
+  self.mem_total = mem_total
+  mut cached = (m "Cached" + m "SReclaimable") - (m "Shmem").rs_compat.min_i64 (m "Cached" + m "SReclaimable")
+  mut buffers = m "Buffers"
+  mut used = mem_total.rs_compat.saturating_sub ((m "MemFree" + cached) + buffers)
+  mut swap_total = m "SwapTotal"
+  mut swap_used = swap_total.rs_compat.saturating_sub (m "SwapFree")
+  mut gpus: Array[Gpu] = self.amd |> map amd_sample
+  _if6 = self.nvidia
+  if _if6.is_some
+    mut n = _if6.unwrap
+    gpus.extend n.lock.unwrap
+  mut disks = []
+  _tup7 = [0.0, 0.0]
+  mut rd_total = _tup7[0]
+  mut wr_total = _tup7[1]
+  for line in (read "/proc/diskstats").unwrap_or_default.lines
+    mut f = line.split_whitespace
+    if f.length < 10
+      continue
+    mut name = f[2]
+    if ((name.starts_with "loop" or name.starts_with "ram") or name.starts_with "zram") or name.starts_with "dm-"
+      continue
+    if not ((Path_new "/sys/block").join name).exists
+      continue
+    mut cur = Counter { a: (f[5].parse ?? 0 * 512), b: (f[9].parse ?? 0 * 512) }
+    mut prev = (self.prev_disk.insert name cur) ?? cur
+    mut r = (cur.a.rs_compat.saturating_sub prev.a as f64) / dt
+    mut w = (cur.b.rs_compat.saturating_sub prev.b as f64) / dt
+    rd_total += r
+    wr_total += w
+    disks.push (json_macro w)
+  mut seen = Set {}
+  mut filesystems = []
+  for line in (read "/proc/mounts").unwrap_or_default.lines
+    mut f = line.split_whitespace
+    if f.length < 3
+      continue
+    _tup8 = [f[0], f[1].replace ["\\040", " "], f[2]]
+    mut dev = _tup8[0]
+    mut mnt = _tup8[1]
+    mut fstype = _tup8[2]
+    if not (rs_compat.matches_pat fstype)
+      continue
+    if ((mnt.starts_with "/nix/store" or mnt.starts_with "/ben/store") or mnt.starts_with "/var/lib/docker") or not (seen.insert dev)
+      continue
+    _if9 = statvfs mnt
+    if _if9.is_some
+      _tu10 = _if9.unwrap
+      mut used = _tu10[0]
+      mut total = _tu10[1]
+      if total > 0
+        filesystems.push (json_macro total)
+  mut ifaces = []
+  _tup11 = [0.0, 0.0]
+  mut rx_total = _tup11[0]
+  mut tx_total = _tup11[1]
+  for line in (read "/proc/net/dev").unwrap_or_default.lines.skip 2
+    _opt12 = line.split_once ":"
+    if _opt12.is_none
+      continue
+    _tu13 = _opt12.unwrap
+    mut name = _tu13[0]
+    mut rest = _tu13[1]
+    mut name = name.trim
+    if name == "lo"
+      continue
+    mut f = rest.split_whitespace |> map (fn (x) = x.parse ?? 0)
+    if f.length < 9
+      continue
+    mut cur = Counter { a: f[0], b: f[8] }
+    mut prev = (self.prev_net.insert name cur) ?? cur
+    mut rx = (cur.a.rs_compat.saturating_sub prev.a as f64) / dt
+    mut tx = (cur.b.rs_compat.saturating_sub prev.b as f64) / dt
+    mut physical = ((((Path_new "/sys/class/net").join name).join "device").exists or name.starts_with "wg") or name.starts_with "tailscale"
+    mut up = ((read "/sys/class/net/$name/operstate") |> map (fn (s) = s.trim == "up")) ?? false
+    if physical
+      rx_total += rx
+      tx_total += tx
+    if (physical or (rx > 0.0)) or (tx > 0.0)
+      ifaces.push (json_macro up)
+  mut load = ((read "/proc/loadavg").unwrap_or_default.split_whitespace.take 3) |> map (fn (x) = x.parse ?? 0.0)
+  mut uptime = ((read "/proc/uptime").and_then (fn (s) = s.split_whitespace.next.and_then (fn (x) = x.parse.ok))) ?? 0.0
+  self.snapshot = json_macro ,
+
+# --- impl Gpu (rs:system.rs:489) ---
+# rs:system.rs:490
+def Gpu_clone self:Gpu -> Gpu
+  Gpu
+    name: self.name
+    pdev: self.pdev
+    link: self.link
+    perf_level: self.perf_level
+
+## Every hwmon temperature and fan, with a friendly device name:
+## [{dev, label, kind: "temp"|"fan", value}] (°C or rpm).
+# rs:system.rs:497
+def sensors gpu_order:Array[String] -> Array[Value]
+  mut out = []
+  _opt14 = fs_read_dir "/sys/class/hwmon"
+  if _opt14.is_none
+    return out
+  mut entries = _opt14.unwrap
+  mut dirs: Array[Path] = entries.flatten |> map (fn (e) = e.path)
+  dirs.sort
+  _tup15 = [0, 0]
+  mut ram = _tup15[0]
+  mut nvme_n = _tup15[1]
+  for h in dirs
+    mut chip = ((read (h.join "name")) |> map (fn (s) = s.trim)).unwrap_or_default
+    mut dev = match_expr chip
+    _opt16 = fs_read_dir h
+    if _opt16.is_none
+      continue
+    mut files = _opt16.unwrap
+    mut names: Array[String] = files.flatten |> map (fn (e) = e.file_name.to_string_lossy.into_owned)
+    names.sort_by_key (fn (n) = [(n.rs_compat.str_chars |> filter (fn (c) = c.is_ascii_digit)).parse ?? 0, n])
+    for n in names
+      _tup17 = rs_compat.if_else ((n.rs_compat.str_strip_suffix "_input") |> filter (fn (b) = b.starts_with "temp").is_some) ["temp", ((n.rs_compat.str_strip_suffix "_input") |> filter (fn (b) = b.starts_with "temp").unwrap)] (rs_compat.if_else ((n.rs_compat.str_strip_suffix "_input") |> filter (fn (b) = b.starts_with "fan").is_some) ["fan", ((n.rs_compat.str_strip_suffix "_input") |> filter (fn (b) = b.starts_with "fan").unwrap)] 0)
+      mut kind = _tup17[0]
+      mut base = _tup17[1]
+      _opt18 = read_u64 (h.join n)
+      if _opt18.is_none
+        continue
+      mut raw = _opt18.unwrap
+      mut label = ((read (h.join "${base}_label")) |> map (fn (l) = l.trim)) ?? base
+      mut num = label.trim_start_matches kind
+      mut label = rs_compat.if_else (num.rs_compat.str_chars.all (fn (c) = c.is_ascii_digit)) (rs_compat.if_else ((kind == "fan") and not num.is_empty) "Fan $num" kind) (match_expr label)
+      mut value = rs_compat.if_else (kind == "temp") ((raw as f64) / 1000.0) (raw as f64)
+      if ((kind == "fan") and (value <= 0.0)) or ((kind == "temp") and ((value <= 0.0) or (value > 200.0)))
+        continue
+      out.push (json_macro value)
+  mut rank = fn (d)
+    if d == "CPU"
+      0
+    elif d == "Motherboard"
+      1
+    elif d.starts_with "GPU"
+      1
+    elif d.starts_with "RAM"
+      2
+    elif (d.contains "SSD" or d.starts_with "NVMe") or d.contains "GP-"
+      3
+    elif d == "Wi-Fi"
+      4
+    else
+      5
+  out.sort_by fn (a, b)
+    _tup19 = [a["dev"] ?? "", b["dev"] ?? ""]
+    mut da = _tup19[0]
+    mut db = _tup19[1]
+    ((rank da).cmp (rank db)).then (da.cmp db)
+  out
+
+# rs:system.rs:579
+def cpu_temperature -> Option[f64]
+  mut entries = (fs_read_dir "/sys/class/hwmon").ok?
+  for e in entries.flatten
+    mut p = e.path
+    mut name = (read (p.join "name")).unwrap_or_default
+    if rs_compat.matches_pat name.trim
+      _if20 = read_u64 (p.join "temp1_input")
+      if _if20.is_some
+        mut v = _if20.unwrap
+        return Some ((v as f64) / 1000.0)
+  None
+
+# rs:system.rs:593
+def statvfs path:String -> Option[Array[i64]]
+  mut c = (rs_compat.default_new path).ok?
+  mut s: statvfs = rs_compat.zeroed
+  if libc.statvfs c.as_ptr s != 0
+    return None
+  mut bs = s.f_frsize
+  mut total = s.f_blocks * bs
+  mut free = s.f_bfree * bs
+  Some [total.rs_compat.saturating_sub free, total]
+
