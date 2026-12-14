@@ -17,8 +17,14 @@ struct Settings
   tint_columns: bool = true
   store_style: String = "compact"
   hidden_gpus: String = ""
+  pinned_gpus: String = ""
+  collapsed_sections: String = ""
   hidden_columns: String = "pri,ni,shr,gpus,engines,container,time"
   column_order: String = ""
+  column_widths: String = ""
+  filter_text: String = ""
+  font_delta: i64 = 0
+  own_tray_icon: bool = false
   root_mode: bool = false
 
 def config_dir -> String
@@ -69,10 +75,24 @@ def apply_kv inout s:Settings k:String v_raw:String -> ()
       s.store_style = v
   elif k == "hidden_gpus" or k == "hiddenGpus"
     s.hidden_gpus = v
+  elif k == "pinned_gpus" or k == "pinnedGpus"
+    s.pinned_gpus = v
+  elif k == "collapsed_sections" or k == "collapsedSections"
+    s.collapsed_sections = v
   elif k == "hidden_columns" or k == "hiddenColumns"
     s.hidden_columns = v
   elif k == "column_order" or k == "columnOrder"
     s.column_order = v
+  elif k == "column_widths" or k == "columnWidths"
+    s.column_widths = v
+  elif k == "filter_text" or k == "filterText"
+    s.filter_text = v
+  elif k == "font_delta" or k == "fontDelta"
+    fd = v.to_i64 ?? 0
+    if fd >= -4 and fd <= 8
+      s.font_delta = fd
+  elif k == "own_tray_icon" or k == "ownTrayIcon"
+    s.own_tray_icon = v == "true"
   elif k == "root_mode" or k == "rootMode"
     s.root_mode = v == "true"
 
@@ -153,13 +173,22 @@ impl Settings
 
     enc_hcol = encode_ini self.hidden_columns
     enc_hgpu = encode_ini self.hidden_gpus
+    enc_pgpu = encode_ini self.pinned_gpus
+    enc_csec = encode_ini self.collapsed_sections
     enc_cord = encode_ini self.column_order
+    enc_cw = encode_ini self.column_widths
+    enc_filt = encode_ini self.filter_text
 
     mut out = "[General]\n"
+    out += "collapsedSections=${enc_csec}\n"
     out += "cpuCombined=${self.cpu_combined}\n"
+    out += "filterText=${enc_filt}\n"
+    out += "fontDelta=${self.font_delta}\n"
     out += "hiddenColumns=${enc_hcol}\n"
     out += "hiddenGpus=${enc_hgpu}\n"
     out += "interval=${self.interval_ms}\n"
+    out += "ownTrayIcon=${self.own_tray_icon}\n"
+    out += "pinnedGpus=${enc_pgpu}\n"
     out += "rootMode=${self.root_mode}\n"
     out += "showCards=${self.show_cards}\n"
     out += "showKernel=${self.show_kernel}\n"
@@ -172,6 +201,8 @@ impl Settings
     out += "view=${self.view}\n"
     if not self.column_order.is_empty
       out += "columnOrder=${enc_cord}\n"
+    if not self.column_widths.is_empty
+      out += "columnWidths=${enc_cw}\n"
     if not preserved.is_empty
       out += "\n${preserved.join "\n"}\n"
 

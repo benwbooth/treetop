@@ -9,6 +9,7 @@ import monitor
 import core_engine
 import core_inspect
 import core_format
+import core_processes
 import core_root
 import tui_main
 import ui_main_window
@@ -21,7 +22,7 @@ struct RefreshResult
 
 def do_refresh eng:Engine view:String sort_key:String sort_desc:bool filter:String kernel:bool store:String focus:i64 collapsed:Array[i64] dpid:i64 -> RefreshResult
   mut bg_eng = eng
-  snap = bg_eng.sample_all view sort_key sort_desc filter kernel store focus collapsed 60
+  snap = bg_eng.sample_all view sort_key sort_desc filter kernel store focus collapsed 80
   mut det = ProcDetail { pid: 0 }
   if dpid > 0
     det = core_inspect.inspect_pid dpid
@@ -40,6 +41,14 @@ def spawn_refresh ch:Channel[RefreshResult] done_flag:AtomicI64 eng:Engine view:
     ()
   ()
 
+def find_scroll_id tree:UiTree -> i64
+  mut i: i64 = 0
+  while i < tree.nodes.length
+    if tree.nodes[i].kind == "scroll"
+      return i
+    i += 1
+  -1
+
 def control_file_path -> String
   rt = env.XDG_RUNTIME_DIR ?? "/tmp"
   "$rt/treetop/ben_toggle"
@@ -50,9 +59,16 @@ def has_flag args:Array[String] flag:String -> bool
       return true
   false
 
+def check_toolbar_fits tree:UiTree win_w:i64 -> bool
+  for n in tree.nodes
+    if n.rect.y < 40 and n.rect.w > 0
+      if n.rect.x + n.rect.w > win_w + 2
+        return false
+  true
+
 args = cli_args
 if (has_flag args "-h") or (has_flag args "--help")
-  print "treetop-ben [--hidden] [--toggle] [--version] [--tui] [--tui-once] [--status] [--inspect PID] [--root-helper] [--audit-ui]"
+  print "treetop-ben [--hidden] [--toggle] [--version] [--tui] [--tui-once] [--status] [--inspect PID] [--root-helper] [--audit-ui] [--bench-ui]"
 elif (has_flag args "--version") or (has_flag args "-V")
   print "treetop 0.1.0 (treetop-ben pure BenLang)"
 elif has_flag args "--root-helper"
@@ -64,7 +80,7 @@ elif has_flag args "--tui-once"
 elif args.length > 2 and args[1] == "--inspect"
   core_root.inspect_main (args[2].to_i64 ?? 0)
 elif has_flag args "--audit-ui"
-  ## Automated self-audit: verifies click hit-testing, dropdowns, and scroll clamping!
+  ## Comprehensive interactive UI, input, dropdown, keyboard, detail tabs, hold, scroll, and HiDPI audit!
   mut m = monitor.new
   m.persist_cfg = false
   m.cfg.view = "tree"
@@ -84,11 +100,48 @@ elif has_flag args "--audit-ui"
   print "hit(view_dd List 100,82)   = ${ui.hit_test t1 100 82}"
   m.dispatch (ui.hit_test t1 100 82)
   print "view after List click      = ${m.cfg.view}"
+  ## Verify collapsible section headers
+  m.dispatch "section:toggle:mem"
+  print "mem section_open after toggle = ${m.section_open "mem"}"
+  m.dispatch "section:toggle:mem"
+  print "mem section_open restored     = ${m.section_open "mem"}"
+  ## Verify Update Every interval menu & selection
+  m.dispatch "menu:toggle_interval"
+  print "open_menu interval         = ${m.open_menu}"
+  m.dispatch "interval:500"
+  print "interval_ms after 500      = ${m.cfg.interval_ms}"
+  ## Verify keyboard navigation, tagging, and tabbed details drawer
+  m.handle_key 108 ""
+  sel1 = m.selected_pid
+  m.handle_key 110 ""
+  print "tagged_count after Ins     = ${m.tagged_pids.length}"
+  m.handle_key 0 "U"
+  print "tagged_count after U       = ${m.tagged_pids.length}"
+  if sel1 > 0
+    m.handle_key 28 ""
+    print "detail_pid after Enter     = ${m.detail_pid}"
+    m.dispatch "detail:tab:env"
+    print "detail_tab env             = ${m.detail_tab}"
+    m.dispatch "detail:tab:files"
+    print "detail_tab files           = ${m.detail_tab}"
+    m.handle_key 1 ""
+    print "detail_pid after Esc       = ${m.detail_pid}"
+  ## Verify Hold mode keeps rows pinned while refreshing meters
+  m.dispatch "action:hold"
+  cnt_before = m.snap.procs.length
+  m.refresh
+  print "held_mode=${m.held} rows_preserved=${m.snap.procs.length >= cnt_before}"
+  m.dispatch "action:hold"
   ## Verify scroll clamping preserves scroll_y=300 (never resets to 0!)
   t2 = ui_main_window.render m 1280 860 300
   print "scroll_value(300)          = ${ui.ui_scroll_value t2}"
   ## Verify toolbar click still works when scrolled down 300px (viewport-clipped!)
   print "hit(app_menu when scrolled)= ${ui.hit_test t2 20 19}"
+  ## Verify HiDPI 130% logical size (985x661) and minimum size (720x480) fit toolbar without clipping
+  t_hidpi = ui_main_window.render m 985 661 0
+  t_min = ui_main_window.render m 720 480 0
+  print "toolbar_fits_130pct(985)   = ${check_toolbar_fits t_hidpi 985}"
+  print "toolbar_fits_min(720)      = ${check_toolbar_fits t_min 720}"
 elif has_flag args "--bench-ui"
   m = monitor.new
   c = ui.canvas_new 1280 860
@@ -135,8 +188,18 @@ else
     m.open_menu = env.BENUI_OPEN_MENU ?? ""
   if (env.BENUI_SHOW_RESOURCES ?? "") == "1"
     m.cfg.show_resources = true
-  mut win_w: i64 = 1280
-  mut win_h: i64 = 860
+  if not (env.BENUI_VIEW ?? "").is_empty
+    m.cfg.view = env.BENUI_VIEW ?? ""
+    m.refresh
+  insp_env = (env.BENUI_INSPECT_PID ?? "").to_i64 ?? 0
+  if insp_env > 0
+    m.dispatch "proc:inspect:$insp_env"
+  mut win_w: i64 = (env.BENUI_WIDTH ?? "").to_i64 ?? 1280
+  mut win_h: i64 = (env.BENUI_HEIGHT ?? "").to_i64 ?? 860
+  if win_w < 480
+    win_w = 1280
+  if win_h < 360
+    win_h = 860
   mut scroll_y: i64 = (env.BENUI_SCROLL_Y ?? "").to_i64 ?? 0
 
   if m.start_hidden and (env.BENUI_SCREENSHOT ?? "").is_empty
@@ -144,15 +207,18 @@ else
   elif ui.window_open_app "treetop" "com.benwbooth.treetop" true
     _ = fs.mkdir_p (fs.parent_dir control_file_path)
     _ = fs.write_text control_file_path "visible"
-    init_w = ui.window_width
-    init_h = ui.window_height
-    if init_w >= 480 and init_h >= 360
-      win_w = init_w
-      win_h = init_h
+    if (env.BENUI_WIDTH ?? "").is_empty
+      init_w = ui.window_width
+      init_h = ui.window_height
+      if init_w >= 480 and init_h >= 360
+        win_w = init_w
+        win_h = init_h
     canvas = ui.canvas_new win_w win_h
     mut last_tick = os_monotonic_ms ()
     mut dirty = true
     mut hovered = ""
+    mut sb_dragging = false
+    mut sb_grab_off: i64 = 0
     mut refresh_in_flight = false
     refresh_ch: Channel[RefreshResult] = channel ()
     refresh_done = atomic_new 0
@@ -169,12 +235,20 @@ else
       if ev < 0
         m.should_quit = true
       elif ev == 1
-        act = ui.hit_test tree ui.mouse_x ui.mouse_y
-        if not act.is_empty
-          m.dispatch act
+        sid = find_scroll_id tree
+        if sid >= 0 and (ui.scrollbar_hit tree sid ui.mouse_x ui.mouse_y)
+          sb_dragging = true
+          sb_grab_off = ui.scrollbar_thumb_offset tree sid ui.mouse_y
+          ui.set_scrollbar_dragging true
+          scroll_y = ui.scrollbar_y_for_mouse tree sid ui.mouse_y sb_grab_off
           dirty = true
-        elif ui.mouse_y <= 38
-          ui.window_start_move
+        else
+          act = ui.hit_test tree ui.mouse_x ui.mouse_y
+          if not act.is_empty
+            m.dispatch act
+            dirty = true
+          elif ui.mouse_y <= 38
+            ui.window_start_move
       elif ev == 2
         nw = ui.window_width
         nh = ui.window_height
@@ -192,10 +266,20 @@ else
         m.handle_key ui.key_code ui.key_char
         dirty = true
       elif ev == 5
-        nhov = ui.hit_test tree ui.mouse_x ui.mouse_y
-        if nhov != hovered
-          hovered = nhov
-          dirty = true
+        if sb_dragging
+          if ui.mouse_down
+            sid = find_scroll_id tree
+            if sid >= 0
+              scroll_y = ui.scrollbar_y_for_mouse tree sid ui.mouse_y sb_grab_off
+              dirty = true
+          else
+            sb_dragging = false
+            ui.set_scrollbar_dragging false
+        else
+          nhov = ui.hit_test tree ui.mouse_x ui.mouse_y
+          if nhov != hovered
+            hovered = nhov
+            dirty = true
       elif ev == 6
         act = ui.hit_test tree ui.mouse_x ui.mouse_y
         if act.starts_with "proc:select:"
@@ -211,7 +295,10 @@ else
         if rec.is_some
           res = rec.unwrap
           m.eng = res.eng
-          m.snap = res.snap
+          mut next_snap = res.snap
+          if m.held and (not m.snap.procs.is_empty)
+            next_snap.procs = core_processes.hold_merge m.snap.procs next_snap.procs
+          m.snap = next_snap
           if res.detail_pid > 0 and res.detail_pid == m.detail_pid
             m.detail = res.detail
           refresh_in_flight = false
@@ -219,7 +306,7 @@ else
           dirty = true
 
       now_ms = os_monotonic_ms ()
-      if (not m.held) and (not refresh_in_flight) and (now_ms - last_tick >= m.cfg.interval_ms)
+      if (not refresh_in_flight) and (now_ms - last_tick >= m.cfg.interval_ms)
         refresh_in_flight = true
         spawn_refresh refresh_ch refresh_done m.eng m.cfg.view m.cfg.sort_key m.cfg.sort_desc m.filter_text m.cfg.show_kernel m.cfg.store_style m.focus_pid m.collapsed_pids m.detail_pid
     _ = fs.remove_file control_file_path

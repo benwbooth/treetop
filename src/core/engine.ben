@@ -54,11 +54,22 @@ def hist_csv arr:Array[i64] -> String
   parts.join ","
 
 impl Engine
-  def is_gpu_hidden self card:String -> bool
+  def is_gpu_hidden self card:String pdev:String="" -> bool
     for h in self.hidden_gpus
-      if h == card
+      if h == card or ((not pdev.is_empty) and h == pdev)
         return true
     false
+
+  def load_hidden_gpus inout self csv:String -> ()
+    mut arr: Array[String] = []
+    for part in csv.split ","
+      t = part.trim
+      if not t.is_empty
+        arr.push t
+    self.hidden_gpus = arr
+
+  def hidden_gpus_csv self -> String
+    self.hidden_gpus.join ","
 
   def toggle_gpu_hidden inout self card:String -> ()
     mut next: Array[String] = []
@@ -72,6 +83,20 @@ impl Engine
       next.push card
     self.hidden_gpus = next
 
+  def set_gpu_shown inout self key:String show:bool -> ()
+    mut next: Array[String] = []
+    mut found = false
+    for h in self.hidden_gpus
+      if h == key
+        found = true
+        if not show
+          next.push h
+      else
+        next.push h
+    if (not show) and (not found)
+      next.push key
+    self.hidden_gpus = next
+
   def sample_all inout self view:String sort_key:String sort_desc:bool filter_text:String show_kernel:bool store_style:String focus_pid:i64 collapsed_pids:Array[i64] limit:i64 -> Snapshot
     s = self.sys_tr.sample_sys
     n = self.net_tr.sample_net_state
@@ -79,7 +104,7 @@ impl Engine
     mut gpus: Array[GpuInfo] = []
     for g in raw_gpus
       mut gg = g
-      gg.shown = not (self.is_gpu_hidden g.card)
+      gg.shown = not (self.is_gpu_hidden g.card g.pdev)
       gpus.push gg
     sens = core_cooling.read_sensors
     pr = self.proc_tr.sample_procs s.mem_total_kib view sort_key sort_desc filter_text show_kernel store_style focus_pid collapsed_pids limit

@@ -47,6 +47,25 @@ def uptime_human secs:i64 -> String
     return "${hours}h ${mins}m"
   "${mins}m"
 
+def pad2 n:i64 -> String
+  if n < 10
+    return "0$n"
+  "$n"
+
+def time_human ticks:i64 clk_tck:i64 -> String
+  mut tck = clk_tck
+  if tck <= 0
+    tck = 100
+  total_cs = (ticks * 100) / tck
+  cs = total_cs % 100
+  total_s = total_cs / 100
+  secs = total_s % 60
+  mins = (total_s / 60) % 60
+  hours = total_s / 3600
+  if hours > 0
+    return "${hours}h${pad2 mins}:${pad2 secs}"
+  "${mins}:${pad2 secs}.${pad2 cs}"
+
 def pad_left s:String width:i64 -> String
   if s.length >= width
     return s

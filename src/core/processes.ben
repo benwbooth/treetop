@@ -18,6 +18,7 @@ struct ProcRow
   cmd: String = ""
   state: String = "?"
   threads: i64 = 1
+  pri: i64 = 0
   ni: i64 = 0
   rss_kib: i64 = 0
   virt_kib: i64 = 0
@@ -25,10 +26,12 @@ struct ProcRow
   mem_x10: i64 = 0
   cpu: String = "0.0"
   mem: String = "0.0"
+  time_str: String = "0:00.00"
   io_r_bps: i64 = 0
   io_w_bps: i64 = 0
   net_bps: i64 = 0
   kernel: bool = false
+  exited: bool = false
   container: String = ""
   depth: i64 = 0
   prefix: String = ""
@@ -175,6 +178,18 @@ def compare_better a:ProcRow b:ProcRow sort_key:String sort_desc:bool -> bool
     if sort_desc
       return a.ticks > b.ticks
     return a.ticks < b.ticks
+  elif sort_key == "ni"
+    if a.ni != b.ni
+      if sort_desc
+        return a.ni > b.ni
+      return a.ni < b.ni
+    return a.pid < b.pid
+  elif sort_key == "pri"
+    if a.pri != b.pri
+      if sort_desc
+        return a.pri > b.pri
+      return a.pri < b.pri
+    return a.pid < b.pid
   elif sort_key == "net"
     if sort_desc
       return a.net_bps > b.net_bps
@@ -328,6 +343,7 @@ def sample_processes inout tr:ProcTracker mem_total_kib:i64 view:String sort_key
     ppid = sf[1].to_i64 ?? 0
     utime = sf[11].to_i64 ?? 0
     stime = sf[12].to_i64 ?? 0
+    pri = sf[15].to_i64 ?? 0
     ni = sf[16].to_i64 ?? 0
     threads = sf[17].to_i64 ?? 1
     virt_bytes = sf[20].to_i64 ?? 0
@@ -423,6 +439,7 @@ def sample_processes inout tr:ProcTracker mem_total_kib:i64 view:String sort_key
       cmd
       state
       threads
+      pri
       ni
       rss_kib
       virt_kib
@@ -430,6 +447,7 @@ def sample_processes inout tr:ProcTracker mem_total_kib:i64 view:String sort_key
       mem_x10
       cpu: core_format.pct_x10 cpu_x10
       mem: core_format.pct_x10 mem_x10
+      time_str: core_format.time_human ticks tr.clk_tck
       io_r_bps
       io_w_bps
       kernel: is_kthread
@@ -516,3 +534,43 @@ impl ProcTracker
 def read_processes sort_key:String filter_text:String store_style:String limit:i64 -> Array[ProcRow]
   mut tr = new_tracker
   tr.sample_procs 1 "flat" sort_key true filter_text false store_style 0 [] limit
+
+## Hold mode: keep existing rows in place with updated metrics, mark exited ones,
+## and append any newly appeared processes at the bottom.
+def hold_merge prev_rows:Array[ProcRow] cur_rows:Array[ProcRow] -> Array[ProcRow]
+  mut out: Array[ProcRow] = []
+  mut seen_pids: Array[i64] = []
+  for pr in prev_rows
+    mut found_idx: i64 = -1
+    mut i: i64 = 0
+    while i < cur_rows.length
+      if cur_rows[i].pid == pr.pid
+        found_idx = i
+        break
+      i += 1
+    if found_idx >= 0
+      mut upd = cur_rows[found_idx]
+      upd.prefix = pr.prefix
+      upd.depth = pr.depth
+      upd.has_children = pr.has_children
+      upd.collapsed = pr.collapsed
+      upd.fold_count = pr.fold_count
+      upd.exited = false
+      out.push upd
+    else
+      mut dead = pr
+      dead.exited = true
+      dead.cpu_x10 = 0
+      dead.cpu = "0.0"
+      dead.state = "X"
+      out.push dead
+    seen_pids.push pr.pid
+  for cr in cur_rows
+    mut already = false
+    for sp in seen_pids
+      if sp == cr.pid
+        already = true
+        break
+    if not already
+      out.push cr
+  out

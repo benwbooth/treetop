@@ -51,9 +51,9 @@ struct SuiteStats
   core_pass: i64
   core_fail: i64
 
-def PROJ_DIR -> String = "/home/ben/src/treetop-ben"
+def PROJ_DIR -> String = "/home/ben/src/treetop"
 def ORIG_DIR -> String = "/home/ben/src/treetop"
-def BEN_BIN -> String = "/home/ben/.local/bin/ben"
+def BEN_BIN -> String = "/home/ben/src/benos/out/ben"
 def PROGRESS_DB -> String = "/home/ben/src/benos/out/progress_db"
 def SHOT_PPM -> String = "/tmp/treetop_feat_benui.ppm"
 

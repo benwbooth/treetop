@@ -1,9 +1,9 @@
 ## Direct 1-to-1 port of treetop/qml/Main.qml
 ## Complete declarative BenUI treetop window matching original Main.qml:
-## unified toolbar with ☰ AppMenu + View ▾ dropdown, collapsible resources,
-## kstats sparkline cards, htop monospace segmented meters, GPU detail view,
-## sortable process tree table, inline inspect drawer, Hearth/Arbor Liquid Glass popups,
-## SystemTray status integration, and htop bottom function-key bar.
+## unified responsive toolbar with ☰ AppMenu + View ▾ dropdown, collapsible resources,
+## kstats sparkline cards for all visible GPUs, collapsible htop monospace segmented meters,
+## GPU detail view, sortable/taggable process tree table, tabbed inspect drawer,
+## Update Every & GPU chooser popups, About/Help modals, and htop bottom function-key bar.
 import ui
 import monitor
 import core_engine
@@ -26,12 +26,12 @@ def menu_item label:String shortcut:String checked:bool action:String -> El
   ]
   if not shortcut.is_empty
     ch.push (ui.Label shortcut size=11 mono=true width=48 height=16 align=2 fg=(ui.rgb 144 152 164))
-  ui.Row spacing=8 pad=5 height=26 radius=7 has_bg=false action=action children=ch
+  ui.Row spacing=8 pad=5 height=24 radius=7 has_bg=false action=action children=ch
 
 def glass_popup x:i64 y:i64 width:i64 items:Array[El] -> El
-  glass_bg = ui.rgba 26 28 34 222
-  glass_rim = ui.rgba 255 255 255 48
-  card = ui.Card pad=6 spacing=2 width=width radius=12 bg=glass_bg border=glass_rim children=items
+  glass_bg = ui.rgba 24 26 32 250
+  glass_rim = ui.rgba 255 255 255 56
+  card = ui.Card pad=6 spacing=1 width=width radius=12 bg=glass_bg border=glass_rim children=items
   ui.Popup x=x y=y width=width dismiss_action="popup:close" children=[card]
 
 def render_view_dropdown m:Monitor -> El
@@ -43,9 +43,44 @@ def render_view_dropdown m:Monitor -> El
   ]
   glass_popup 46 42 196 items
 
-def render_app_menu m:Monitor -> El
+def interval_label ms:i64 -> String
+  if ms == 250
+    return "0.25 s"
+  if ms == 500
+    return "0.5 s"
+  if ms == 2000
+    return "2 s"
+  if ms == 5000
+    return "5 s"
+  "1 s"
+
+def render_interval_menu m:Monitor -> El
   items: Array[El] = [
-    ui.Label "  View" size=10 bold=true height=16 fg=(ui.rgb 136 144 156),
+    ui.Label "  Update Every" size=10 bold=true height=16 fg=(ui.rgb 136 144 156),
+    menu_item "0.25 s" "" (m.cfg.interval_ms == 250) "interval:250",
+    menu_item "0.5 s" "" (m.cfg.interval_ms == 500) "interval:500",
+    menu_item "1 s" "" (m.cfg.interval_ms == 1000) "interval:1000",
+    menu_item "2 s" "" (m.cfg.interval_ms == 2000) "interval:2000",
+    menu_item "5 s" "" (m.cfg.interval_ms == 5000) "interval:5000",
+  ]
+  glass_popup 272 200 160 items
+
+def render_gpus_menu m:Monitor -> El
+  mut items: Array[El] = [
+    ui.Label "  GPUs to Show" size=10 bold=true height=16 fg=(ui.rgb 136 144 156),
+  ]
+  if m.snap.gpus.is_empty
+    items.push (ui.Label "  No GPUs detected" size=11 height=20 fg=(ui.rgb 144 152 164))
+  else
+    mut i: i64 = 1
+    for g in m.snap.gpus
+      items.push (menu_item "GPU$i — ${g.name}" "" g.shown "gpu:toggle:${g.card}")
+      i += 1
+  glass_popup 272 160 280 items
+
+def render_app_menu m:Monitor -> El
+  mut items: Array[El] = [
+    ui.Label "  View" size=10 bold=true height=15 fg=(ui.rgb 136 144 156),
     menu_item "Process Tree" "t" (m.cfg.view == "tree") "view:tree",
     menu_item "List" "F5" (m.cfg.view == "flat") "view:flat",
     menu_item "Containers" "c" (m.cfg.view == "containers") "view:containers",
@@ -59,17 +94,23 @@ def render_app_menu m:Monitor -> El
     menu_item "Tint Resource Columns" "" m.cfg.tint_columns "action:toggle_tint",
     menu_item "Kernel Threads" "K" m.cfg.show_kernel "action:toggle_kernel",
     ui.Divider,
-    ui.Label "  Sort By" size=10 bold=true height=16 fg=(ui.rgb 136 144 156),
+    ui.Label "  Sort By" size=10 bold=true height=15 fg=(ui.rgb 136 144 156),
     menu_item "CPU%" "P" (m.cfg.sort_key == "cpu") "sort:cpu",
     menu_item "Memory%" "M" (m.cfg.sort_key == "mem") "sort:mem",
+    menu_item "Time" "T" (m.cfg.sort_key == "time") "sort:time",
     menu_item "PID" "" (m.cfg.sort_key == "pid") "sort:pid",
     menu_item "Disk I/O" "" (m.cfg.sort_key == "io") "sort:io",
     ui.Divider,
-    menu_item "Start in Tray at Login" "" false "action:autostart",
+    menu_item "Update Every (${interval_label m.cfg.interval_ms})…" "" false "menu:toggle_interval",
+    menu_item "GPUs (${m.snap.gpus.length})…" "" false "menu:toggle_gpus",
+    menu_item "Root Access (polkit)" "" m.cfg.root_mode "action:toggle_root",
+    menu_item "Start in Tray at Login" "" m.autostart_on "action:autostart",
+    ui.Divider,
     menu_item "Keyboard Shortcuts" "F1" false "action:help",
+    menu_item "About treetop" "" false "action:about",
     menu_item "Quit treetop" "q" false "window:close",
   ]
-  glass_popup 8 42 260 items
+  glass_popup 8 42 264 items
 
 def render_columns_menu m:Monitor win_w:i64 -> El
   mut items: Array[El] = [
@@ -81,7 +122,7 @@ def render_columns_menu m:Monitor win_w:i64 -> El
       mut mark = "  "
       if vis
         mark = "✓ "
-      items.push (ui.Row spacing=4 pad=3 height=26 radius=7 has_bg=false children=[
+      items.push (ui.Row spacing=4 pad=3 height=24 radius=7 has_bg=false children=[
         ui.Label "$mark${key.to_upper}" size=11 mono=true height=18 flex=1 fg=(ui.rgb 235 238 244) action="col:toggle:$key",
         ui.Button "◀" width=24 height=20 pad=2 radius=5 size=10 has_bg=true bg=(ui.rgb 48 52 60) action="col:left:$key",
         ui.Button "▶" width=24 height=20 pad=2 radius=5 size=10 has_bg=true bg=(ui.rgb 48 52 60) action="col:right:$key",
@@ -97,8 +138,11 @@ def render_signal_menu m:Monitor win_w:i64 -> El
   mut pid = m.selected_pid
   if pid <= 0 and (not m.snap.procs.is_empty)
     pid = m.snap.procs[0].pid
+  mut title = "  Send Signal to PID $pid"
+  if not m.tagged_pids.is_empty
+    title = "  Send Signal to ${m.tagged_pids.length} tagged process(es)"
   mut items: Array[El] = [
-    ui.Label "  Send Signal to PID $pid" size=11 bold=true height=18 fg=(ui.rgb 235 238 244),
+    ui.Label title size=11 bold=true height=18 fg=(ui.rgb 235 238 244),
     ui.Divider,
   ]
   for sg in core_actions.signal_list
@@ -126,6 +170,26 @@ def render_cores cores:Array[CpuShare] -> El
     ui.Column spacing=2 flex=1 children=right_els,
   ]
 
+def detail_kv label:String val:String -> El
+  mut v = val
+  if v.is_empty
+    v = "—"
+  ui.Row spacing=8 height=16 children=[
+    ui.Label label size=11 bold=true mono=true width=136 height=15 fg=(ui.rgb 144 152 166),
+    ui.Label v size=11 mono=true height=15 flex=1 fg=(ui.rgb 224 228 236),
+  ]
+
+def fd_kind_color kind:String -> Color
+  if kind == "socket"
+    return ui.rgb 79 143 224
+  if kind == "pipe"
+    return ui.rgb 214 178 62
+  if kind == "device"
+    return ui.rgb 192 111 216
+  if kind == "anon" or kind == "memfd"
+    return ui.rgb 144 152 164
+  ui.rgb 67 201 107
+
 def render_detail_drawer m:Monitor -> El
   d = m.detail
   mut ch: Array[El] = [
@@ -140,22 +204,69 @@ def render_detail_drawer m:Monitor -> El
       ui.Button "Nice -1" width=62 height=22 pad=4 radius=6 size=11 has_bg=true bg=(ui.rgb 52 56 64) action="nice:down:${d.pid}",
       ui.Button "×" width=24 height=22 pad=2 radius=6 size=11 has_bg=true bg=(ui.rgb 58 62 70) action="proc:close_detail",
     ],
-    ui.Label "State: ${d.state}  ·  Threads: ${d.threads}  ·  RSS: ${core_format.kib_human d.rss_kib}  ·  Unit: ${d.unit}  ·  FDs: ${d.fd_count}  ·  Env: ${d.env_count}" size=11 mono=true height=16 fg=(ui.rgb 180 188 200),
+    ui.Row spacing=6 height=26 children=[
+      ui.TabButton "Overview" action="detail:tab:overview" checked=(m.detail_tab == "overview") width=100,
+      ui.TabButton "Environment (${d.env_count})" action="detail:tab:env" checked=(m.detail_tab == "env") width=148,
+      ui.TabButton "Open files (${d.fd_count})" action="detail:tab:files" checked=(m.detail_tab == "files") width=140,
+      ui.Spacer 1,
+    ],
   ]
-  if not d.exe.is_empty
-    ch.push (ui.Label "Exe: ${d.exe}" size=11 mono=true height=16 fg=(ui.rgb 160 172 186))
-  if not d.cmdline.is_empty
-    ch.push (ui.Label "Cmd: ${d.cmdline}" size=11 mono=true height=16 fg=(ui.rgb 200 206 216))
-  if d.io_read_bytes > 0 or d.io_write_bytes > 0
-    ch.push (ui.Label "Disk I/O: read ${core_format.bytes_human d.io_read_bytes}  ·  write ${core_format.bytes_human d.io_write_bytes}" size=11 mono=true height=16 fg=(ui.rgb 79 179 217))
-  if not d.fds.is_empty
-    ch.push (ui.Label "Open file descriptors (first ${d.fds.length}):" size=11 bold=true mono=true height=16 fg=(ui.rgb 160 168 180))
-    mut fi: i64 = 0
-    while fi < d.fds.length and fi < 8
-      f = d.fds[fi]
-      ch.push (ui.Label "  fd ${f.fd}  [${f.kind}]  ${f.target}" size=11 mono=true height=15 fg=(ui.rgb 150 158 170))
-      fi += 1
-  ui.Card pad=10 spacing=5 radius=8 bg=(ui.rgb 34 38 46) border=(ui.rgb 79 143 224) children=ch
+
+  if m.detail_tab == "env"
+    mut frow: Array[El] = [
+      ui.TextField text=m.env_filter placeholder="Filter environment variables..." focused=m.env_filter_focused flex=1 action="detail:env_focus",
+    ]
+    if not m.env_filter.is_empty
+      frow.push (ui.Button "×" width=24 height=24 pad=2 radius=5 size=11 has_bg=true bg=(ui.rgb 56 60 68) action="detail:env_clear")
+    ch.push (ui.Row spacing=6 height=26 children=frow)
+    if not d.has_env
+      ch.push (ui.Label "Environment unavailable (owned by another user — enable Root Access to read)." size=11 mono=true height=18 fg=(ui.rgb 170 160 150))
+    else
+      needle = m.env_filter.trim.to_lower
+      mut shown: i64 = 0
+      for ev in d.env_vars
+        if needle.is_empty or (ev.to_lower.contains needle)
+          if shown < 18
+            ch.push (ui.Label ev size=11 mono=true height=15 fg=(ui.rgb 196 204 218))
+            shown += 1
+      if shown == 0
+        ch.push (ui.Label "No matching environment variables." size=11 mono=true height=16 fg=(ui.rgb 144 152 164))
+  elif m.detail_tab == "files"
+    if not d.has_fds
+      ch.push (ui.Label "Open files unavailable (owned by another user — enable Root Access to read)." size=11 mono=true height=18 fg=(ui.rgb 170 160 150))
+    elif d.fds.is_empty
+      ch.push (ui.Label "No open file descriptors." size=11 mono=true height=16 fg=(ui.rgb 144 152 164))
+    else
+      mut fi: i64 = 0
+      while fi < d.fds.length and fi < 18
+        f = d.fds[fi]
+        ch.push (ui.Row spacing=8 height=15 children=[
+          ui.Label f.fd size=11 mono=true width=42 height=14 align=2 fg=(ui.rgb 144 152 164),
+          ui.Label f.kind size=11 bold=true mono=true width=58 height=14 fg=(fd_kind_color f.kind),
+          ui.Label f.target size=11 mono=true height=14 flex=1 fg=(ui.rgb 210 216 226),
+        ])
+        fi += 1
+  else
+    mut io_str = "(needs root)"
+    if d.io_read_bytes >= 0
+      io_str = "read ${core_format.bytes_human d.io_read_bytes} / write ${core_format.bytes_human d.io_write_bytes}"
+    mut vm_str = "${d.vm_peak} / ${d.vm_swap}"
+    if d.vm_peak.is_empty and d.vm_swap.is_empty
+      vm_str = "—"
+    mut ctx_str = "${d.ctxt_voluntary} voluntary, ${d.ctxt_involuntary} forced"
+    if d.ctxt_voluntary.is_empty
+      ctx_str = "—"
+    ch.push (detail_kv "Command" d.cmdline)
+    ch.push (detail_kv "Executable" d.exe)
+    ch.push (detail_kv "Working dir" d.cwd)
+    ch.push (detail_kv "State" "${d.state}  ·  PPID ${d.ppid}  ·  Threads ${d.threads}  ·  RSS ${core_format.kib_human d.rss_kib}")
+    ch.push (detail_kv "UIDs" d.uid)
+    ch.push (detail_kv "Peak VM / swap" vm_str)
+    ch.push (detail_kv "Disk read/write" io_str)
+    ch.push (detail_kv "Context switches" ctx_str)
+    ch.push (detail_kv "Unit / cgroup" d.unit)
+
+  ui.Card pad=10 spacing=4 radius=8 bg=(ui.rgb 34 38 46) border=(ui.rgb 79 143 224) children=ch
 
 def view_button_label v:String -> String
   if v == "flat"
@@ -184,6 +295,8 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
   c_blue = ui.rgb 79 143 224
   c_red = ui.rgb 224 90 79
 
+  compact = win_w < 1000
+
   mut hold_label = "Hold"
   if m.held
     hold_label = "Held"
@@ -202,31 +315,41 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
   if s.swap_used_kib > 0
     mem_detail += " · swp ${core_format.kib_human s.swap_used_kib}"
 
-  ## 1. Unified Toolbar (rounded buttons & pills, high-contrast View pill, root lock, ChromeButtons)
+  ## 1. Unified Responsive Toolbar (fits cleanly at 1280px AND 130% HiDPI ~985px / 720px)
   mut tb_ch: Array[El] = [
     ui.Button "☰" width=30 height=26 pad=4 radius=6 size=13 has_bg=true bg=(ui.rgb 46 50 58) action="menu:toggle_app",
-    ui.Button "${view_button_label m.cfg.view} ▾" width=106 height=26 pad=8 radius=13 size=12 has_bg=true bg=(ui.rgb 50 55 64) action="menu:toggle_view",
+    ui.Button "${view_button_label m.cfg.view} ▾" width=102 height=26 pad=8 radius=13 size=12 has_bg=true bg=(ui.rgb 50 55 64) action="menu:toggle_view",
   ]
-  if m.cfg.view == "tree"
+  if m.cfg.view == "tree" or m.cfg.view == "containers"
     if m.collapsed_pids.is_empty
-      tb_ch.push (ui.Button "Collapse all" width=90 height=26 pad=8 radius=6 size=12 has_bg=true bg=(ui.rgb 46 50 58) action="action:collapse_all")
+      mut col_lbl = "Collapse all"
+      mut col_w: i64 = 90
+      if compact
+        col_lbl = "Collapse"
+        col_w = 70
+      tb_ch.push (ui.Button col_lbl width=col_w height=26 pad=6 radius=6 size=12 has_bg=true bg=(ui.rgb 46 50 58) action="action:collapse_all")
     else
-      tb_ch.push (ui.Button "Expand all" width=84 height=26 pad=8 radius=6 size=12 has_bg=true bg=(ui.rgb 46 50 58) action="action:expand_all")
+      mut exp_lbl = "Expand all"
+      mut exp_w: i64 = 84
+      if compact
+        exp_lbl = "Expand"
+        exp_w = 64
+      tb_ch.push (ui.Button exp_lbl width=exp_w height=26 pad=6 radius=6 size=12 has_bg=true bg=(ui.rgb 46 50 58) action="action:expand_all")
   mut hold_bg = ui.rgb 46 50 58
   if m.held
     hold_bg = ui.rgb 56 96 146
-  tb_ch.push (ui.Button hold_label width=58 height=26 pad=8 radius=6 size=12 has_bg=true bg=hold_bg action="action:hold")
-  tb_ch.push (ui.TextField text=m.filter_text placeholder="Filter: name, command, user, container, PID  (/)" focused=m.filter_focused width=320 action="action:filter_focus")
+  tb_ch.push (ui.Button hold_label width=54 height=26 pad=6 radius=6 size=12 has_bg=true bg=hold_bg action="action:hold")
+  tb_ch.push (ui.TextField text=m.filter_text placeholder="Filter: name, command, user, container, PID  (/)" focused=m.filter_focused flex=1 action="action:filter_focus")
   if not m.filter_text.is_empty
     tb_ch.push (ui.Button "×" width=24 height=26 pad=4 radius=6 size=12 has_bg=true bg=(ui.rgb 56 60 68) action="action:filter_clear")
-  tb_ch.push (ui.Checkbox label="Kernel threads" checked=m.cfg.show_kernel width=130 action="action:toggle_kernel")
-  tb_ch.push (ui.Spacer 1)
+  if not compact
+    tb_ch.push (ui.Checkbox label="Kernel threads" checked=m.cfg.show_kernel width=124 action="action:toggle_kernel")
   mut root_lbl = "root"
   mut root_bg = ui.rgb 46 50 58
   if m.cfg.root_mode
     root_lbl = "root on"
     root_bg = ui.rgb 44 88 142
-  tb_ch.push (ui.Button root_lbl width=64 height=26 pad=8 radius=13 size=11 has_bg=true bg=root_bg action="action:toggle_root")
+  tb_ch.push (ui.Button root_lbl width=62 height=26 pad=6 radius=13 size=11 has_bg=true bg=root_bg action="action:toggle_root")
   tb_ch.push (ui.Button "?" width=26 height=26 pad=4 radius=13 size=12 has_bg=true bg=(ui.rgb 46 50 58) action="action:help")
   tb_ch.push (ui.ChromeButtons)
 
@@ -240,35 +363,40 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
     ui.Label "r" size=11 mono=true width=14 height=15 align=2 fg=(ui.rgb 110 118 128),
   ]
 
-  ## 3. Main scrollable body
+  ## 3. Main scrollable body (track approximate table_top_y for accurate virtualization)
   mut body_ch: Array[El] = []
+  mut est_table_top: i64 = 0
+
   if m.cfg.show_resources and m.cfg.show_cards
     mut cards_ch: Array[El] = [
       ui_stat_card.render "CPU" "${s.cpu_pct}%" cpu_detail cpu_hist c_green 100 false c_orange "action:toggle_cpu_combined" "",
       ui_stat_card.render "Memory" "${s.mem_pct}%" mem_detail mem_hist c_yellow 100 false c_orange "" "",
     ]
-    mut gi: i64 = 0
+    mut gnum_c: i64 = 1
     for g in m.snap.gpus
-      if g.shown and gi < 1
+      if g.shown
         mut gdet = g.name
         if g.temp_c > 0 and g.power_w > 0
           gdet = "${g.temp_c}°C · ${g.power_w}W"
         elif g.temp_c > 0
           gdet = "${g.temp_c}°C"
-        cards_ch.push (ui_stat_card.render "GPU 1" "${g.busy_pct}%" gdet gpu_hist c_magenta 100 false c_pink "view:gpu" "gpu:hide:${g.card}")
-        cards_ch.push (ui_stat_card.render "VRAM 1" "${g.vram_pct}%" "${core_format.bytes_human g.vram_used_bytes} / ${core_format.bytes_human g.vram_total_bytes}" vram_hist c_pink 100 false c_magenta "view:gpu" "")
-        gi += 1
+        cards_ch.push (ui_stat_card.render "GPU $gnum_c" "${g.busy_pct}%" gdet gpu_hist c_magenta 100 false c_pink "view:toggle_gpu" "gpu:hide:${g.card}")
+        cards_ch.push (ui_stat_card.render "VRAM $gnum_c" "${g.vram_pct}%" "${core_format.bytes_human g.vram_used_bytes} / ${core_format.bytes_human g.vram_total_bytes}" vram_hist c_pink 100 false c_magenta "view:toggle_gpu" "")
+      gnum_c += 1
     cards_ch.push (ui_stat_card.render "Disk" (core_format.rate_human (s.disk_read_bps + s.disk_write_bps)) "R ${core_format.rate_human s.disk_read_bps} · W ${core_format.rate_human s.disk_write_bps}" disk_hist c_cyan 0 true c_orange "" "")
     cards_ch.push (ui_stat_card.render "Network" (core_format.rate_human (n.rx_bps + n.tx_bps)) "↓ ${core_format.rate_human n.rx_bps} · ↑ ${core_format.rate_human n.tx_bps}" net_hist c_blue 0 true c_red "" "")
     body_ch.push (ui.Row spacing=8 children=cards_ch)
+    est_table_top += 96
 
   if m.cfg.show_resources and m.cfg.view == "gpu"
     mut gnum: i64 = 1
     for g in m.snap.gpus
       if g.shown
         body_ch.push (ui_gpu_panel.render g gnum gpu_hist vram_hist)
+        est_table_top += 170
       else
         body_ch.push (ui_hidden_chip.render "GPU$gnum (${g.name}) is hidden" "gpu:show:${g.card}")
+        est_table_top += 34
       gnum += 1
 
   if m.cfg.show_resources and m.cfg.show_meters and m.cfg.view != "gpu"
@@ -280,80 +408,105 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
     else
       left_m.push (render_cores s.cores)
 
-    left_m.push (ui_section_header.render "Memory" "${core_format.kib_human s.mem_used_kib} / ${core_format.kib_human s.mem_total_kib}" true "" "" "")
-    mut buf_pct: i64 = 0
-    mut cac_pct: i64 = 0
-    if s.mem_total_kib > 0
-      buf_pct = (s.mem_buffers_kib * 100) / s.mem_total_kib
-      cac_pct = (s.mem_cached_kib * 100) / s.mem_total_kib
-    left_m.push (ui_meter.render "Mem" "${s.mem_pct}:67,201,107;${buf_pct}:79,143,224;${cac_pct}:214,178,62" "${core_format.kib_human s.mem_used_kib}/${core_format.kib_human s.mem_total_kib}" 38)
-    if s.swap_total_kib > 0
-      swp_pct = (s.swap_used_kib * 100) / s.swap_total_kib
-      left_m.push (ui_meter.render "Swp" "${swp_pct}:224,90,79" "${core_format.kib_human s.swap_used_kib}/${core_format.kib_human s.swap_total_kib}" 38)
+    mem_open = m.section_open "mem"
+    left_m.push (ui_section_header.render "Memory" "${core_format.kib_human s.mem_used_kib} / ${core_format.kib_human s.mem_total_kib}" mem_open "section:toggle:mem" "" "")
+    if mem_open
+      mut buf_pct: i64 = 0
+      mut cac_pct: i64 = 0
+      if s.mem_total_kib > 0
+        buf_pct = (s.mem_buffers_kib * 100) / s.mem_total_kib
+        cac_pct = (s.mem_cached_kib * 100) / s.mem_total_kib
+      left_m.push (ui_meter.render "Mem" "${s.mem_pct}:67,201,107;${buf_pct}:79,143,224;${cac_pct}:214,178,62" "${core_format.kib_human s.mem_used_kib}/${core_format.kib_human s.mem_total_kib}" 38)
+      if s.swap_total_kib > 0
+        swp_pct = (s.swap_used_kib * 100) / s.swap_total_kib
+        left_m.push (ui_meter.render "Swp" "${swp_pct}:224,90,79" "${core_format.kib_human s.swap_used_kib}/${core_format.kib_human s.swap_total_kib}" 38)
 
     if not m.snap.gpus.is_empty
-      left_m.push (ui_section_header.render "GPU" "${m.snap.gpus.length} detected" true "view:gpu" "" "")
-      mut gidx: i64 = 1
+      gpu_open = m.section_open "gpu"
+      mut hid_gpu_cnt: i64 = 0
       for g in m.snap.gpus
-        if g.shown
-          left_m.push (ui.Row spacing=6 height=15 action="gpu:hide:${g.card}" children=[
-            ui.Label "▾ GPU$gidx  ${g.name}" size=10 mono=true height=14 flex=1 fg=(ui.rgb 176 160 190),
-          ])
-          mut btxt = "${g.busy_pct}%"
-          if g.temp_c > 0
-            btxt += " ${g.temp_c}°C"
-          if g.power_w > 0
-            btxt += " ${g.power_w}W"
-          left_m.push (ui_meter.render "busy" "${g.busy_pct}:192,111,216" btxt 38)
-          left_m.push (ui_meter.render "VRAM" "${g.vram_pct}:208,112,168" "${core_format.bytes_human g.vram_used_bytes}/${core_format.bytes_human g.vram_total_bytes}" 38)
-        else
-          left_m.push (ui_hidden_chip.render "GPU$gidx (${g.name}) hidden" "gpu:show:${g.card}")
-        gidx += 1
+        if not g.shown
+          hid_gpu_cnt += 1
+      mut gpu_act_txt = ""
+      if hid_gpu_cnt > 0
+        gpu_act_txt = "+${hid_gpu_cnt} hidden"
+      left_m.push (ui_section_header.render "GPU" "${m.snap.gpus.length} detected" gpu_open "section:toggle:gpu" gpu_act_txt "menu:toggle_gpus")
+      if gpu_open
+        mut gidx: i64 = 1
+        for g in m.snap.gpus
+          if g.shown
+            left_m.push (ui.Row spacing=6 height=15 action="gpu:hide:${g.card}" children=[
+              ui.Label "▾ GPU$gidx  ${g.name}" size=10 mono=true height=14 flex=1 fg=(ui.rgb 176 160 190),
+            ])
+            mut btxt = "${g.busy_pct}%"
+            if g.temp_c > 0
+              btxt += " ${g.temp_c}°C"
+            if g.power_w > 0
+              btxt += " ${g.power_w}W"
+            left_m.push (ui_meter.render "busy" "${g.busy_pct}:192,111,216" btxt 38)
+            left_m.push (ui_meter.render "VRAM" "${g.vram_pct}:208,112,168" "${core_format.bytes_human g.vram_used_bytes}/${core_format.bytes_human g.vram_total_bytes}" 38)
+          else
+            left_m.push (ui_hidden_chip.render "GPU$gidx (${g.name}) hidden" "gpu:show:${g.card}")
+          gidx += 1
 
+    stor_open = m.section_open "storage"
     mut right_m: Array[El] = [
-      ui_section_header.render "Storage" "R ${core_format.rate_human s.disk_read_bps} · W ${core_format.rate_human s.disk_write_bps}" true "" "" "",
+      ui_section_header.render "Storage" "R ${core_format.rate_human s.disk_read_bps} · W ${core_format.rate_human s.disk_write_bps}" stor_open "section:toggle:storage" "" "",
     ]
-    mut fsi: i64 = 0
-    for fs in s.filesystems
-      if fsi < 4
+    if stor_open
+      for fs in s.filesystems
         right_m.push (ui_meter.render fs.mount "${fs.pct}:79,179,217" "${core_format.bytes_human fs.used_bytes}/${core_format.bytes_human fs.total_bytes}" 84)
-        fsi += 1
-    right_m.push (ui_section_header.render "Sensors" "${m.snap.sensors.length} readings" true "" "" "")
-    mut si: i64 = 0
-    for sens in m.snap.sensors
-      if si < 8
-        mut sval = "${sens.value} °C"
-        mut sfg = c_green
-        if sens.kind == "fan"
-          sval = "${sens.value} rpm"
-          sfg = c_cyan
-        elif sens.value >= 80
-          sfg = c_red
-        elif sens.value >= 60
-          sfg = c_yellow
-        right_m.push (ui.Row spacing=6 height=15 children=[
-          ui.Label "${sens.dev} · ${sens.label}" size=10 mono=true height=14 flex=1 fg=(ui.rgb 164 170 182),
-          ui.Label sval size=10 bold=true mono=true width=76 height=14 align=2 fg=sfg,
-        ])
-        si += 1
-    right_m.push (ui_section_header.render "System" "up ${core_format.uptime_human s.uptime_secs}" true "" "" "")
-    right_m.push (ui.Label "Tasks: ${m.snap.total_tasks} total, ${m.snap.running_tasks} running  ·  Load: ${s.load_1} ${s.load_5} ${s.load_15}" size=10 mono=true height=15 fg=(ui.rgb 176 184 196))
+
+    sens_open = m.section_open "sensors"
+    right_m.push (ui_section_header.render "Sensors" "${m.snap.sensors.length} readings" sens_open "section:toggle:sensors" "" "")
+    if sens_open
+      mut si: i64 = 0
+      for sens in m.snap.sensors
+        if si < 8
+          mut sval = "${sens.value} °C"
+          mut sfg = c_green
+          if sens.kind == "fan"
+            sval = "${sens.value} rpm"
+            sfg = c_cyan
+          elif sens.value >= 80
+            sfg = c_red
+          elif sens.value >= 60
+            sfg = c_yellow
+          right_m.push (ui.Row spacing=6 height=15 children=[
+            ui.Label "${sens.dev} · ${sens.label}" size=10 mono=true height=14 flex=1 fg=(ui.rgb 164 170 182),
+            ui.Label sval size=10 bold=true mono=true width=76 height=14 align=2 fg=sfg,
+          ])
+          si += 1
+
+    sys_open = m.section_open "system"
+    right_m.push (ui_section_header.render "System" "up ${core_format.uptime_human s.uptime_secs}" sys_open "section:toggle:system" "" "")
+    if sys_open
+      right_m.push (ui.Label "Tasks: ${m.snap.total_tasks} total, ${m.snap.running_tasks} running  ·  Load: ${s.load_1} ${s.load_5} ${s.load_15}" size=10 mono=true height=15 fg=(ui.rgb 176 184 196))
+      mut net_parts: Array[String] = []
+      for nif in n.interfaces
+        if nif.physical
+          net_parts.push "${nif.name} ↓${core_format.rate_human nif.rx_bps} ↑${core_format.rate_human nif.tx_bps}"
+      if not net_parts.is_empty
+        right_m.push (ui.Label "Net: ${net_parts.join "  "}" size=10 mono=true height=15 fg=(ui.rgb 146 176 206))
 
     body_ch.push (ui.Row spacing=14 children=[
       ui.Column spacing=5 flex=1 children=left_m,
       ui.Column spacing=5 flex=1 children=right_m,
     ])
+    est_table_top += 260
 
   if m.focus_pid > 0
     body_ch.push (ui.Row spacing=8 pad=6 height=28 radius=6 has_bg=true bg=(ui.rgb 42 62 92) children=[
-      ui.Label "Focused on subtree of PID ${m.focus_pid}" size=11 bold=true mono=true height=16 flex=1 fg=(ui.rgb 235 242 255),
+      ui.Label "⌂ All  ▸  Focused on subtree of PID ${m.focus_pid} (${m.snap.procs.length} processes)" size=11 bold=true mono=true height=16 flex=1 fg=(ui.rgb 235 242 255),
       ui.Button "Show All (Esc)" width=114 height=20 pad=6 radius=6 size=11 has_bg=true bg=(ui.rgb 62 86 124) action="proc:unfocus",
     ])
+    est_table_top += 36
 
   if m.detail_pid > 0
     body_ch.push (render_detail_drawer m)
+    est_table_top += 240
 
-  body_ch.push (ui_process_table.render m.snap.procs m.cfg.sort_key m.cfg.sort_desc m.selected_pid m.cfg.view scroll_y win_h m.col_order m.col_widths m.hidden_cols m.cfg.tint_columns)
+  body_ch.push (ui_process_table.render m.snap.procs m.cfg.sort_key m.cfg.sort_desc m.selected_pid m.cfg.view scroll_y win_h m.col_order m.col_widths m.hidden_cols m.cfg.tint_columns m.tagged_pids est_table_top)
 
   ## 4. htop Function-Key Bottom Bar (matching Main.qml & screenshot)
   mut sel_for_keys = m.selected_pid
@@ -367,7 +520,7 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
     fkey_badge "F3" "Search" "action:filter_focus",
     fkey_badge "F5" f5_lbl "view:toggle_tree_flat",
     fkey_badge "c" "Containers" "view:containers",
-    fkey_badge "g" "GPU" "view:gpu",
+    fkey_badge "g" "GPU" "view:toggle_gpu",
     fkey_badge "F7" "Nice-" "nice:down:$sel_for_keys",
     fkey_badge "F8" "Nice+" "nice:up:$sel_for_keys",
     fkey_badge "F9" "Kill" "menu:toggle_signal",
@@ -379,6 +532,8 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
     tray_tag = "SystemTray · "
   if not m.status_msg.is_empty
     foot_ch.push (ui.Label m.status_msg size=10 bold=true mono=true height=16 align=2 fg=(ui.rgb 240 205 110))
+  elif not m.tagged_pids.is_empty
+    foot_ch.push (ui.Label "${m.tagged_pids.length} tagged (U clears, F9 signals)" size=10 bold=true mono=true height=16 align=2 fg=(ui.rgb 240 205 110))
   else
     foot_ch.push (ui.Label "${tray_tag}Tasks: ${m.snap.total_tasks} (${m.snap.running_tasks} run) · ${m.cfg.view} · ${m.cfg.sort_key}" size=10 mono=true height=16 align=2 fg=(ui.rgb 160 190 170))
 
@@ -400,9 +555,13 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
     root_ch.push (render_columns_menu m win_w)
   elif m.open_menu == "signal"
     root_ch.push (render_signal_menu m win_w)
+  elif m.open_menu == "gpus"
+    root_ch.push (render_gpus_menu m)
+  elif m.open_menu == "interval"
+    root_ch.push (render_interval_menu m)
 
   if m.show_help
-    help_card = ui.Card pad=20 spacing=12 width=480 radius=12 bg=(ui.rgba 28 30 36 232) border=(ui.rgba 255 255 255 48) children=[
+    help_card = ui.Card pad=20 spacing=12 width=480 radius=12 bg=(ui.rgba 28 30 36 248) border=(ui.rgba 255 255 255 56) children=[
       ui.Row spacing=8 height=26 children=[
         ui.Label "treetop Keyboard Shortcuts" size=14 bold=true height=22 flex=1 fg=(ui.rgb 240 242 248),
         ui.Button "Close" width=68 height=26 pad=8 radius=6 primary=true action="action:help",
@@ -410,6 +569,17 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
       ui.WrapLabel core_keys.help_text size=12 fg=(ui.rgb 216 222 232),
     ]
     root_ch.push (ui.Sheet children=[help_card])
+
+  if m.show_about
+    about_card = ui.Card pad=20 spacing=10 width=420 radius=12 bg=(ui.rgba 28 30 36 248) border=(ui.rgba 255 255 255 56) children=[
+      ui.Row spacing=8 height=26 children=[
+        ui.Label "About treetop" size=14 bold=true height=22 flex=1 fg=(ui.rgb 240 242 248),
+        ui.Button "Close" width=68 height=26 pad=8 radius=6 primary=true action="action:about",
+      ],
+      ui.Label "treetop 0.1.0 (pure BenLang)" size=12 bold=true mono=true height=18 fg=(ui.rgb 67 201 107),
+      ui.WrapLabel "System monitor combining htop's process tree and meters, kstats sparkline graphs, and amdgpu_top GPU telemetry — sharing settings between GUI and TUI." size=12 fg=(ui.rgb 210 216 226),
+    ]
+    root_ch.push (ui.Sheet children=[about_card])
 
   root = ui.Column spacing=0 pad=0 has_bg=true bg=t.bg children=root_ch
   ui.build root win_w win_h

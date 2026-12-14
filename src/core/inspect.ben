@@ -1,7 +1,8 @@
 ## Direct 1-to-1 port of treetop/crates/core/src/inspect.rs
-## Per-process detail inspection: status, exe, cmdline, cgroup/unit, I/O counters,
-## open file descriptors (with socket descriptions), and environment variables.
+## Per-process detail inspection: status, exe, cwd, cmdline, cgroup/unit, I/O counters,
+## open file descriptors (with socket descriptions), and NUL-delimited environment variables.
 import fs
+import ffi
 import string
 
 struct FdEntry
@@ -11,19 +12,29 @@ struct FdEntry
 
 struct ProcDetail
   pid: i64
+  ppid: i64 = 0
   name: String = ""
   state: String = ""
   threads: i64 = 1
   rss_kib: i64 = 0
+  uid: String = ""
+  vm_peak: String = ""
+  vm_swap: String = ""
+  ctxt_voluntary: String = ""
+  ctxt_involuntary: String = ""
   exe: String = ""
+  cwd: String = ""
   cmdline: String = ""
+  cgroup: String = ""
   unit: String = ""
-  io_read_bytes: i64 = 0
-  io_write_bytes: i64 = 0
+  io_read_bytes: i64 = -1
+  io_write_bytes: i64 = -1
   fd_count: i64 = 0
   fds: Array[FdEntry] = []
+  has_fds: bool = false
   env_count: i64 = 0
   env_vars: Array[String] = []
+  has_env: bool = false
 
 def classify_fd target:String -> String
   if target.starts_with "socket:["
@@ -44,8 +55,57 @@ def list_dir_entries dir:String -> Array[String]
     return r.unwrap
   []
 
+## Reads a NUL-delimited /proc file (such as /proc/<pid>/environ or /proc/<pid>/cmdline)
+## using raw POSIX open/read/close so embedded NUL bytes are properly preserved and split.
+def read_nul_file path:String sep_byte:i64 max_bytes:i64 -> Array[String]
+  mut out: Array[String] = []
+  unsafe
+    h = ffi.dlopen ""
+    fn_open = ffi.dlsym h "open"
+    fn_read = ffi.dlsym h "read"
+    fn_close = ffi.dlsym h "close"
+    if fn_open == 0 or fn_read == 0 or fn_close == 0
+      return out
+    fd_raw = ffi.call3 fn_open (ffi.cstr path) 0 0
+    fd_u = fd_raw & 4294967295
+    mut fd = fd_u
+    if fd_u >= 2147483648
+      fd = fd_u - 4294967296
+    if fd < 0
+      return out
+    buf = ffi.alloc (max_bytes + 1)
+    if buf != 0
+      mut total: i64 = 0
+      while total < max_bytes
+        n = ffi.call3 fn_read fd (buf + total) (max_bytes - total)
+        if n <= 0
+          break
+        total += n
+      ## Replace NUL bytes with sep_byte (e.g. 10 = '\n' or 32 = ' ')
+      mut i: i64 = 0
+      while i < total
+        b = ffi.read_u8 buf i
+        if b == 0
+          ffi.write_u8 buf i sep_byte
+        i += 1
+      ffi.write_u8 buf total 0
+      if total > 0
+        s = ffi.read_cstr buf
+        if sep_byte == 10
+          for part in s.split "\n"
+            t = part.trim
+            if not t.is_empty
+              out.push t
+        else
+          t = s.trim
+          if not t.is_empty
+            out.push t
+      ffi.free buf
+    _ = ffi.call1 fn_close fd
+  out
+
 def inspect_pid pid:i64 -> ProcDetail
-  mut d = ProcDetail { pid, threads: 1 }
+  mut d = ProcDetail { pid, threads: 1, io_read_bytes: -1, io_write_bytes: -1 }
   pdir = "/proc/$pid"
   st = (fs.read_text "$pdir/status") ?? ""
   for line in st.lines
@@ -53,6 +113,10 @@ def inspect_pid pid:i64 -> ProcDetail
       d.name = line[5:].trim
     elif line.starts_with "State:"
       d.state = line[6:].trim
+    elif line.starts_with "PPid:"
+      d.ppid = line[5:].trim.to_i64 ?? 0
+    elif line.starts_with "Uid:"
+      d.uid = string.replace line[4:].trim "\t" " "
     elif line.starts_with "Threads:"
       d.threads = line[8:].trim.to_i64 ?? 1
     elif line.starts_with "VmRSS:"
@@ -60,43 +124,66 @@ def inspect_pid pid:i64 -> ProcDetail
         if not tok.is_empty
           d.rss_kib = tok.to_i64 ?? 0
           break
+    elif line.starts_with "VmPeak:"
+      d.vm_peak = line[7:].trim
+    elif line.starts_with "VmSwap:"
+      d.vm_swap = line[7:].trim
+    elif line.starts_with "voluntary_ctxt_switches:"
+      d.ctxt_voluntary = line[24:].trim
+    elif line.starts_with "nonvoluntary_ctxt_switches:"
+      d.ctxt_involuntary = line[27:].trim
+
   d.exe = fs.read_link "/proc/$pid/exe"
-  d.cmdline = ((fs.read_text "$pdir/cmdline") ?? "").trim
+  d.cwd = fs.read_link "/proc/$pid/cwd"
+
+  cmd_parts = read_nul_file "$pdir/cmdline" 32 16384
+  if not cmd_parts.is_empty
+    d.cmdline = cmd_parts[0]
+  else
+    d.cmdline = ((fs.read_text "$pdir/cmdline") ?? "").trim
+
   cg = (fs.read_text "$pdir/cgroup") ?? ""
+  d.cgroup = cg.trim
   for line in cg.lines
     if line.contains ".service" or line.contains ".scope"
       parts = line.split "/"
       d.unit = parts[-1]
       break
+
   io_raw = (fs.read_text "$pdir/io") ?? ""
-  for line in io_raw.lines
-    if line.starts_with "read_bytes:"
-      d.io_read_bytes = line[11:].trim.to_i64 ?? 0
-    elif line.starts_with "write_bytes:"
-      d.io_write_bytes = line[12:].trim.to_i64 ?? 0
+  if not io_raw.is_empty
+    d.io_read_bytes = 0
+    d.io_write_bytes = 0
+    for line in io_raw.lines
+      if line.starts_with "read_bytes:"
+        d.io_read_bytes = line[11:].trim.to_i64 ?? 0
+      elif line.starts_with "write_bytes:"
+        d.io_write_bytes = line[12:].trim.to_i64 ?? 0
 
-  ## Open FDs (up to 40 displayed)
-  fd_list = list_dir_entries "$pdir/fd"
-  d.fd_count = fd_list.length
-  mut fi: i64 = 0
-  while fi < fd_list.length and fi < 40
-    fn_ = fd_list[fi]
-    tgt = fs.read_link "/proc/$pid/fd/$fn_"
-    if not tgt.is_empty
-      d.fds.push FdEntry
-        fd: fn_
-        kind: classify_fd tgt
-        target: tgt
-    fi += 1
+  ## Open FDs (up to 120 displayed)
+  fd_res = fs_list_dir "$pdir/fd"
+  if fd_res.is_ok
+    d.has_fds = true
+    fd_list = fd_res.unwrap
+    d.fd_count = fd_list.length
+    mut fi: i64 = 0
+    while fi < fd_list.length and fi < 120
+      fn_ = fd_list[fi]
+      tgt = fs.read_link "/proc/$pid/fd/$fn_"
+      if not tgt.is_empty
+        d.fds.push FdEntry
+          fd: fn_
+          kind: classify_fd tgt
+          target: tgt
+      fi += 1
 
-  ## Environment variables (up to 30 displayed)
-  env_raw = (fs.read_text "$pdir/environ") ?? ""
-  if not env_raw.is_empty
-    ## Replace NUL bytes if any or split on lines/NUL
-    for e in env_raw.split "\n"
-      t = e.trim
-      if not t.is_empty
-        d.env_count += 1
-        if d.env_vars.length < 30
-          d.env_vars.push t
+  ## Environment variables (NUL-delimited, up to 200 displayed)
+  envs = read_nul_file "$pdir/environ" 10 65536
+  if not envs.is_empty
+    d.has_env = true
+    d.env_count = envs.length
+    mut ei: i64 = 0
+    while ei < envs.length and ei < 200
+      d.env_vars.push envs[ei]
+      ei += 1
   d
