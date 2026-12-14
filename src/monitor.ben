@@ -11,12 +11,14 @@ import core_actions
 import core_inspect
 import core_keys
 import core_processes
+import core_root
 import autostart
 
 struct Monitor
   eng: Engine
   cfg: Settings
   snap: Snapshot
+  root_helper: RootHelperClient = RootHelperClient {}
   filter_text: String = ""
   filter_focused: bool = false
   held: bool = false
@@ -53,17 +55,95 @@ def parse_csv_str csv:String -> Array[String]
       out.push t
   out
 
+def is_known_col order:Array[String] k:String -> bool
+  for c in order
+    if c == k and k != "cmd"
+      return true
+  false
+
+def parse_col_order raw:String default_order:Array[String] -> Array[String]
+  mut cleaned = raw.trim
+  if cleaned.starts_with "[" and cleaned.ends_with "]"
+    cleaned = cleaned[1:(cleaned.length - 1)]
+  mut out: Array[String] = []
+  for part in cleaned.split ","
+    mut t = part.trim
+    if t.starts_with "\"" and t.ends_with "\"" and t.length >= 2
+      t = t[1:(t.length - 1)]
+    if (is_known_col default_order t) or t == "cmd"
+      mut dup = false
+      for x in out
+        if x == t
+          dup = true
+          break
+      if not dup
+        out.push t
+  for d in default_order
+    mut found = false
+    for x in out
+      if x == d
+        found = true
+        break
+    if not found
+      out.push d
+  out
+
+def parse_col_widths raw:String order:Array[String] defaults:Array[i64] -> Array[i64]
+  mut out: Array[i64] = []
+  mut i: i64 = 0
+  while i < order.length
+    mut w: i64 = 66
+    if i < defaults.length
+      w = defaults[i]
+    out.push w
+    i += 1
+  mut cleaned = raw.trim
+  if cleaned.starts_with "{" and cleaned.ends_with "}"
+    cleaned = cleaned[1:(cleaned.length - 1)]
+  for pair in cleaned.split ","
+    colon = str_index_of pair ":"
+    if colon > 0
+      mut k = pair[0:colon].trim
+      if k.starts_with "\"" and k.ends_with "\"" and k.length >= 2
+        k = k[1:(k.length - 1)]
+      v = pair[(colon + 1):].trim.to_i64 ?? 0
+      if v >= 18 and v <= 220
+        mut j: i64 = 0
+        while j < order.length
+          if order[j] == k
+            out[j] = v
+            break
+          j += 1
+  out
+
+def format_col_widths order:Array[String] widths:Array[i64] -> String
+  mut parts: Array[String] = []
+  mut i: i64 = 0
+  while i < order.length and i < widths.length
+    if order[i] != "cmd" and widths[i] > 0
+      parts.push "\"${order[i]}\":${widths[i]}"
+    i += 1
+  "{${parts.join ","}}"
+
 def new -> Monitor
   cfg = core_settings.load
   mut eng = core_engine.new_engine
   eng.load_hidden_gpus cfg.hidden_gpus
   ## Prime baseline + short delta so first frame has real live CPU%/rate deltas
-  _ = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc cfg.filter_text cfg.show_kernel cfg.store_style 0 [] 60
+  _ = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc cfg.filter_text cfg.show_kernel cfg.store_style 0 [] 4096
   os_sleep_ms 120
-  snap = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc cfg.filter_text cfg.show_kernel cfg.store_style 0 [] 60
-  mut init_hidden: Array[String] = ["ni", "time"]
+  snap = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc cfg.filter_text cfg.show_kernel cfg.store_style 0 [] 4096
+  def_order = ["pid", "user", "state", "ni", "cpu", "mem", "rss", "time", "io", "cmd"]
+  def_widths = [66, 78, 18, 34, 60, 60, 74, 68, 86, 0]
+  init_order = parse_col_order cfg.column_order def_order
+  init_widths = parse_col_widths cfg.column_widths init_order def_widths
+  mut init_hidden: Array[String] = []
   if not cfg.hidden_columns.is_empty
-    init_hidden = parse_csv_str cfg.hidden_columns
+    for hc in parse_csv_str cfg.hidden_columns
+      if is_known_col init_order hc
+        init_hidden.push hc
+  else
+    init_hidden = ["ni", "time"]
   mut init_csecs = parse_csv_str cfg.collapsed_sections
   mut init_sel: i64 = 0
   if not snap.procs.is_empty
@@ -77,8 +157,8 @@ def new -> Monitor
     collapsed_sections: init_csecs,
     persist_cfg: true,
     autostart_on: autostart.enabled,
-    col_order: ["pid", "user", "state", "ni", "cpu", "mem", "rss", "time", "io", "cmd"],
-    col_widths: [66, 78, 18, 34, 60, 60, 74, 68, 86, 0],
+    col_order: init_order,
+    col_widths: init_widths,
     hidden_cols: init_hidden
   }
   m.tray_widget_in_panel = autostart.tray_widget_present
@@ -126,12 +206,15 @@ impl Monitor
 
   def refresh inout self -> ()
     prev_procs = self.snap.procs
-    mut next_snap = self.eng.sample_all self.cfg.view self.cfg.sort_key self.cfg.sort_desc self.filter_text self.cfg.show_kernel self.cfg.store_style self.focus_pid self.collapsed_pids 80
+    mut next_snap = self.eng.sample_all self.cfg.view self.cfg.sort_key self.cfg.sort_desc self.filter_text self.cfg.show_kernel self.cfg.store_style self.focus_pid self.collapsed_pids 4096
     if self.held and (not prev_procs.is_empty)
       next_snap.procs = core_processes.hold_merge prev_procs next_snap.procs
     self.snap = next_snap
     if self.detail_pid > 0
-      self.detail = core_inspect.inspect_pid self.detail_pid
+      mut det = core_inspect.inspect_pid self.detail_pid
+      if self.root_helper.active
+        det = self.root_helper.inspect_pid_merge self.detail_pid det
+      self.detail = det
     self.tray_icon_path = write_tray_svg self
 
   def section_open self key:String -> bool
@@ -278,6 +361,9 @@ impl Monitor
     self.col_widths[nxt] = self.col_widths[idx]
     self.col_order[idx] = tmp_k
     self.col_widths[idx] = tmp_w
+    self.cfg.column_order = self.col_order.join ","
+    self.cfg.column_widths = format_col_widths self.col_order self.col_widths
+    self.save_cfg
 
   def resize_col inout self key:String delta:i64 -> ()
     mut i: i64 = 0
@@ -289,8 +375,22 @@ impl Monitor
         if w > 220
           w = 220
         self.col_widths[i] = w
+        self.cfg.column_widths = format_col_widths self.col_order self.col_widths
+        self.save_cfg
         return ()
       i += 1
+
+  def find_gpu_pdev self card_or_pdev:String -> String
+    for g in self.snap.gpus
+      if g.card == card_or_pdev or g.pdev == card_or_pdev
+        return g.pdev
+    ""
+
+  def find_gpu_card self card_or_pdev:String -> String
+    for g in self.snap.gpus
+      if g.card == card_or_pdev or g.pdev == card_or_pdev
+        return g.card
+    card_or_pdev
 
   def dispatch inout self act:String -> ()
     if act.is_empty
@@ -405,12 +505,19 @@ impl Monitor
       self.save_cfg
       self.refresh
     elif act == "action:toggle_root"
-      self.cfg.root_mode = not self.cfg.root_mode
-      self.save_cfg
-      if self.cfg.root_mode
-        self.status_msg = "Root mode enabled (pkexec --root-helper ready)"
+      if self.root_helper.active
+        self.root_helper.stop
+        self.cfg.root_mode = false
+        self.save_cfg
+        self.status_msg = "Root helper stopped"
       else
-        self.status_msg = "Root mode off"
+        self.root_helper = core_root.start_helper true
+        self.cfg.root_mode = self.root_helper.active
+        self.save_cfg
+        if self.root_helper.active
+          self.status_msg = "Root access active (pkexec --root-helper)"
+        else
+          self.status_msg = "Root access not authorized (pkexec cancelled or unavailable)"
     elif act == "action:expand_all"
       self.collapsed_pids = []
       self.refresh
@@ -488,20 +595,26 @@ impl Monitor
     elif act.starts_with "col:narrow:"
       self.resize_col act[11:] -12
     elif act.starts_with "gpu:hide:"
-      card = act[9:]
-      self.eng.set_gpu_shown card false
+      key = act[9:]
+      card = self.find_gpu_card key
+      pdev = self.find_gpu_pdev key
+      self.eng.set_gpu_shown card pdev false
       self.cfg.hidden_gpus = self.eng.hidden_gpus_csv
       self.save_cfg
       self.refresh
     elif act.starts_with "gpu:show:"
-      card = act[9:]
-      self.eng.set_gpu_shown card true
+      key = act[9:]
+      card = self.find_gpu_card key
+      pdev = self.find_gpu_pdev key
+      self.eng.set_gpu_shown card pdev true
       self.cfg.hidden_gpus = self.eng.hidden_gpus_csv
       self.save_cfg
       self.refresh
     elif act.starts_with "gpu:toggle:"
-      card = act[11:]
-      self.eng.toggle_gpu_hidden card
+      key = act[11:]
+      card = self.find_gpu_card key
+      pdev = self.find_gpu_pdev key
+      self.eng.toggle_gpu_hidden card pdev
       self.cfg.hidden_gpus = self.eng.hidden_gpus_csv
       self.save_cfg
       self.refresh
@@ -527,7 +640,10 @@ impl Monitor
         self.detail_tab = "overview"
         self.env_filter = ""
         self.env_filter_focused = false
-        self.detail = core_inspect.inspect_pid pid
+        mut det = core_inspect.inspect_pid pid
+        if self.root_helper.active
+          det = self.root_helper.inspect_pid_merge pid det
+        self.detail = det
     elif act == "proc:close_detail"
       self.detail_pid = 0
       self.env_filter_focused = false
@@ -569,24 +685,51 @@ impl Monitor
         if not self.tagged_pids.is_empty
           mut ok_cnt: i64 = 0
           for tp in self.tagged_pids
-            res = core_actions.send_signal tp sig
-            if not (res.contains "denied")
+            mut res = core_actions.send_signal tp sig false
+            if (res.contains "permission denied") and self.root_helper.active
+              res = self.root_helper.send_signal tp sig
+            elif res.contains "permission denied"
+              res = core_actions.send_signal tp sig true
+            if not (res.contains "denied") and (not (res.contains "cancelled"))
               ok_cnt += 1
           self.status_msg = "Sent signal $sig to $ok_cnt/${self.tagged_pids.length} tagged process(es)"
           self.tagged_pids = []
           self.refresh
         elif pid > 0
-          self.status_msg = core_actions.send_signal pid sig
+          mut res = core_actions.send_signal pid sig false
+          if (res.contains "permission denied") and self.root_helper.active
+            res = self.root_helper.send_signal pid sig
+          elif res.contains "permission denied"
+            res = core_actions.send_signal pid sig true
+          self.status_msg = res
           self.refresh
     elif act.starts_with "nice:up:"
       pid = act[8:].to_i64 ?? 0
       if pid > 0
-        self.status_msg = core_actions.renice pid 1
+        cur_n = core_actions.read_nice pid
+        mut tgt = cur_n + 1
+        if tgt > 19
+          tgt = 19
+        mut res = core_actions.renice pid tgt false
+        if (res.contains "permission denied") and self.root_helper.active
+          res = self.root_helper.renice pid tgt
+        elif res.contains "permission denied"
+          res = core_actions.renice pid tgt true
+        self.status_msg = res
         self.refresh
     elif act.starts_with "nice:down:"
       pid = act[10:].to_i64 ?? 0
       if pid > 0
-        self.status_msg = core_actions.renice pid -1
+        cur_n = core_actions.read_nice pid
+        mut tgt = cur_n - 1
+        if tgt < -20
+          tgt = -20
+        mut res = core_actions.renice pid tgt false
+        if (res.contains "permission denied") and self.root_helper.active
+          res = self.root_helper.renice pid tgt
+        elif res.contains "permission denied"
+          res = core_actions.renice pid tgt true
+        self.status_msg = res
         self.refresh
 
   def handle_key inout self key_code:i64 ch:String -> ()
@@ -722,3 +865,9 @@ impl Monitor
       self.dispatch "action:expand_all"
     elif ch == "_"
       self.dispatch "action:collapse_all"
+    elif ch == "]"
+      self.dispatch "action:zoom_in"
+    elif ch == "["
+      self.dispatch "action:zoom_out"
+    elif ch == "0"
+      self.dispatch "action:zoom_reset"

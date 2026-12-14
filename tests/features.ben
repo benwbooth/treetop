@@ -623,7 +623,7 @@ def run_features write_db:bool -> i64
     elif ft.name == "ui_toolbar_and_menus"
       res = test_ui_component_surface ui_render_ok audit_ok ui_chk_ok mw_src ["render_app_menu", "render_view_dropdown", "action:hold", "action:filter_focus", "action:toggle_kernel"] "Toolbar & dropdown menus"
     elif ft.name == "ui_stat_cards_and_sparklines"
-      res = test_ui_component_surface ui_render_ok audit_ok ui_chk_ok "$mw_src\n$sc_src" ["stat_card.render", "VRAM 1", "Disk", "Network", "sparkline.render"] "KStats cards & sparklines"
+      res = test_ui_component_surface ui_render_ok audit_ok ui_chk_ok "$mw_src\n$sc_src" ["stat_card.render", "VRAM ", "Disk", "Network", "sparkline.render"] "KStats cards & sparklines"
     elif ft.name == "ui_meters_and_sensors"
       res = test_ui_component_surface ui_render_ok audit_ok ui_chk_ok mw_src ["render_cores", "meter.render", "section_header.render", "Sensors", "Storage"] "Resources 2-col htop meters & sensors"
     elif ft.name == "ui_gpu_detail_and_hidden_chip"

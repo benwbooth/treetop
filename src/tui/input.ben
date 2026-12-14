@@ -212,12 +212,12 @@ def handle_key inout a:TuiApp key:String -> ()
   elif key == "F7" or key == "]"
     pid = a.tui_selected_pid
     if pid > 0
-      a.status_msg = core_actions.renice pid -1
+      a.status_msg = core_actions.renice_delta pid -1
       a.tui_refresh
   elif key == "F8" or key == "["
     pid = a.tui_selected_pid
     if pid > 0
-      a.status_msg = core_actions.renice pid 1
+      a.status_msg = core_actions.renice_delta pid 1
       a.tui_refresh
   elif key == "x"
     pid = a.tui_selected_pid

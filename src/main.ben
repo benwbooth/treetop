@@ -22,7 +22,7 @@ struct RefreshResult
 
 def do_refresh eng:Engine view:String sort_key:String sort_desc:bool filter:String kernel:bool store:String focus:i64 collapsed:Array[i64] dpid:i64 -> RefreshResult
   mut bg_eng = eng
-  snap = bg_eng.sample_all view sort_key sort_desc filter kernel store focus collapsed 80
+  snap = bg_eng.sample_all view sort_key sort_desc filter kernel store focus collapsed 4096
   mut det = ProcDetail { pid: 0 }
   if dpid > 0
     det = core_inspect.inspect_pid dpid
@@ -64,6 +64,15 @@ def check_toolbar_fits tree:UiTree win_w:i64 -> bool
     if n.rect.y < 40 and n.rect.w > 0
       if n.rect.x + n.rect.w > win_w + 2
         return false
+  true
+
+def check_popup_fits tree:UiTree win_h:i64 -> bool
+  for n in tree.nodes
+    if n.kind == "popup"
+      for cid in n.children
+        c = tree.nodes[cid]
+        if c.rect.y + c.rect.h > win_h
+          return false
   true
 
 args = cli_args
@@ -137,11 +146,33 @@ elif has_flag args "--audit-ui"
   print "scroll_value(300)          = ${ui.ui_scroll_value t2}"
   ## Verify toolbar click still works when scrolled down 300px (viewport-clipped!)
   print "hit(app_menu when scrolled)= ${ui.hit_test t2 20 19}"
-  ## Verify HiDPI 130% logical size (985x661) and minimum size (720x480) fit toolbar without clipping
+  ## Verify HiDPI 130% logical size (985x661) and minimum size (720x480) fit toolbar & AppMenu without clipping
   t_hidpi = ui_main_window.render m 985 661 0
   t_min = ui_main_window.render m 720 480 0
   print "toolbar_fits_130pct(985)   = ${check_toolbar_fits t_hidpi 985}"
   print "toolbar_fits_min(720)      = ${check_toolbar_fits t_min 720}"
+  m.open_menu = "app"
+  t_min_menu = ui_main_window.render m 720 480 0
+  print "app_menu_fits_720x480      = ${check_popup_fits t_min_menu 480}"
+  m.open_menu = ""
+  ## Verify uncapped process count (> 100 live procs sampled)
+  print "procs_sampled_count        = ${m.snap.procs.length}"
+  ## Verify GPU pdev hide/unhide round-trip
+  if not m.snap.gpus.is_empty
+    g0 = m.snap.gpus[0]
+    m.eng.load_hidden_gpus g0.pdev
+    m.dispatch "gpu:show:${g0.card}"
+    print "gpu_unhide_by_card_clears_pdev = ${not (m.eng.is_gpu_hidden g0.card g0.pdev)}"
+  ## Verify hidden_cols only counts known columns & font_delta zoom works
+  print "hidden_cols_filtered_count = ${m.hidden_cols.length}"
+  m.handle_key 0 "]"
+  print "font_delta after ]         = ${m.cfg.font_delta}"
+  m.handle_key 0 "0"
+  print "font_delta after 0         = ${m.cfg.font_delta}"
+  ## Verify in-process --root-helper IPC round-trip (without pkexec prompt)
+  mut rh = core_root.start_helper false
+  print "root_helper_ipc_active     = ${rh.active}"
+  rh.stop
 elif has_flag args "--bench-ui"
   m = monitor.new
   c = ui.canvas_new 1280 860

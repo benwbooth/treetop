@@ -1,22 +1,38 @@
 ## Direct 1-to-1 port of treetop/crates/tui/src/theme.rs
 ## ANSI escape sequences and htop/treetop color palette for interactive terminal UI.
+## Uses real ESC byte (0x1B) via FFI so terminals receive genuine ANSI CSI codes.
+import ffi
 
-def reset -> String = "\e[0m"
-def bold -> String = "\e[1m"
-def dim -> String = "\e[2m"
-def rev -> String = "\e[7m"
-def green -> String = "\e[32m"
-def yellow -> String = "\e[33m"
-def blue -> String = "\e[34m"
-def magenta -> String = "\e[35m"
-def cyan -> String = "\e[36m"
-def red -> String = "\e[31m"
-def pink -> String = "\e[95m"
-def sel_bg -> String = "\e[44;97m"
-def hdr_bg -> String = "\e[100;97m"
+def esc -> String
+  mut out = ""
+  unsafe
+    p = ffi.alloc 2
+    if p != 0
+      ffi.write_u8 p 0 27
+      ffi.write_u8 p 1 0
+      out = ffi.read_cstr p
+      ffi.free p
+  out
 
-def alt_enter -> String = "\e[?1049h\e[?25l"
-def alt_leave -> String = "\e[?25h\e[?1049l"
-def clear_home -> String = "\e[2J\e[H"
-def home -> String = "\e[H"
-def clr_eol -> String = "\e[K"
+def csi seq:String -> String
+  "${esc}[$seq"
+
+def reset -> String = csi "0m"
+def bold -> String = csi "1m"
+def dim -> String = csi "2m"
+def rev -> String = csi "7m"
+def green -> String = csi "32m"
+def yellow -> String = csi "33m"
+def blue -> String = csi "34m"
+def magenta -> String = csi "35m"
+def cyan -> String = csi "36m"
+def red -> String = csi "31m"
+def pink -> String = csi "95m"
+def sel_bg -> String = csi "44;97m"
+def hdr_bg -> String = csi "100;97m"
+
+def alt_enter -> String = "${csi "?1049h"}${csi "?25l"}"
+def alt_leave -> String = "${csi "?25h"}${csi "?1049l"}"
+def clear_home -> String = "${csi "2J"}${csi "H"}"
+def home -> String = csi "H"
+def clr_eol -> String = csi "K"

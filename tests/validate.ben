@@ -273,8 +273,8 @@ def record_case pdb:String write_db:bool suite:String name:String status:String 
   TestCounters { passed: p, failed: f, skipped: s }
 
 def run_validation write_db:bool -> i64
-  proj = "/home/ben/src/treetop-ben"
-  ben_bin = "/home/ben/.local/bin/ben"
+  proj = "/home/ben/src/treetop"
+  ben_bin = "/home/ben/src/benos/out/ben"
   app_bin = "$proj/out/treetop_ben"
   pdb = "/home/ben/src/benos/out/progress_db"
   shot_ppm = "/tmp/treetop_val_benui.ppm"

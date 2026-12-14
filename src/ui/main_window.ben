@@ -78,8 +78,8 @@ def render_gpus_menu m:Monitor -> El
       i += 1
   glass_popup 272 160 280 items
 
-def render_app_menu m:Monitor -> El
-  mut items: Array[El] = [
+def render_app_menu m:Monitor win_h:i64 -> El
+  left_items: Array[El] = [
     ui.Label "  View" size=10 bold=true height=15 fg=(ui.rgb 136 144 156),
     menu_item "Process Tree" "t" (m.cfg.view == "tree") "view:tree",
     menu_item "List" "F5" (m.cfg.view == "flat") "view:flat",
@@ -93,7 +93,8 @@ def render_app_menu m:Monitor -> El
     menu_item "Combine CPU Cores" "1" m.cfg.cpu_combined "action:toggle_cpu_combined",
     menu_item "Tint Resource Columns" "" m.cfg.tint_columns "action:toggle_tint",
     menu_item "Kernel Threads" "K" m.cfg.show_kernel "action:toggle_kernel",
-    ui.Divider,
+  ]
+  right_items: Array[El] = [
     ui.Label "  Sort By" size=10 bold=true height=15 fg=(ui.rgb 136 144 156),
     menu_item "CPU%" "P" (m.cfg.sort_key == "cpu") "sort:cpu",
     menu_item "Memory%" "M" (m.cfg.sort_key == "mem") "sort:mem",
@@ -103,14 +104,31 @@ def render_app_menu m:Monitor -> El
     ui.Divider,
     menu_item "Update Every (${interval_label m.cfg.interval_ms})…" "" false "menu:toggle_interval",
     menu_item "GPUs (${m.snap.gpus.length})…" "" false "menu:toggle_gpus",
-    menu_item "Root Access (polkit)" "" m.cfg.root_mode "action:toggle_root",
+    menu_item "Root Access (polkit)" "" m.root_helper.active "action:toggle_root",
     menu_item "Start in Tray at Login" "" m.autostart_on "action:autostart",
+    ui.Divider,
+    menu_item "Bigger Text" "]" false "action:zoom_in",
+    menu_item "Smaller Text" "[" false "action:zoom_out",
+    menu_item "Actual Size" "0" false "action:zoom_reset",
     ui.Divider,
     menu_item "Keyboard Shortcuts" "F1" false "action:help",
     menu_item "About treetop" "" false "action:about",
     menu_item "Quit treetop" "q" false "window:close",
   ]
-  glass_popup 8 42 264 items
+  ## On shorter viewports (e.g. 720x480 or 130% HiDPI), use a 2-column layout so all items fit above win_h!
+  if win_h < 760
+    cols_row = ui.Row spacing=8 children=[
+      ui.Column spacing=1 width=236 children=left_items,
+      ui.Column spacing=1 width=244 children=right_items,
+    ]
+    return glass_popup 8 42 504 [cols_row]
+  mut all_items: Array[El] = []
+  for x in left_items
+    all_items.push x
+  all_items.push ui.Divider
+  for x in right_items
+    all_items.push x
+  glass_popup 8 42 264 all_items
 
 def render_columns_menu m:Monitor win_w:i64 -> El
   mut items: Array[El] = [
@@ -277,10 +295,10 @@ def view_button_label v:String -> String
     return "GPU"
   "Tree"
 
-def fkey_badge k:String lbl:String act:String -> El
-  ui.Row spacing=0 pad=0 height=20 children=[
-    ui.Label " $k " size=10 bold=true mono=true height=18 fg=(ui.rgb 235 238 244) action=act,
-    ui.Button lbl height=18 pad=6 radius=4 size=10 has_bg=true bg=(ui.rgb 46 158 91) has_fg=true fg=(ui.rgb 13 26 18) action=act,
+def fkey_badge k:String lbl:String act:String k_w:i64 b_w:i64 -> El
+  ui.Row spacing=0 pad=0 height=20 width=(k_w + b_w) children=[
+    ui.Label k size=10 bold=true mono=true width=k_w height=18 align=1 fg=(ui.rgb 235 238 244) action=act,
+    ui.Button lbl width=b_w height=18 pad=2 radius=4 size=10 has_bg=true bg=(ui.rgb 46 158 91) has_fg=true fg=(ui.rgb 13 26 18) action=act,
   ]
 
 def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
@@ -346,7 +364,7 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
     tb_ch.push (ui.Checkbox label="Kernel threads" checked=m.cfg.show_kernel width=124 action="action:toggle_kernel")
   mut root_lbl = "root"
   mut root_bg = ui.rgb 46 50 58
-  if m.cfg.root_mode
+  if m.root_helper.active
     root_lbl = "root on"
     root_bg = ui.rgb 44 88 142
   tb_ch.push (ui.Button root_lbl width=62 height=26 pad=6 radius=13 size=11 has_bg=true bg=root_bg action="action:toggle_root")
@@ -506,27 +524,43 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
     body_ch.push (render_detail_drawer m)
     est_table_top += 240
 
-  body_ch.push (ui_process_table.render m.snap.procs m.cfg.sort_key m.cfg.sort_desc m.selected_pid m.cfg.view scroll_y win_h m.col_order m.col_widths m.hidden_cols m.cfg.tint_columns m.tagged_pids est_table_top)
+  body_ch.push (ui_process_table.render m.snap.procs m.cfg.sort_key m.cfg.sort_desc m.selected_pid m.cfg.view scroll_y win_h m.col_order m.col_widths m.hidden_cols m.cfg.tint_columns m.tagged_pids est_table_top m.cfg.font_delta)
 
-  ## 4. htop Function-Key Bottom Bar (matching Main.qml & screenshot)
+  ## 4. htop Function-Key Bottom Bar (responsive at 720x480 so zero badges squish/truncate)
   mut sel_for_keys = m.selected_pid
   if sel_for_keys <= 0 and (not m.snap.procs.is_empty)
     sel_for_keys = m.snap.procs[0].pid
   mut f5_lbl = "List"
   if m.cfg.view == "flat"
     f5_lbl = "Tree"
-  mut foot_ch: Array[El] = [
-    fkey_badge "F1" "Help" "action:help",
-    fkey_badge "F3" "Search" "action:filter_focus",
-    fkey_badge "F5" f5_lbl "view:toggle_tree_flat",
-    fkey_badge "c" "Containers" "view:containers",
-    fkey_badge "g" "GPU" "view:toggle_gpu",
-    fkey_badge "F7" "Nice-" "nice:down:$sel_for_keys",
-    fkey_badge "F8" "Nice+" "nice:up:$sel_for_keys",
-    fkey_badge "F9" "Kill" "menu:toggle_signal",
-    fkey_badge "F10" "Hide" "window:hide",
-    ui.Spacer 1,
-  ]
+  tight_foot = win_w < 920
+  mut foot_ch: Array[El] = []
+  if tight_foot
+    foot_ch = [
+      fkey_badge "F1" "Help" "action:help" 20 34,
+      fkey_badge "F3" "Find" "action:filter_focus" 20 34,
+      fkey_badge "F5" f5_lbl "view:toggle_tree_flat" 20 34,
+      fkey_badge "c" "Ctr" "view:containers" 14 28,
+      fkey_badge "g" "GPU" "view:toggle_gpu" 14 30,
+      fkey_badge "F7" "N-" "nice:down:$sel_for_keys" 20 24,
+      fkey_badge "F8" "N+" "nice:up:$sel_for_keys" 20 24,
+      fkey_badge "F9" "Kill" "menu:toggle_signal" 20 32,
+      fkey_badge "F10" "Hide" "window:hide" 24 34,
+      ui.Spacer 1,
+    ]
+  else
+    foot_ch = [
+      fkey_badge "F1" "Help" "action:help" 22 40,
+      fkey_badge "F3" "Search" "action:filter_focus" 22 50,
+      fkey_badge "F5" f5_lbl "view:toggle_tree_flat" 22 40,
+      fkey_badge "c" "Containers" "view:containers" 16 74,
+      fkey_badge "g" "GPU" "view:toggle_gpu" 16 36,
+      fkey_badge "F7" "Nice-" "nice:down:$sel_for_keys" 22 44,
+      fkey_badge "F8" "Nice+" "nice:up:$sel_for_keys" 22 44,
+      fkey_badge "F9" "Kill" "menu:toggle_signal" 22 36,
+      fkey_badge "F10" "Hide" "window:hide" 28 40,
+      ui.Spacer 1,
+    ]
   mut tray_tag = ""
   if m.tray_widget_in_panel
     tray_tag = "SystemTray · "
@@ -550,7 +584,7 @@ def render m:Monitor win_w:i64 win_h:i64 scroll_y:i64 -> UiTree
   if m.open_menu == "view"
     root_ch.push (render_view_dropdown m)
   elif m.open_menu == "app"
-    root_ch.push (render_app_menu m)
+    root_ch.push (render_app_menu m win_h)
   elif m.open_menu == "columns"
     root_ch.push (render_columns_menu m win_w)
   elif m.open_menu == "signal"

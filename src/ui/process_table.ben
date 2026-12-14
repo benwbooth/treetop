@@ -38,53 +38,55 @@ def col_tint_bg key:String tint:bool base:Color -> Color
     return ui.rgba 192 111 216 12
   base
 
-def col_header_el key:String w:i64 sort_key:String sort_desc:bool -> El
+def col_header_el key:String w:i64 sort_key:String sort_desc:bool fsz:i64=11 -> El
   if key == "pid"
-    return ui.Label (hdr_title "PID" "pid" sort_key sort_desc) size=11 bold=true mono=true width=w height=16 align=2 fg=(ui.rgb 176 184 196) action="sort:pid"
+    return ui.Label (hdr_title "PID" "pid" sort_key sort_desc) size=fsz bold=true mono=true width=w height=(fsz + 5) align=2 fg=(ui.rgb 176 184 196) action="sort:pid"
   if key == "user"
-    return ui.Label (hdr_title "USER" "user" sort_key sort_desc) size=11 bold=true mono=true width=w height=16 fg=(ui.rgb 176 184 196) action="sort:user"
+    return ui.Label (hdr_title "USER" "user" sort_key sort_desc) size=fsz bold=true mono=true width=w height=(fsz + 5) fg=(ui.rgb 176 184 196) action="sort:user"
   if key == "state"
-    return ui.Label "S" size=11 bold=true mono=true width=w height=16 align=1 fg=(ui.rgb 176 184 196)
+    return ui.Label "S" size=fsz bold=true mono=true width=w height=(fsz + 5) align=1 fg=(ui.rgb 176 184 196)
   if key == "ni"
-    return ui.Label (hdr_title "NI" "ni" sort_key sort_desc) size=11 bold=true mono=true width=w height=16 align=2 fg=(ui.rgb 176 184 196) action="sort:ni"
+    return ui.Label (hdr_title "NI" "ni" sort_key sort_desc) size=fsz bold=true mono=true width=w height=(fsz + 5) align=2 fg=(ui.rgb 176 184 196) action="sort:ni"
   if key == "cpu"
-    return ui.Label (hdr_title "CPU%" "cpu" sort_key sort_desc) size=11 bold=true mono=true width=w height=16 align=2 fg=(ui.rgb 67 201 107) action="sort:cpu"
+    return ui.Label (hdr_title "CPU%" "cpu" sort_key sort_desc) size=fsz bold=true mono=true width=w height=(fsz + 5) align=2 fg=(ui.rgb 67 201 107) action="sort:cpu"
   if key == "mem"
-    return ui.Label (hdr_title "MEM%" "mem" sort_key sort_desc) size=11 bold=true mono=true width=w height=16 align=2 fg=(ui.rgb 214 178 62) action="sort:mem"
+    return ui.Label (hdr_title "MEM%" "mem" sort_key sort_desc) size=fsz bold=true mono=true width=w height=(fsz + 5) align=2 fg=(ui.rgb 214 178 62) action="sort:mem"
   if key == "rss"
-    return ui.Label "RES" size=11 bold=true mono=true width=w height=16 align=2 fg=(ui.rgb 214 178 62) action="sort:mem"
+    return ui.Label "RES" size=fsz bold=true mono=true width=w height=(fsz + 5) align=2 fg=(ui.rgb 214 178 62) action="sort:mem"
   if key == "time"
-    return ui.Label (hdr_title "TIME+" "time" sort_key sort_desc) size=11 bold=true mono=true width=w height=16 align=2 fg=(ui.rgb 192 111 216) action="sort:time"
+    return ui.Label (hdr_title "TIME+" "time" sort_key sort_desc) size=fsz bold=true mono=true width=w height=(fsz + 5) align=2 fg=(ui.rgb 192 111 216) action="sort:time"
   if key == "io"
-    return ui.Label (hdr_title "I/O" "io" sort_key sort_desc) size=11 bold=true mono=true width=w height=16 align=2 fg=(ui.rgb 79 179 217) action="sort:io"
-  ui.Label (hdr_title "COMMAND" "cmd" sort_key sort_desc) size=11 bold=true mono=true height=16 flex=1 fg=(ui.rgb 176 184 196) action="sort:cmd"
+    return ui.Label (hdr_title "I/O" "io" sort_key sort_desc) size=fsz bold=true mono=true width=w height=(fsz + 5) align=2 fg=(ui.rgb 79 179 217) action="sort:io"
+  ui.Label (hdr_title "COMMAND" "cmd" sort_key sort_desc) size=fsz bold=true mono=true height=(fsz + 5) flex=1 fg=(ui.rgb 176 184 196) action="sort:cmd"
 
-def col_cell_el p:ProcRow key:String w:i64 view:String tint:bool base_bg:Color text_fg:Color tagged:bool -> El
+def col_cell_el p:ProcRow key:String w:i64 view:String tint:bool base_bg:Color text_fg:Color tagged:bool fsz:i64=11 -> El
   bg_c = col_tint_bg key tint base_bg
+  ch_h = fsz + 5
+  row_ch_h = fsz + 7
   if key == "pid"
     mut pfg = ui.rgb 140 168 188
     if p.exited
       pfg = ui.rgb 120 100 100
-    return ui.Label "${p.pid}" size=11 mono=true width=w height=16 align=2 fg=pfg
+    return ui.Label "${p.pid}" size=fsz mono=true width=w height=ch_h align=2 fg=pfg
   if key == "user"
     mut ufg = ui.rgb 186 192 204
     if p.exited
       ufg = ui.rgb 120 116 122
-    return ui.Label p.user size=11 mono=true width=w height=16 fg=ufg
+    return ui.Label p.user size=fsz mono=true width=w height=ch_h fg=ufg
   if key == "state"
     mut sfg = ui.rgb 150 156 168
     if p.exited
       sfg = ui.rgb 200 90 90
     elif p.state == "R"
       sfg = ui.rgb 67 201 107
-    return ui.Label p.state size=11 mono=true width=w height=16 align=1 fg=sfg
+    return ui.Label p.state size=fsz mono=true width=w height=ch_h align=1 fg=sfg
   if key == "ni"
     mut nfg = ui.rgb 156 162 174
     if p.ni < 0
       nfg = ui.rgb 224 137 79
     elif p.ni > 0
       nfg = ui.rgb 118 126 136
-    return ui.Label "${p.ni}" size=11 mono=true width=w height=16 align=2 fg=nfg
+    return ui.Label "${p.ni}" size=fsz mono=true width=w height=ch_h align=2 fg=nfg
   if key == "cpu"
     mut cpu_fg = ui.rgb 150 218 168
     if p.exited
@@ -95,29 +97,29 @@ def col_cell_el p:ProcRow key:String w:i64 view:String tint:bool base_bg:Color t
       cpu_fg = ui.rgb 67 201 107
     elif p.cpu_x10 == 0
       cpu_fg = ui.rgb 118 126 136
-    return ui.Row spacing=0 pad=0 height=18 width=w radius=3 has_bg=tint bg=bg_c children=[
-      ui.Label "${p.cpu}%" size=11 bold=(p.cpu_x10 >= 100) mono=true width=w height=16 align=2 fg=cpu_fg,
+    return ui.Row spacing=0 pad=0 height=row_ch_h width=w radius=3 has_bg=tint bg=bg_c children=[
+      ui.Label "${p.cpu}%" size=fsz bold=(p.cpu_x10 >= 100) mono=true width=w height=ch_h align=2 fg=cpu_fg,
     ]
   if key == "mem"
     mut mem_fg = ui.rgb 224 198 112
     if p.mem_x10 == 0 or p.exited
       mem_fg = ui.rgb 118 126 136
-    return ui.Row spacing=0 pad=0 height=18 width=w radius=3 has_bg=tint bg=bg_c children=[
-      ui.Label "${p.mem}%" size=11 mono=true width=w height=16 align=2 fg=mem_fg,
+    return ui.Row spacing=0 pad=0 height=row_ch_h width=w radius=3 has_bg=tint bg=bg_c children=[
+      ui.Label "${p.mem}%" size=fsz mono=true width=w height=ch_h align=2 fg=mem_fg,
     ]
   if key == "rss"
     mut mem_fg = ui.rgb 224 198 112
     if p.mem_x10 == 0 or p.exited
       mem_fg = ui.rgb 118 126 136
-    return ui.Row spacing=0 pad=0 height=18 width=w radius=3 has_bg=tint bg=bg_c children=[
-      ui.Label (core_format.kib_human p.rss_kib) size=11 mono=true width=w height=16 align=2 fg=mem_fg,
+    return ui.Row spacing=0 pad=0 height=row_ch_h width=w radius=3 has_bg=tint bg=bg_c children=[
+      ui.Label (core_format.kib_human p.rss_kib) size=fsz mono=true width=w height=ch_h align=2 fg=mem_fg,
     ]
   if key == "time"
     mut tfg = ui.rgb 186 154 206
     if p.exited
       tfg = ui.rgb 118 112 118
-    return ui.Row spacing=0 pad=0 height=18 width=w radius=3 has_bg=tint bg=bg_c children=[
-      ui.Label p.time_str size=11 mono=true width=w height=16 align=2 fg=tfg,
+    return ui.Row spacing=0 pad=0 height=row_ch_h width=w radius=3 has_bg=tint bg=bg_c children=[
+      ui.Label p.time_str size=fsz mono=true width=w height=ch_h align=2 fg=tfg,
     ]
   if key == "io"
     io_tot = p.io_r_bps + p.io_w_bps
@@ -126,8 +128,8 @@ def col_cell_el p:ProcRow key:String w:i64 view:String tint:bool base_bg:Color t
     if io_tot > 0 and (not p.exited)
       io_str = core_format.rate_human io_tot
       io_fg = ui.rgb 79 179 217
-    return ui.Row spacing=0 pad=0 height=18 width=w radius=3 has_bg=tint bg=bg_c children=[
-      ui.Label io_str size=11 mono=true width=w height=16 align=2 fg=io_fg,
+    return ui.Row spacing=0 pad=0 height=row_ch_h width=w radius=3 has_bg=tint bg=bg_c children=[
+      ui.Label io_str size=fsz mono=true width=w height=ch_h align=2 fg=io_fg,
     ]
 
   ## COMMAND cell with tree connectors, folded ×N branch count, tag mark, and exited marker
@@ -162,10 +164,15 @@ def col_cell_el p:ProcRow key:String w:i64 view:String tint:bool base_bg:Color t
     cmd_fg = ui.rgb 136 154 176
   elif p.cpu_x10 >= 50
     cmd_fg = ui.rgb 138 222 160
-  ui.Label cmd_disp size=11 mono=true height=16 flex=1 fg=cmd_fg action=cmd_act
+  ui.Label cmd_disp size=fsz mono=true height=ch_h flex=1 fg=cmd_fg action=cmd_act
 
-def render procs:Array[ProcRow] sort_key:String sort_desc:bool selected_pid:i64 view:String scroll_y:i64=0 viewport_h:i64=600 col_order:Array[String]=["pid", "user", "state", "ni", "cpu", "mem", "rss", "time", "io", "cmd"] col_widths:Array[i64]=[66, 78, 18, 34, 60, 60, 74, 68, 86, 0] hidden_cols:Array[String]=["ni", "time"] tint_columns:bool=true tagged_pids:Array[i64]=[] table_top_y:i64=0 -> El
+def render procs:Array[ProcRow] sort_key:String sort_desc:bool selected_pid:i64 view:String scroll_y:i64=0 viewport_h:i64=600 col_order:Array[String]=["pid", "user", "state", "ni", "cpu", "mem", "rss", "time", "io", "cmd"] col_widths:Array[i64]=[66, 78, 18, 34, 60, 60, 74, 68, 86, 0] hidden_cols:Array[String]=["ni", "time"] tint_columns:bool=true tagged_pids:Array[i64]=[] table_top_y:i64=0 font_delta:i64=0 -> El
   t = ui.breeze_theme
+  mut fsz = 11 + font_delta
+  if fsz < 8
+    fsz = 8
+  if fsz > 18
+    fsz = 18
   ## Build dynamic column header (supports reorder, resize, and visibility picker)
   mut hdr_ch: Array[El] = []
   mut ci: i64 = 0
@@ -175,7 +182,7 @@ def render procs:Array[ProcRow] sort_key:String sort_desc:bool selected_pid:i64 
       mut cw: i64 = 66
       if ci < col_widths.length
         cw = col_widths[ci]
-      hdr_ch.push (col_header_el key cw sort_key sort_desc)
+      hdr_ch.push (col_header_el key cw sort_key sort_desc fsz)
     ci += 1
   mut cols_btn_lbl = "Columns"
   if not hidden_cols.is_empty
@@ -183,13 +190,13 @@ def render procs:Array[ProcRow] sort_key:String sort_desc:bool selected_pid:i64 
   hdr_ch.push (ui.Button cols_btn_lbl width=98 height=18 pad=4 radius=5 size=10 has_bg=true bg=(ui.rgb 48 52 60) action="menu:toggle_columns")
 
   mut table_ch: Array[El] = [
-    ui.Row spacing=6 pad=4 height=24 radius=4 has_bg=true bg=t.panel children=hdr_ch,
+    ui.Row spacing=6 pad=4 height=(fsz + 13) radius=4 has_bg=true bg=t.panel children=hdr_ch,
   ]
 
   if procs.is_empty
-    table_ch.push (ui.Label "No matching processes." size=11 mono=true height=24 fg=(ui.rgb 146 152 162))
+    table_ch.push (ui.Label "No matching processes." size=fsz mono=true height=24 fg=(ui.rgb 146 152 162))
   else
-    row_h = 22
+    row_h = fsz + 11
     mut table_scroll = scroll_y - table_top_y
     if table_scroll < 0
       table_scroll = 0
@@ -218,12 +225,12 @@ def render procs:Array[ProcRow] sort_key:String sort_desc:bool selected_pid:i64 
           mut cw: i64 = 66
           if cj < col_widths.length
             cw = col_widths[cj]
-          row_ch.push (col_cell_el p ckey cw view tint_columns row_bg t.text is_tag)
+          row_ch.push (col_cell_el p ckey cw view tint_columns row_bg t.text is_tag fsz)
         cj += 1
       row_ch.push (ui.Button "Info" width=44 height=18 pad=4 radius=5 size=10 has_bg=true bg=(ui.rgb 48 52 60) action="proc:inspect:${p.pid}")
       row_ch.push (ui.Button "TERM" width=48 height=18 pad=4 radius=5 size=10 has_bg=true bg=(ui.rgb 136 48 48) action="sig:15:${p.pid}")
 
-      table_ch.push (ui.Row spacing=6 pad=2 height=21 radius=4 has_bg=true bg=row_bg action="proc:select:${p.pid}" children=row_ch)
+      table_ch.push (ui.Row spacing=6 pad=2 height=(row_h - 1) radius=4 has_bg=true bg=row_bg action="proc:select:${p.pid}" children=row_ch)
       ri += 1
     if last < procs.length
       table_ch.push (ui.ui_listview_bottom_spacer last procs.length row_h)

@@ -2,12 +2,219 @@
 ## Process inspection entrypoint (CLI `--inspect PID`) and privileged `--root-helper`
 ## JSON-line IPC server (invoked via pkexec / sudo).
 import fs
+import ffi
 import json
+import process
 import string
 import core_inspect
 import core_format
 import core_actions
 import core_cooling
+
+struct RootHelperClient
+  pid: i64 = 0
+  in_fd: i64 = -1
+  out_fd: i64 = -1
+  active: bool = false
+
+def self_exe_path -> String
+  fs.read_link "/proc/self/exe"
+
+def _close_fd fd:i64 -> ()
+  if fd >= 0
+    unsafe
+      h = ffi.dlopen ""
+      fn_c = ffi.dlsym h "close"
+      if fn_c != 0
+        _ = ffi.call1 fn_c fd
+  ()
+
+def _write_line fd:i64 line:String -> bool
+  if fd < 0
+    return false
+  msg = "$line\n"
+  mut ok = false
+  unsafe
+    h = ffi.dlopen ""
+    fn_w = ffi.dlsym h "write"
+    if fn_w != 0
+      n = ffi.call3 fn_w fd (ffi.cstr msg) msg.length
+      ok = n == msg.length
+  ok
+
+def _read_line fd:i64 max_bytes:i64 -> String
+  if fd < 0
+    return ""
+  mut out = ""
+  unsafe
+    h = ffi.dlopen ""
+    fn_r = ffi.dlsym h "read"
+    if fn_r != 0
+      buf = ffi.alloc (max_bytes + 1)
+      if buf != 0
+        mut pos: i64 = 0
+        while pos < max_bytes
+          n = ffi.call3 fn_r fd (buf + pos) 1
+          if n <= 0
+            break
+          b = ffi.read_u8 buf pos
+          if b == 10
+            break
+          pos += 1
+        ffi.write_u8 buf pos 0
+        if pos > 0
+          out = ffi.read_cstr buf
+        ffi.free buf
+  out
+
+## Spawns `<cmd> --root-helper` (via pkexec when `use_pkexec=true`) connected over
+## bidirectional POSIX pipes for real privileged /proc, signal, and renice IPC.
+def start_helper use_pkexec:bool=true -> RootHelperClient
+  mut c = RootHelperClient { pid: 0, in_fd: -1, out_fd: -1, active: false }
+  exe = self_exe_path
+  if exe.is_empty
+    return c
+  mut prog = exe
+  mut use_pk = use_pkexec
+  if use_pk
+    pk = core_actions.which_cmd "pkexec"
+    if not (fs.path_exists pk)
+      return c
+    prog = pk
+  unsafe
+    h = ffi.dlopen ""
+    fn_pipe = ffi.dlsym h "pipe"
+    fn_fork = ffi.dlsym h "fork"
+    fn_dup2 = ffi.dlsym h "dup2"
+    fn_close = ffi.dlsym h "close"
+    fn_execv = ffi.dlsym h "execv"
+    fn_exit = ffi.dlsym h "_exit"
+    if fn_pipe == 0 or fn_fork == 0 or fn_dup2 == 0 or fn_close == 0 or fn_execv == 0 or fn_exit == 0
+      return c
+    p_in = ffi.alloc 16
+    p_out = ffi.alloc 16
+    if p_in == 0 or p_out == 0
+      if p_in != 0
+        ffi.free p_in
+      if p_out != 0
+        ffi.free p_out
+      return c
+    rc1 = (ffi.call1 fn_pipe p_in) & 4294967295
+    rc2 = (ffi.call1 fn_pipe p_out) & 4294967295
+    if rc1 != 0 or rc2 != 0
+      ffi.free p_in
+      ffi.free p_out
+      return c
+    in_r = ffi.read_u32 p_in 0
+    in_w = ffi.read_u32 p_in 4
+    out_r = ffi.read_u32 p_out 0
+    out_w = ffi.read_u32 p_out 4
+    ffi.free p_in
+    ffi.free p_out
+    pid = ffi.call0 fn_fork
+    if pid == 0
+      _ = ffi.call2 fn_dup2 in_r 0
+      _ = ffi.call2 fn_dup2 out_w 1
+      _ = ffi.call1 fn_close in_r
+      _ = ffi.call1 fn_close in_w
+      _ = ffi.call1 fn_close out_r
+      _ = ffi.call1 fn_close out_w
+      argv = ffi.alloc 32
+      if use_pk
+        ffi.write_i64 argv 0 (ffi.cstr prog)
+        ffi.write_i64 argv 8 (ffi.cstr exe)
+        ffi.write_i64 argv 16 (ffi.cstr "--root-helper")
+        ffi.write_i64 argv 24 0
+      else
+        ffi.write_i64 argv 0 (ffi.cstr exe)
+        ffi.write_i64 argv 8 (ffi.cstr "--root-helper")
+        ffi.write_i64 argv 16 0
+      _ = ffi.call2 fn_execv (ffi.cstr prog) argv
+      _ = ffi.call1 fn_exit 127
+    elif pid > 0
+      _ = ffi.call1 fn_close in_r
+      _ = ffi.call1 fn_close out_w
+      c.pid = pid
+      c.in_fd = in_w
+      c.out_fd = out_r
+      ## Probe helper with a lightweight request to verify polkit authorization succeeded
+      if _write_line c.in_fd "inspect 1"
+        reply = _read_line c.out_fd 65536
+        if reply.starts_with "{\"pid\":"
+          c.active = true
+      if not c.active
+        _close_fd c.in_fd
+        _close_fd c.out_fd
+        c.in_fd = -1
+        c.out_fd = -1
+        c.pid = 0
+  c
+
+impl RootHelperClient
+  def stop inout self -> ()
+    _close_fd self.in_fd
+    _close_fd self.out_fd
+    self.in_fd = -1
+    self.out_fd = -1
+    self.pid = 0
+    self.active = false
+
+  def request inout self line:String -> String
+    if not self.active
+      return ""
+    if not (_write_line self.in_fd line)
+      self.stop
+      return ""
+    reply = _read_line self.out_fd 262144
+    if reply.is_empty
+      self.stop
+    reply
+
+  def send_signal inout self pid:i64 sig:i64 -> String
+    rep = self.request "signal $sig $pid"
+    if rep.is_empty
+      return ""
+    if rep.contains "\"ok\":1"
+      return "SIG${core_actions.signal_name sig} sent to PID $pid (as root)"
+    "SIG${core_actions.signal_name sig} via root helper: $rep"
+
+  def renice inout self pid:i64 target:i64 -> String
+    rep = self.request "renice $target $pid"
+    if rep.is_empty
+      return ""
+    if rep.contains "\"ok\":1"
+      return "Set nice=$target on PID $pid (as root)"
+    "Renice via root helper: $rep"
+
+  def inspect_pid_merge inout self pid:i64 base:ProcDetail -> ProcDetail
+    mut d = base
+    if not self.active
+      return d
+    rep = self.request "inspect $pid"
+    if rep.is_empty or (not (rep.starts_with "{\"pid\":"))
+      return d
+    ## Extract elevated environ strings if unprivileged read was denied
+    if not d.has_env
+      ek = "\"environ\":["
+      idx = str_index_of rep ek
+      if idx >= 0
+        rest = rep[(idx + ek.length):]
+        end_i = str_index_of rest "]"
+        if end_i > 0
+          inner = rest[0:end_i]
+          if not inner.is_empty
+            d.has_env = true
+            for part in inner.split "\",\""
+              mut s = part.trim
+              if s.starts_with "\""
+                s = s[1:]
+              if s.ends_with "\""
+                s = s[0:(s.length - 1)]
+              if not s.is_empty
+                d.env_count += 1
+                if d.env_vars.length < 200
+                  d.env_vars.push s
+    d
 
 def inspect_main pid:i64 -> ()
   d = core_inspect.inspect_pid pid

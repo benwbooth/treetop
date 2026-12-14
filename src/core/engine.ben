@@ -71,30 +71,21 @@ impl Engine
   def hidden_gpus_csv self -> String
     self.hidden_gpus.join ","
 
-  def toggle_gpu_hidden inout self card:String -> ()
-    mut next: Array[String] = []
-    mut found = false
-    for h in self.hidden_gpus
-      if h == card
-        found = true
-      else
-        next.push h
-    if not found
-      next.push card
-    self.hidden_gpus = next
+  def toggle_gpu_hidden inout self card:String pdev:String="" -> ()
+    was_hidden = self.is_gpu_hidden card pdev
+    self.set_gpu_shown card pdev was_hidden
 
-  def set_gpu_shown inout self key:String show:bool -> ()
+  def set_gpu_shown inout self card:String pdev:String show:bool -> ()
     mut next: Array[String] = []
-    mut found = false
     for h in self.hidden_gpus
-      if h == key
-        found = true
-        if not show
-          next.push h
-      else
+      if h != card and (pdev.is_empty or h != pdev)
         next.push h
-    if (not show) and (not found)
-      next.push key
+    if not show
+      mut key = pdev
+      if key.is_empty
+        key = card
+      if not key.is_empty
+        next.push key
     self.hidden_gpus = next
 
   def sample_all inout self view:String sort_key:String sort_desc:bool filter_text:String show_kernel:bool store_style:String focus_pid:i64 collapsed_pids:Array[i64] limit:i64 -> Snapshot

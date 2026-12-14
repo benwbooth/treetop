@@ -1,6 +1,10 @@
 ## Direct 1-to-1 port of treetop/crates/core/src/actions.rs
-## Native POSIX process signals (`kill`) and priority (`setpriority`) via FFI — zero CLI deps!
+## Native POSIX process signals (`kill`) and relative priority (`getpriority`/`setpriority`)
+## via FFI, with real `pkexec` / `--root-helper` elevation on EPERM.
 import ffi
+import fs
+import process
+import string
 
 struct SignalDef
   num: i64
@@ -29,6 +33,15 @@ def signal_name sig:i64 -> String
       return s.name
   "$sig"
 
+def which_cmd cmd:String -> String
+  path_env = env.PATH ?? "/run/current-system/sw/bin:/usr/bin:/bin"
+  for dir in path_env.split ":"
+    if not dir.is_empty
+      cand = "$dir/$cmd"
+      if fs.path_exists cand
+        return cand
+  "/run/current-system/sw/bin/$cmd"
+
 def posix_kill pid:i64 sig:i64 -> bool
   mut ok = false
   unsafe
@@ -49,15 +62,61 @@ def posix_setpriority pid:i64 nice_val:i64 -> bool
       ok = rc == 0
   ok
 
-def send_signal pid:i64 sig:i64 -> String
+## Reads the process's current nice value from /proc/<pid>/stat (field 19 / sf[16]).
+def read_nice pid:i64 -> i64
+  raw = (fs.read_text "/proc/$pid/stat") ?? ""
+  if raw.is_empty
+    return 0
+  mut rp: i64 = raw.length - 1
+  while rp >= 0
+    if (str_byte_at raw rp) == 41
+      break
+    rp -= 1
+  if rp < 1 or rp + 2 >= raw.length
+    return 0
+  sf = raw[(rp + 2):].trim.split " "
+  if sf.length > 16
+    return sf[16].to_i64 ?? 0
+  0
+
+def elevate_cmd what:String args:Array[String] -> String
+  pk = which_cmd "pkexec"
+  if not (fs.path_exists pk)
+    return "$what: pkexec not found"
+  r = process.run_cmd pk args
+  if r.is_ok
+    return "$what: done (as root)"
+  "$what: authorization cancelled or failed"
+
+def send_signal pid:i64 sig:i64 allow_pkexec:bool=false -> String
   if pid <= 1 and sig != 18 and sig != 19
     return "Refusing to signal PID $pid"
   sname = signal_name sig
   if posix_kill pid sig
     return "SIG$sname sent to PID $pid"
+  if allow_pkexec
+    kbin = which_cmd "kill"
+    return elevate_cmd "SIG$sname → PID $pid" [kbin, "-s", sname, "$pid"]
   "Failed to send SIG$sname to PID $pid (permission denied or exited)"
 
-def renice pid:i64 nice_val:i64 -> String
-  if posix_setpriority pid nice_val
-    return "Set nice=$nice_val on PID $pid"
-  "Failed to set nice=$nice_val on PID $pid (permission denied)"
+def renice pid:i64 nice_val:i64 allow_pkexec:bool=false -> String
+  mut target = nice_val
+  if target < -20
+    target = -20
+  if target > 19
+    target = 19
+  if posix_setpriority pid target
+    return "Set nice=$target on PID $pid"
+  if allow_pkexec
+    rbin = which_cmd "renice"
+    return elevate_cmd "renice $target → PID $pid" [rbin, "-n", "$target", "-p", "$pid"]
+  "Failed to set nice=$target on PID $pid (permission denied)"
+
+def renice_delta pid:i64 delta:i64 allow_pkexec:bool=false -> String
+  cur = read_nice pid
+  mut target = cur + delta
+  if target < -20
+    target = -20
+  if target > 19
+    target = 19
+  renice pid target allow_pkexec
