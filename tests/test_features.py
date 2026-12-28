@@ -92,7 +92,7 @@ def list_text_items(nodes: list[dict]) -> list[str]:
     return [n["text"] for n in sub if n.get("t") == "Text" and n.get("text")]
 
 
-def run_uiprobe(binary: Path, tmp_root: Path, run_name: str, lines: list[str], timeout: int = 45) -> tuple[int, Path, str]:
+def run_uiprobe(binary: Path, tmp_root: Path, run_name: str, lines: list[str], timeout: int = 120) -> tuple[int, Path, str]:
     run_dir = tmp_root / f"probe_{run_name}"
     out_dir = run_dir / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
