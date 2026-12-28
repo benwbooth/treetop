@@ -691,7 +691,7 @@ impl Processes
       mut uses = _for129.1
       if let Some(_ifb130) = procs.get pid
         mut p = _ifb130
-        mut ids = []
+        mut id_nums: Array[i64] = []
         for u in uses
           p.vram += u.vram
           p.gtt += u.gtt
@@ -701,10 +701,16 @@ impl Processes
           for i in 0..5
             p.gpu_engines[i] += u.engines[i]
           if let Some(_ifb133) = self.gpu_order.position (fn (d) = d == u.pdev)
-            mut i = _ifb133
-            ids.push "${i + 1}"
-        ids.sort
-        p.gpus = ids.join ","
+            mut idx_gpu = _ifb133 + 1
+            if not (id_nums.contains idx_gpu)
+              id_nums.push idx_gpu
+        id_nums.sort
+        mut gpus_s = ""
+        for gn in id_nums
+          if not gpus_s.is_empty
+            gpus_s += ","
+          gpus_s += "$gn"
+        p.gpus = gpus_s
         procs.insert pid p
     self.kfd = gpu.kfd
     self.estimate_compute
@@ -717,7 +723,11 @@ impl Processes
         continue
       mut p = (_le136.unwrap)
       mut drm = self.gpu_uses_cached.get pid
-      mut ids: Array[String] = ((p.gpus.split ",").filter (fn (s) = not s.is_empty)).map (fn (_s) = "$_s")
+      mut id_nums2: Array[i64] = []
+      for s_part in p.gpus.split ","
+        if let Ok(gn) = s_part.trim.parse[i64]
+          if not (id_nums2.contains gn)
+            id_nums2.push gn
       for c in uses
         p.compute_queues += c.queues
         p.compute_idle = (p.compute_idle | c.idle)
@@ -735,12 +745,16 @@ impl Processes
         if not _call142
           p.vram += c.vram
         if let Some(_ifb143) = self.gpu_order.position (fn (d) = d == c.pdev)
-          mut i = _ifb143
-          mut id = "${i + 1}"
-          if not (ids.contains id)
-            ids.push id
-      ids.sort
-      p.gpus = ids.join ","
+          mut gn2 = _ifb143 + 1
+          if not (id_nums2.contains gn2)
+            id_nums2.push gn2
+      id_nums2.sort
+      mut gpus_s2 = ""
+      for gn in id_nums2
+        if not gpus_s2.is_empty
+          gpus_s2 += ","
+        gpus_s2 += "$gn"
+      p.gpus = gpus_s2
       procs.insert pid p
     if (((os_monotonic_ms ()) - self.users_at) > (30 * 1000)) and (procs.values.any (fn (p) = not (self.users.contains_key p.uid)))
       self.users = load_users

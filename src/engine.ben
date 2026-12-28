@@ -139,12 +139,13 @@ impl Engine
 ## was; new ones join at the bottom. Everything catches up when the hold ends.
 def row_diff inout st:State hold:bool -> json.Json
   mut rows = st.procs.rows
+  mut dec_rows: Array[json.Json] = []
   mut ri_dec: i64 = 0
   while ri_dec < rows.length
-    mut r_cur = rows[ri_dec]
-    columns.decorate r_cur st.store_style
-    rows[ri_dec] = r_cur
+    dr = columns.decorate_raw rows[ri_dec].raw st.store_style
+    dec_rows.push (json.Json { raw: dr, found: true, kind: "object" })
     ri_dec += 1
+  rows = dec_rows
   if hold and (not st.shown.is_empty)
     mut held: Set[String] = st.shown.filter_map (fn (r) = r["key"].as_str)
     _tmp0 = fn (r_in)
@@ -222,20 +223,26 @@ def row_diff inout st:State hold:bool -> json.Json
   ## Build the diff's JSON text directly: the row `Json` values already hold
   ## valid compact object text, and stdlib `from_array` would re-scan and
   ## re-serialize every row (including its command spans) on each sample.
-  mut changed_parts: Array[String] = []
+  mut changed_raw = "["
+  mut first_ch = true
   mut old_len = st.shown.length
-  for _for12 in rows.enumerate
-    mut i = _for12.0
-    mut r = _for12.1
+  mut ri_out: i64 = 0
+  while ri_out < rows.length
+    r_raw = rows[ri_out].raw
     mut same = false
-    if i < old_len
-      if st.shown[i].raw == r.raw
+    if ri_out < old_len
+      if st.shown[ri_out].raw == r_raw
         same = true
     if not same
-      changed_parts.push "[$i,${r.raw}]"
+      if not first_ch
+        changed_raw += ","
+      first_ch = false
+      changed_raw += "[$ri_out,$r_raw]"
+    ri_out += 1
+  changed_raw += "]"
   mut count = rows.length
   st.shown = rows
-  diff_raw = "{\"count\":$count,\"changed\":[${changed_parts.join ","}]}"
+  diff_raw = "{\"count\":$count,\"changed\":$changed_raw}"
   json.Json { raw: diff_raw, found: true, kind: "object" }
 
 ## "12,34" -> [12, 34]

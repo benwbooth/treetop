@@ -248,7 +248,10 @@ def parse_row_fields raw:String -> Dict[String, json.Json]
     vr = json._scan_value raw (p + 1)
     if not vr.0
       break
-    d[key] = json.Json { raw: vr.2, found: true, kind: vr.1 }
+    mut vk = if vr.1.is_empty then "" else (" " + vr.1)[1:]
+    mut vr2 = if vr.2.is_empty then "" else (" " + vr.2)[1:]
+    mut kcopy = if key.is_empty then "" else (" " + key)[1:]
+    d[kcopy] = json.Json { raw: vr2, found: true, kind: vk }
     p = json._skip_ws raw vr.3
     if p < n and (str_byte_at raw p) == 44
       p += 1
@@ -663,32 +666,41 @@ pub def cell_index key:String -> Option[i64]
 ## Adds what a front end draws to a row: `cells` and `colors` (in
 ## `cell_index` order; colour null = normal text), `cmd` (the command's
 ## spans) and `cmdText` (the command as shown, store paths shortened).
-pub def decorate inout r:json.Json style:StoreStyle -> ()
-  fields = parse_row_fields r.raw
+pub def decorate_raw raw:String style:StoreStyle -> String
+  fields = parse_row_fields raw
   mut cmd_str = ds fields "command"
-  mut cell_parts: Array[String] = []
-  mut color_parts: Array[String] = []
+  mut cells_raw = "["
+  mut colors_raw = "["
+  mut first_col = true
   for c in COLUMNS.filter (fn (c) = c.chars > 0)
-    cell_parts.push (json.quote (cell_text_d fields c.key))
+    if not first_col
+      cells_raw += ","
+      colors_raw += ","
+    first_col = false
+    ct = cell_text_d fields c.key
+    cells_raw += json.quote ct
     if let Some(col_s) = cell_color_d fields c.key
-      color_parts.push (json.quote col_s)
+      colors_raw += json.quote col_s
     else
-      color_parts.push "null"
+      colors_raw += "null"
+  cells_raw += "]"
+  colors_raw += "]"
   ## Append the derived fields directly to the row's JSON text instead of
   ## round-tripping through Json `set`/`from_entries` (which re-scan and
   ## re-serialize the whole object for every key, including every span).
   cmd_tidied = command.tidy_row cmd_str style
   cmd_json = command.spans_json (command.highlight_tidy cmd_tidied)
-  cells_raw = "[${cell_parts.join ","}]"
-  colors_raw = "[${color_parts.join ","}]"
-  mut base = r.raw.trim
+  mut base = raw.trim
   if base.ends_with "}"
     base = base[:base.length - 1]
   mut sep = ""
   if not base.ends_with "{"
     sep = ","
   cmd_text_q = json.quote cmd_tidied
-  new_raw = "$base$sep\"cells\":$cells_raw,\"colors\":$colors_raw,\"cmd\":${cmd_json.raw},\"cmdText\":$cmd_text_q,\"exited\":false}"
+  "$base$sep\"cells\":$cells_raw,\"colors\":$colors_raw,\"cmd\":${cmd_json.raw},\"cmdText\":$cmd_text_q,\"exited\":false}"
+
+pub def decorate inout r:json.Json style:StoreStyle -> ()
+  new_raw = decorate_raw r.raw style
   r = json.Json { raw: new_raw, found: true, kind: "object" }
 
 
