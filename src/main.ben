@@ -201,6 +201,10 @@ pub def run start_hidden:bool toggle:bool -> i32
     eprint "treetop: failed to create Main window"
     return 1
 
+  ## Main.qml starts with visible: false (expecting host to show after geometry restore).
+  if not start_hidden or ui_core.peek_bool win "wantVisible"
+    ui_core.write_raw win "visible" (ui_js.bool true)
+
   if let Some(bw) = (env.get "BENUI_WIDTH").and_then (fn (s) = s.parse[i64].ok)
     if bw >= 320
       ui_core.write_raw win "width" (ui_js.num (bw as f64))
