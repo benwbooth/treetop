@@ -1,0 +1,279 @@
+## Auto-ported from net.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import fs
+import libc
+import sync
+import process
+from stdlib.net import IpAddr
+from stdlib.net import Ipv4Addr
+from stdlib.net import Ipv6Addr
+from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+
+def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+  if s.is_empty
+    return Err "empty"
+  mut acc: i64 = 0
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut d: i64 = -1
+    if b >= 48 and b <= 57
+      d = b - 48
+    elif b >= 97 and b <= 122
+      d = (b - 97) + 10
+    elif b >= 65 and b <= 90
+      d = (b - 65) + 10
+    if d < 0 or d >= radix
+      return Err "invalid digit"
+    acc = (acc * radix) + d
+    i += 1
+  Ok acc
+
+def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u8 r.unwrap)
+
+def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u32 r.unwrap)
+## (protocol 6/17, local address, local port)
+type Key = (u8, IpAddr, u16)
+type Counts = Mutex[Dict[Key, (u64, u64)]]
+pub struct NetAccounting
+  counts: Counts
+  inode_pid: Dict[u64, i32]
+  last_scan: Option[i64]
+
+def parse_packet buf:Array[u8] outgoing:bool -> Option[Key]
+  mut version = buf.first? >> 4
+  _mv0 = do
+    match version
+      4 ->
+        mut ihl = (trunc_i64 (buf[0] & 0x0f)) * 4
+        mut proto = (buf.get 9)?
+        mut src = IpAddr.V4 (Ipv4Addr.new (buf.get 12)? buf[13] buf[14] buf[15])
+        mut dst = IpAddr.V4 (Ipv4Addr.new (buf.get 16)? buf[17] buf[18] buf[19])
+        (proto, src, dst, ihl)
+      6 ->
+        mut proto = (buf.get 6)?
+        mut a: Array[u8] = (buf.get 8..24)?.try_into.ok?
+        mut b: Array[u8] = (buf.get 24..40)?.try_into.ok?
+        (proto, IpAddr.V6 (Ipv6Addr.from_octets a), IpAddr.V6 (Ipv6Addr.from_octets b), 40)
+      _ -> return None
+  mut (proto, src, dst, l4) = _mv0
+  if (proto != 6) and (proto != 17)
+    return None
+  mut ports = (buf.get l4..(l4 + 4))?
+  mut sport = u16.from_be_bytes [ports[0], ports[1]]
+  mut dport = u16.from_be_bytes [ports[2], ports[3]]
+  Some (if (outgoing) == true then (proto, src, sport) else (proto, dst, dport))
+
+def capture counts:Counts -> ()
+  mut fd = libc.socket libc.AF_PACKET libc.SOCK_DGRAM (trunc_i32 (trunc_u16 libc.ETH_P_ALL).to_be)
+  if fd < 0
+    return ()
+  mut lo = trunc_i32 (libc.if_nametoindex "lo")
+  mut buf = [0; 128]
+  while true
+    mut sll: libc.sockaddr_ll = libc.sockaddr_ll {}
+    mut len = trunc_i64 64
+    mut n = libc.recvfrom fd (trunc_i64 0) buf.length libc.MSG_TRUNC (trunc_i64 0) len
+    if n <= 0
+      continue
+    if sll.sll_ifindex == lo
+      continue
+    _mv2 = do
+      _m1 = sll.sll_pkttype
+      match _m1
+        4 -> true
+        0 -> false
+        1 -> false
+        2 -> false
+        _ -> continue
+    mut outgoing = _mv2
+    _mn3 = trunc_i64 n
+    _mn4 = buf.length
+    _le5 = parse_packet buf[:if (_mn3 < _mn4) == true then _mn3 else _mn4] outgoing
+    if _le5.is_none
+      continue
+    mut key = (_le5.unwrap)
+    mut c = counts.raw_lock
+    mut e = (c.entry key).or_insert (0, 0)
+    if (outgoing and true)
+      e.1 += trunc_u64 n
+    else
+      e.0 += trunc_u64 n
+    counts.raw_store c
+    counts.unlock
+
+## "0100007F:1F90" (or a 32-hex IPv6) -> address and port.
+def hex_addr field:String v6:bool -> Option[(IpAddr, u16)]
+  _so6 = field
+  _dlm7 = ":"
+  _soi8 = str_index_of _so6 _dlm7
+  mut (ip, port) = (if _soi8 >= 0 then Some (_so6[0:_soi8], _so6[(_soi8 + _dlm7.length):]) else None)?
+  mut port = (_ben_from_str_radix_i64 port (16 as i64)).ok?
+  if not v6
+    mut n = (_ben_from_str_radix_u32 ip (16 as i64)).ok?
+    _leb9 = n
+    return Some (IpAddr.V4 (Ipv4Addr.from_octets [trunc_u8 (_leb9 & 255), trunc_u8 ((_leb9 >> 8) & 255), trunc_u8 ((_leb9 >> 16) & 255), trunc_u8 ((_leb9 >> 24) & 255)]), port)
+  mut bytes = [0; 16]
+  for w in 0..4
+    mut word = (_ben_from_str_radix_u32 (ip.get (w * 8)..((w * 8) + 8))? (16 as i64)).ok?
+    _leb10 = word
+    bytes[w * 4:(w * 4) + 4].copy_from_slice [trunc_u8 (_leb10 & 255), trunc_u8 ((_leb10 >> 8) & 255), trunc_u8 ((_leb10 >> 16) & 255), trunc_u8 ((_leb10 >> 24) & 255)]
+  mut a = Ipv6Addr.from_octets bytes
+  Some ((a.to_ipv4_mapped.map IpAddr.V4) ?? (IpAddr.V6 a), port)
+
+## Host socket tables: (proto, local addr, port) -> socket inode.
+def socket_table -> Dict[Key, u64]
+  mut map: Dict[Key, u64] = Dict {}
+  for _for11 in [("tcp", 6, false), ("tcp6", 6, true), ("udp", 17, false), ("udp6", 17, true)]
+    mut file = _for11.0
+    mut proto = _for11.1
+    mut v6 = _for11.2
+    _le12 = fs.read_to_string "/proc/net/$file"
+    if _le12.is_err
+      continue
+    mut text = (_le12.unwrap)
+    for line in (str_lines text).skip 1
+      mut f: Array[String] = line.split_whitespace
+      if f.length < 10
+        continue
+      mut inode: u64 = f[9].parse[u64] ?? 0
+      if inode == 0
+        continue
+      _ifl13 = hex_addr f[1] v6
+      if (_ifl13.is_some)
+        mut ip = ((_ifl13.unwrap)).0
+        mut port = ((_ifl13.unwrap)).1
+        (map.entry (proto, ip, port)).or_insert inode
+  map
+
+## socket inode -> owning pid, from every process's fd table.
+def scan_inodes -> Dict[u64, i32]
+  mut map: Dict[u64, i32] = Dict {}
+  _le14 = fs.read_dir "/proc"
+  if _le14.is_err
+    return map
+  mut procs = (_le14.unwrap)
+  for p in procs.flatten
+    _le15 = p.file_name.to_str.and_then (fn (s) = s.parse[i32].ok)
+    if _le15.is_none
+      continue
+    mut pid = (_le15.unwrap)
+    _le16 = fs.read_dir (p.path.join "fd")
+    if _le16.is_err
+      continue
+    mut fds = (_le16.unwrap)
+    for fd in fds.flatten
+      if let Ok(_ifb17) = fs.read_link fd.path
+        mut t = _ifb17
+        mut t = t.to_string_lossy
+        _sp18 = t
+        _pfx19 = "socket:["
+        _tmp22 = fn (s)
+          _ss20 = s
+          _sfx21 = "]"
+          if (_ss20.ends_with _sfx21) == true then Some _ss20[0:(_ss20.length - _sfx21.length)] else None
+        _call23 = (if (_sp18.starts_with _pfx19) == true then Some _sp18[_pfx19.length:] else None).and_then fn (s)
+          _ss20 = s
+          _sfx21 = "]"
+          if (_ss20.ends_with _sfx21) == true then Some _ss20[0:(_ss20.length - _sfx21.length)] else None
+        _ifl24 = _call23
+        if (_ifl24.is_some)
+          mut inode = (_ifl24.unwrap)
+          if let Some(_ifb25) = inode.parse[u64]
+            mut i = _ifb25
+            (map.entry i).or_insert pid
+  map
+
+impl NetAccounting
+  pub def start -> NetAccounting
+    mut counts: Counts = Mutex.new (Dict {})
+    mut c = counts
+    ((sync.ThreadBuilder.new.name "treetop-capture").spawn (fn () = capture c)).ok
+    NetAccounting { counts: counts, inode_pid: Dict {}, last_scan: None }
+
+  ## Bytes (rx, tx) per pid since the previous call.
+  pub def take inout self -> Dict[i32, (u64, u64)]
+    _take26 = self.counts.get
+    self.counts.set (Dict {})
+    mut counts: Dict[Key, (u64, u64)] = _take26
+    mut table = socket_table
+    mut unknown = table.values.any (fn (i) = not (self.inode_pid.contains_key i))
+    mut age = (self.last_scan.map (fn (t) = (os_monotonic_ms ()) - t)) ?? 9223372036854775807
+    if (age > (2 * 1000)) or (unknown and (age > 500))
+      self.inode_pid = scan_inodes
+      self.last_scan = Some (os_monotonic_ms ())
+    mut per_pid: Dict[i32, (u64, u64)] = Dict {}
+    _dmap27 = counts
+    for _dk28 in _dmap27.keys
+      mut proto = _dk28.0
+      mut ip = _dk28.1
+      mut port = _dk28.2
+      mut rx = _dmap27[_dk28].0
+      mut tx = _dmap27[_dk28].1
+      mut any = if (ip.is_ipv4) == true then (IpAddr.V4 Ipv4Addr.unspecified) else (IpAddr.V6 Ipv6Addr.unspecified)
+      mut inode = ((table.get (proto, ip, port)).or_else (fn () = table.get (proto, any, port))).or_else (fn () = table.get (proto, IpAddr.V6 Ipv6Addr.unspecified, port))
+      _le29 = inode.and_then (fn (i) = self.inode_pid.get i)
+      if _le29.is_none
+        continue
+      mut pid = (_le29.unwrap)
+      mut e = (per_pid.entry pid).or_insert (0, 0)
+      e.0 += rx
+      e.1 += tx
+    per_pid
+
+
+@test
+def test_ipv4_tcp_outgoing_uses_source -> ()
+  mut p = [0; 40]
+  p[0] = 0x45
+  p[9] = 6
+  p[12:16].copy_from_slice [192, 168, 1, 2]
+  p[16:20].copy_from_slice [1, 1, 1, 1]
+  p[20:22].copy_from_slice 50000.to_be_bytes
+  p[22:24].copy_from_slice 443.to_be_bytes
+  assert_eq (parse_packet p true) (Some (6, "192.168.1.2".parse[i64].unwrap, 50000))
+  assert_eq (parse_packet p false) (Some (6, "1.1.1.1".parse[i64].unwrap, 443))
+
+test "ipv4_tcp_outgoing_uses_source"
+  test_ipv4_tcp_outgoing_uses_source
+
+@test
+def test_ipv6_udp_incoming_uses_destination -> ()
+  mut p = [0; 48]
+  p[0] = 0x60
+  p[6] = 17
+  mut dst: Ipv6Addr = "2001:db8::5".parse[i64].unwrap
+  p[24:40].copy_from_slice dst.octets
+  p[40:42].copy_from_slice 443.to_be_bytes
+  p[42:44].copy_from_slice 40000.to_be_bytes
+  assert_eq (parse_packet p false) (Some (17, IpAddr.V6 dst, 40000))
+
+test "ipv6_udp_incoming_uses_destination"
+  test_ipv6_udp_incoming_uses_destination
+
+@test
+def test_proc_net_addresses -> ()
+  assert_eq (hex_addr "0100007F:1F90" false) (Some ("127.0.0.1".parse[i64].unwrap, 8080))
+  assert_eq (hex_addr "0000000000000000FFFF00000100007F:0050" true) (Some ("127.0.0.1".parse[i64].unwrap, 80))
+
+test "proc_net_addresses"
+  test_proc_net_addresses
+
+@test
+def test_own_sockets_are_found -> ()
+  mut l = (TcpListener.bind "127.0.0.1:0").unwrap
+  mut port = l.local_addr.unwrap.port
+  mut table = socket_table
+  mut inode = (table.get (6, "127.0.0.1".parse[i64].unwrap, port)).expect "listener in /proc/net/tcp"
+  assert_eq (scan_inodes.get inode) (Some (trunc_i32 process.id))
+
+test "own_sockets_are_found"
+  test_own_sockets_are_found
+

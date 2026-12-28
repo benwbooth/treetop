@@ -1,0 +1,435 @@
+## Auto-ported from layout.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import format
+from format import bytes
+from format import pct
+from format import rate
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+## How many samples of history the graphs keep.
+pub const HISTORY: i64 = 90
+## The graphs' histories, fed every sample.
+@derive(Default, Debug)
+pub struct Histories
+  cpu: Array[f64]
+  mem: Array[f64]
+  rx: Array[f64]
+  tx: Array[f64]
+  rd: Array[f64]
+  wr: Array[f64]
+  ## Per GPU: busy %, VRAM %.
+  gpu: Array[Array[f64]]
+  vram: Array[Array[f64]]
+
+impl Histories
+  pub def default -> Histories
+    Histories
+      cpu: []
+      mem: []
+      rx: []
+      tx: []
+      rd: []
+      wr: []
+      gpu: []
+      vram: []
+  pub def default_val -> Histories = Histories.default
+
+def push inout v:Array[f64] x:f64 -> ()
+  if v.length >= HISTORY
+    v.remove 0
+  v.push (if ((x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308)) == true then x else 0.0)
+
+impl Histories
+  pub def push inout self s:json.Json -> ()
+    _ca0 = do
+      mut v: json.Json = s["cpu"]["total"]
+      v.as_f64 ?? 0.0
+    push self.cpu _ca0
+    _ca1 = do
+      mut v: json.Json = s["mem"]["used"]
+      v.as_f64 ?? 0.0
+    _ca2 = do
+      mut v: json.Json = s["mem"]["total"]
+      v.as_f64 ?? 0.0
+    _mx3 = 1.0
+    push self.mem ((_ca1 / (if (_ca2 > _mx3) == true then _ca2 else _mx3)) * 100.0)
+    _ca4 = do
+      mut v: json.Json = s["net"]["rx"]
+      v.as_f64 ?? 0.0
+    push self.rx _ca4
+    _ca5 = do
+      mut v: json.Json = s["net"]["tx"]
+      v.as_f64 ?? 0.0
+    push self.tx _ca5
+    _ca6 = do
+      mut v: json.Json = s["disk"]["read"]
+      v.as_f64 ?? 0.0
+    push self.rd _ca6
+    _ca7 = do
+      mut v: json.Json = s["disk"]["write"]
+      v.as_f64 ?? 0.0
+    push self.wr _ca7
+    mut gpus = s["gpus"].as_array ?? []
+    self.gpu.resize gpus.length []
+    self.vram.resize gpus.length []
+    for _for8 in gpus.enumerate
+      mut i = _for8.0
+      mut g = _for8.1
+      _ca9 = do
+        mut v: json.Json = g["busy"]
+        v.as_f64 ?? 0.0
+      mut g_hist = self.gpu[i]
+      push g_hist _ca9
+      self.gpu[i] = g_hist
+      _ca10 = do
+        mut v: json.Json = g["vramUsed"]
+        v.as_f64 ?? 0.0
+      _ca11 = do
+        mut v: json.Json = g["vramTotal"]
+        v.as_f64 ?? 0.0
+      _mx12 = 1.0
+      mut v_hist = self.vram[i]
+      push v_hist ((_ca10 / (if (_ca11 > _mx12) == true then _ca11 else _mx12)) * 100.0)
+      self.vram[i] = v_hist
+
+
+## A GPU that did nothing for the last minute (and doesn't drive a
+## display) folds away on its own; it comes back when it gets busy.
+pub def gpu_idle gpu:json.Json busy_history:Array[f64] -> bool
+  if (gpu["display"].as_bool ?? false) or (busy_history.length < 20)
+    return false
+  _ss13 = busy_history.length
+  _ss14 = 60
+  mut recent = busy_history[if (_ss13 > _ss14) == true then (_ss13 - _ss14) else 0:]
+  mut total = gpu["vramTotal"].as_f64 ?? 0.0
+  mut vram = if (total > 0.0) == true then (((gpu["vramUsed"].as_f64 ?? 0.0) / total) * 100.0) else 0.0
+  ((recent.fold -1.7976931348623157e308 f64.max) < 3.0) and (vram < 10.0)
+
+@derive(Debug, Eq)
+pub struct GpuEntry
+  ## Index into the snapshot's gpus.
+  index: i64
+  ## GPU1, GPU2... (display-driving first, as the snapshot orders them).
+  number: i64
+  pdev: String
+  name: String
+  idle: bool
+  shown: bool
+  ## Why it isn't shown: "hidden" (by you) or "idle".
+  reason: String
+
+## Every GPU with whether it's shown. `histories[i]` is GPU i's busy%.
+pub def gpus snap:json.Json histories:Array[Array[f64]] hidden:Array[String] pinned:Array[String] -> Array[GpuEntry]
+  mut empty = []
+  _tmp18 = fn (_cp0)
+    mut i = _cp0.0
+    mut g = _cp0.1
+    _ts15 = g["pdev"].as_str ?? ""
+    mut pdev = "$_ts15"
+    mut idle = gpu_idle g ((histories.get i) ?? [])
+    mut is_hidden = hidden.contains pdev
+    mut shown = (not is_hidden) and ((not idle) or (pinned.contains pdev))
+    _ts16 = g["name"].as_str ?? ""
+    _ifv17 = do
+      if (is_hidden and true)
+        "hidden"
+      elif not shown
+        "idle"
+      else
+        ""
+    GpuEntry { index: i, number: i + 1, name: "$_ts16", idle: idle, shown: shown, reason: _ifv17, pdev: pdev }
+  _call19 = (snap["gpus"].as_array ?? empty).enumerate.map fn (_cp0)
+    mut i = _cp0.0
+    mut g = _cp0.1
+    _ts15 = g["pdev"].as_str ?? ""
+    mut pdev = "$_ts15"
+    mut idle = gpu_idle g ((histories.get i) ?? [])
+    mut is_hidden = hidden.contains pdev
+    mut shown = (not is_hidden) and ((not idle) or (pinned.contains pdev))
+    _ts16 = g["name"].as_str ?? ""
+    _ifv17 = do
+      if (is_hidden and true)
+        "hidden"
+      elif not shown
+        "idle"
+      else
+        ""
+    GpuEntry { index: i, number: i + 1, name: "$_ts16", idle: idle, shown: shown, reason: _ifv17, pdev: pdev }
+  _call19
+
+## Show or hide a GPU: (hidden, pinned) afterwards. Showing an idle GPU
+## pins it, so it stays shown while idle.
+pub def set_gpu_shown hidden:Array[String] pinned:Array[String] pdev:String show:bool idle:bool -> (Array[String], Array[String])
+  mut h: Array[String] = hidden.filter (fn (p) = p != pdev)
+  mut p: Array[String] = pinned.to_vec
+  if (show and true)
+    if idle and (not (p.any (fn (x) = x == pdev)))
+      p.push pdev
+  else
+    h.push pdev
+    p.retain (fn (x) = x != pdev)
+  (h, p)
+
+## Sensors grouped by device, in order: [(dev, [sensor...])].
+pub def sensor_groups snap:json.Json -> Array[(String, Array[json.Json])]
+  mut g: Array[(String, Array[json.Json])] = []
+  for x in snap["sensors"].as_array.flatten
+    _ts20 = x["dev"].as_str ?? ""
+    mut dev = "$_ts20"
+    if (g.last.map (fn (_cp0) = _cp0.0 != dev)) ?? true
+      g.push (dev, [])
+    g_idx = g.length - 1
+    mut grp = g[g_idx]
+    grp.1.push x
+    g[g_idx] = grp
+  g
+
+## The inputs to section packing. Widths are in the front end's own units
+## (pixels for the Qt app, characters for the terminal).
+pub struct PlanInput
+  width: f64
+  gap: f64
+  ## Narrowest a column may be when there's more than one.
+  min_col: f64
+  ## Width of one per-core CPU meter column.
+  core_col: f64
+  ## Characters per width unit (for wrapping the sensor lines).
+  chars_per_unit: f64
+  snap: json.Json
+  cpu_combined: bool
+  ## Collapsed sections ("mem", "gpu", "storage", "system", "sensors").
+  collapsed: Array[String]
+  shown_gpus: i64
+
+@derive(Debug, Eq)
+pub struct Plan
+  cols: i64
+  col_w: f64
+  ## Per-core CPU meters across.
+  core_cols: i64
+  ## Section names per column.
+  columns: Array[Array[String]]
+
+impl PlanInput
+  def open self s:String -> bool
+    not (self.collapsed.any (fn (c) = c == s))
+
+  def core_cols self col_w:f64 -> i64
+    _cl21 = (trunc_i32 (math_floor (col_w / self.core_col))) as i64
+    _tv22 = if (_cl21 < 1) == true then 1 else (if (_cl21 > 4) == true then 4 else _cl21)
+    _tv22
+
+  ## Lines a section takes in a column this wide.
+  pub def lines self name:String col_w:f64 -> i64
+    mut s = self.snap
+    mut n_cores = (s["cpu"]["cores"].as_array.map (fn (a) = a.length)) ?? 0
+    mut n_gpus = (s["gpus"].as_array.map (fn (a) = a.length)) ?? 0
+    mut n_fs = (s["disk"]["filesystems"].as_array.map (fn (a) = a.length)) ?? 0
+    mut n_sensors = (s["sensors"].as_array.map (fn (a) = a.length)) ?? 0
+    match name
+      "cpu" ->
+        if self.cpu_combined
+          2
+        else
+          1 + (n_cores.div_ceil (self.core_cols col_w))
+      "mem" ->
+        _ifv23 = do
+          if self.open "mem"
+            if (s["mem"]["swapTotal"].as_f64 ?? 0.0) > 0.0
+              2
+            else
+              1
+          else
+            0
+        1 + _ifv23
+      "gpu" ->
+        if (n_gpus == 0) == true then 0 else (1 + (if (self.open "gpu") == true then (3 * self.shown_gpus) else 0))
+      "storage" ->
+        1 + (if (self.open "storage") == true then n_fs else 0)
+      "system" ->
+        1 + (if (self.open "system") == true then 3 else 0)
+      "sensors" ->
+        if n_sensors == 0
+          0
+        elif not (self.open "sensors")
+          1
+        else
+          _mx24 = (trunc_i32 (math_floor (col_w * self.chars_per_unit))) as i64
+          _mx25 = 10
+          mut per_line = if (_mx24 > _mx25) == true then _mx24 else _mx25
+          _tmp26 = fn (_cp0)
+            mut dev = _cp0.0
+            mut items = _cp0.1
+            mut n = (_ben_utf8_chars dev).length + (items.map (fn (x) = (_ben_utf8_chars (x["label"].as_str ?? "")).length + 7)).sum
+            n.div_ceil per_line
+          _call27 = (sensor_groups s).map fn (_cp0)
+            mut dev = _cp0.0
+            mut items = _cp0.1
+            mut n = (_ben_utf8_chars dev).length + (items.map (fn (x) = (_ben_utf8_chars (x["label"].as_str ?? "")).length + 7)).sum
+            n.div_ceil per_line
+          1 + _call27.sum
+      _ ->
+        1
+
+  ## Tries 1..5 columns and keeps the arrangement with the fewest lines
+  ## (ties: fewer columns). Columns left empty give their width back.
+  pub def plan self -> Option[Plan]
+    if self.width <= 0.0
+      return None
+    mut has_gpus = self.snap["gpus"].as_array.is_some_and (fn (a) = not a.is_empty)
+    mut has_sensors = self.snap["sensors"].as_array.is_some_and (fn (a) = not a.is_empty)
+    mut names: Array[String] = (["cpu", "mem", "gpu", "storage", "system", "sensors"].filter (fn (n) = ((n != "gpu") or has_gpus) and ((n != "sensors") or has_sensors)))
+    mut best: Option[(f64, Plan)] = None
+    _mn28 = names.length
+    _mn29 = 5
+    for cols in 1..=(if (_mn28 < _mn29) == true then _mn28 else _mn29)
+      mut col_w = (self.width - (self.gap * (((trunc_i64 cols) as f64) - 1.0))) / ((trunc_i64 cols) as f64)
+      if (cols > 1) and (col_w < self.min_col)
+        break
+      mut heights = [0.0; cols]
+      mut columns: Array[Array[String]] = [[]; cols]
+      for n in names
+        mut c = 0
+        for i in 1..cols
+          if heights[i] < heights[c]
+            c = i
+        columns[c].push n
+        heights[c] += ((trunc_i64 (self.lines n col_w)) as f64) + 0.3
+      mut h = heights.fold 0.0 f64.max
+      if (best.map (fn (_cp0) = h < (_cp0.0 - 0.01))) ?? true
+        mut columns: Array[_] = columns.filter (fn (c) = not c.is_empty)
+        best = Some (h, Plan { cols: cols, col_w: math_floor col_w, core_cols: self.core_cols col_w, columns: columns })
+    mut (_, p) = best?
+    if p.columns.length < p.cols
+      p.cols = p.columns.length
+      p.col_w = math_floor ((self.width - (self.gap * (((trunc_i64 p.cols) as f64) - 1.0))) / ((trunc_i64 p.cols) as f64))
+      p.core_cols = self.core_cols p.col_w
+    Some p
+
+
+def arr v:json.Json -> Array[json.Json]
+  v.as_array ?? []
+
+def num v:json.Json -> f64
+  v.as_f64 ?? 0.0
+
+## The Resources line (and tray tooltip): CPU · MEM · GPUs, net, disk.
+pub def summary snap:json.Json shown:Array[GpuEntry] -> Array[String]
+  mut mem_total = num snap["mem"]["total"]
+  if mem_total <= 0.0
+    return ["treetop"]
+  _fmt30 = pct (num snap["cpu"]["total"])
+  _fmt31 = pct (((num snap["mem"]["used"]) / mem_total) * 100.0)
+  mut t = "CPU $_fmt30 · MEM $_fmt31"
+  for g in shown
+    _fmt32 = format.fixed (num snap["gpus"][g.index]["busy"]) 0
+    t += " · GPU${g.number} $_fmt32%"
+  _fmt33 = rate (num snap["net"]["rx"])
+  _fmt34 = rate (num snap["net"]["tx"])
+  _fmt35 = rate (num snap["disk"]["read"])
+  _fmt36 = rate (num snap["disk"]["write"])
+  [t, "↓ $_fmt33  ↑ $_fmt34", "Disk R $_fmt35  W $_fmt36"]
+
+## Each meter section's header summary.
+pub def section_summary name:String snap:json.Json shown:Array[GpuEntry] -> String
+  match name
+    "cpu" ->
+      mut temp = num snap["cpu"]["temp"]
+      _fmt37 = pct (num snap["cpu"]["total"])
+      _fmt38 = (arr snap["cpu"]["cores"]).length
+      _fmt39 = if (temp > 0.0) == true then " · ${format.fixed temp 0}°C" else ""
+      "$_fmt37 · $_fmt38 threads$_fmt39"
+    "mem" ->
+      mut m = snap["mem"]
+      _ifv42 = do
+        if (num m["swapTotal"]) > 0.0
+          _fmt41 = bytes (num m["swapUsed"])
+          " · swap $_fmt41"
+        else
+          ""
+      _fmt43 = bytes (num m["used"])
+      _fmt44 = bytes (num m["total"])
+      "$_fmt43 / $_fmt44$_ifv42"
+    "gpu" ->
+      _tmp46 = fn (g)
+        _fmt45 = format.fixed (num snap["gpus"][g.index]["busy"]) 0
+        "GPU${g.number} $_fmt45%"
+      _call47 = shown.map fn (g)
+        _fmt45 = format.fixed (num snap["gpus"][g.index]["busy"]) 0
+        "GPU${g.number} $_fmt45%"
+      _call47.join " · "
+    "storage" ->
+      mut fs = arr snap["disk"]["filesystems"]
+      _fmt48 = bytes (fs.map (fn (f) = num f["used"])).sum
+      _fmt49 = bytes (fs.map (fn (f) = num f["total"])).sum
+      _fmt50 = rate (num snap["disk"]["read"])
+      _fmt51 = rate (num snap["disk"]["write"])
+      "$_fmt48 / $_fmt49 · R $_fmt50 W $_fmt51"
+    "sensors" ->
+      mut all = arr snap["sensors"]
+      mut temps: Array[f64] = (all.filter (fn (x) = x["kind"] == "temp")).map (fn (x) = num x["value"])
+      mut fans: Array[f64] = (all.filter (fn (x) = x["kind"] == "fan")).map (fn (x) = num x["value"])
+      mut s = ""
+      if not temps.is_empty
+        s += "hottest ${format.fixed (temps.fold -1.7976931348623157e308 f64.max) 0}°C"
+      if not fans.is_empty
+        _fmt52 = if (fans.length == 1) == true then "fan " else "fans "
+        _fmt53 = (fans.map (fn (f) = format.fixed f 0)).join "/"
+        s += " · ${fans.length} $_fmt52$_fmt53 rpm"
+      s
+    "system" ->
+      _fmt54 = snap["procs"]["tasks"].as_i64 ?? 0
+      "$_fmt54 tasks · load ${load snap}"
+    _ ->
+      ""
+
+## "0.52 0.61 0.70"
+pub def load snap:json.Json -> String
+  ((arr snap["load"]).map (fn (v) = format.fixed (num v) 2)).join " "
+
+@test
+def test_gpu_rules -> ()
+  mut busy = Dict { "display": false, "vramUsed": 1.0, "vramTotal": 100.0 }
+  assert (not (gpu_idle busy [0.0; 10]))
+  assert (gpu_idle busy [0.0; 30])
+  assert (not (gpu_idle (Dict { "display": true }) [0.0; 30]))
+  mut (h, p) = set_gpu_shown ["a"] [] "a" true true
+  assert (h.is_empty and (p == ["a"]))
+  mut (h, p) = set_gpu_shown [] ["a"] "a" false true
+  assert ((h == ["a"]) and p.is_empty)
+
+test "gpu_rules"
+  test_gpu_rules
+
+@test
+def test_packing -> ()
+  mut snap = Dict { "cpu": Dict { "cores": [[0, 0, 0, 0]; 24] }, "mem": Dict { "swapTotal": 1.0 }, "gpus": [Dict {}], "disk": Dict { "filesystems": [Dict {}, Dict {}] }, "sensors": [Dict { "dev": "CPU", "label": "Tctl", "kind": "temp", "value": 50.0 }] }
+  mut input = PlanInput { width: 1600.0, gap: 18.0, min_col: 300.0, core_col: 150.0, chars_per_unit: 0.1, snap: snap, cpu_combined: false, collapsed: [], shown_gpus: 1 }
+  mut p = input.plan.unwrap
+  assert ((p.cols >= 2) and (p.cols <= 5))
+  assert_eq (p.columns.map (fn (c) = c.length)).sum 6
+  mut narrow = PlanInput { width: 400.0, gap: input.gap, min_col: input.min_col, core_col: input.core_col, chars_per_unit: input.chars_per_unit, snap: input.snap, cpu_combined: input.cpu_combined, collapsed: input.collapsed, shown_gpus: input.shown_gpus }
+  assert_eq narrow.plan.unwrap.cols 1
+
+test "packing"
+  test_packing
+

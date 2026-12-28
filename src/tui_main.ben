@@ -1,1 +1,281 @@
-tui/main.ben
+## Auto-ported from main.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+from json import Json
+import env
+import libc
+import sync
+import process
+import tui_app as app
+import tui_input as input
+import tui_theme as theme
+import tui_ui as ui
+import tui_widgets as widgets
+import crossterm
+import ratatui
+import root as root
+import layout
+from tui_app import App
+from tui_app import Msg
+from crossterm import Event
+from ratatui import CrosstermBackend
+from ratatui import Terminal
+from engine import Engine
+from crossterm import KeyEventKind
+
+## treetop-tui: treetop in a terminal. The same engine, settings, columns,
+## keys and behaviour as the Qt app, drawn with ratatui.
+const HELP: String = "treetop-tui — an htop-style system monitor in your terminal\n\nUSAGE: treetop-tui [--help] [--version] [--self-test]\n\nProcess tree with folding and ×N totals, CPU/memory/GPU/disk/network graphs,\nevery temperature and fan, Docker/Podman containers, per-process GPU use,\nand root access (polkit, or sudo over SSH). Press h inside for the keys.\n\nSettings are shared with the treetop window (~/.config/treetop/treetop.conf)."
+def enter -> Result[(), String]
+  crossterm.enable_raw_mode_res?
+  crossterm.enter_alternate_screen
+  _ = crossterm.set_mouse true
+  crossterm.hide_cursor
+  Ok ()
+
+def leave -> ()
+  _ = crossterm.set_mouse false
+  crossterm.leave_alternate_screen
+  crossterm.show_cursor
+  _ = crossterm.disable_raw_mode
+
+## One sample, printed: a check that sampling works here (used in CI).
+def self_test -> i32
+  mut e = Engine.new
+  _ch0 = make_chan[Json] 0
+  mut (tx, rx) = (_ch0, _ch0)
+  e.start (fn (v) = tx.send v)
+  mut last = json.null_val
+  for _ in 0..2
+    _rto1 = rx.recv_timeout (10 * 1000)
+    _m2 = if (_rto1.is_some) == true then Ok (_rto1.unwrap) else Err "timeout"
+    match _m2
+      Ok(v) ->
+        mut v = v
+        last = v
+      Err(_) ->
+        eprint "no sample within 10 s"
+        return 1
+  for l in layout.summary last []
+    print "$l"
+  _fmt3 = last["procs"]["tasks"]
+  _fmt4 = last["rows"]["count"]
+  print "$_fmt3 processes in $_fmt4 rows"
+  if (env.get "TREETOP_DEBUG_TOP").is_some
+    _fmt5 = last["top"]
+    print "$_fmt5"
+    for g in last["gpus"].as_array.flatten
+      _fmt6 = g["pdev"]
+      _fmt7 = g["busy"]
+      _fmt8 = g["unattributed"]
+      _fmt9 = g["rocm"]
+      print "$_fmt6 busy $_fmt7 unattributed $_fmt8 rocm $_fmt9"
+  if (last["rows"]["count"].as_u64 ?? 0) == 0
+    return 1
+  0
+
+## Root over sudo: ask for the password on the terminal (outside the
+## screen), then start the helper with the cached credentials.
+def sudo_then_root inout app:App -> ()
+  leave
+  print "treetop-tui: root access asks for your password (sudo)."
+  mut ok = (((process.Command.new root.which_sudo).arg "-v").status.map (fn (s) = s.success)) ?? false
+  enter
+  if (ok and true)
+    app.engine.set_root_mode_with true root.Launcher.Sudo
+  else
+    app.notify "Root access: sudo didn't authorize"
+    app.opts.root_mode = false
+
+static QUIT: sync.AtomicBool = sync.AtomicBool.new false
+def on_quit_signal _unused0:i64 -> ()
+  QUIT.store true 0
+
+## Makes sure we leave when asked (TERM/HUP/INT) or when our terminal is
+## gone, even if the terminal library is stuck reading a dead terminal (it
+## can spin there forever). The main loop gets a moment to save and leave
+## properly first.
+def watchdog -> ()
+  _tmp11 = fn ()
+    mut _lres10: Option[i64] = None
+    while true
+      sync.sleep_ms 500
+      mut t: libc.termios = libc.termios {}
+      if (libc.tcgetattr libc.STDIN_FILENO t) != 0
+        QUIT.store true 0
+      if QUIT.load 0
+        sync.sleep_ms 1500
+        process.exit 0
+    _lres10.unwrap
+  _call12 = (sync.ThreadBuilder.new.name "treetop-watchdog").spawn fn ()
+    mut _lres10: Option[i64] = None
+    while true
+      sync.sleep_ms 500
+      mut t: libc.termios = libc.termios {}
+      if (libc.tcgetattr libc.STDIN_FILENO t) != 0
+        QUIT.store true 0
+      if QUIT.load 0
+        sync.sleep_ms 1500
+        process.exit 0
+    _lres10.unwrap
+  _call12.ok
+
+def run -> Result[(), String]
+  for sig in [libc.SIGTERM, libc.SIGHUP, libc.SIGINT]
+    libc.signal sig (trunc_i64 0)
+  mut engine = Engine.new
+  _ch13 = make_chan[Msg] 256
+  mut (tx, rx) = (_ch13, _ch13)
+  mut app = App.new engine tx
+  mut tx = tx
+  _tmp18 = fn (v)
+    _ms14 = tx.try_send (Msg.Update v)
+    mut _mr15: Option[bool] = Some false
+    mut _mm16 = false
+    if not _mm16
+      match _ms14
+        Err(_vp17) ->
+          if (_vp17 == "closed")
+            _mm16 = true
+            _mr15 = Some (true)
+        _ -> ()
+    not (_mr15 ?? false)
+  engine.start fn (v)
+    _ms14 = tx.try_send (Msg.Update v)
+    mut _mr15: Option[bool] = Some false
+    mut _mm16 = false
+    if not _mm16
+      match _ms14
+        Err(_vp17) ->
+          if (_vp17 == "closed")
+            _mm16 = true
+            _mr15 = Some (true)
+        _ -> ()
+    not (_mr15 ?? false)
+  watchdog
+  enter?
+  mut term = (Terminal.new (CrosstermBackend.new 1))?
+  term.clear?
+  mut geo: Option[ui.Geometry] = None
+  mut redraw = true
+  mut last_draw = os_monotonic_ms ()
+  while true
+    if QUIT.load 0
+      app.quit = true
+    app.update_hold
+    while true
+      _trv19 = rx.try_recv
+      _wl20 = if (_trv19.is_some) == true then Ok (_trv19.unwrap) else Err "empty"
+      if not ((_wl20.is_ok))
+        break
+      mut m = (_wl20.unwrap)
+      app.on_msg m
+      redraw = true
+    if app.want_sudo
+      app.want_sudo = false
+      sudo_then_root app
+      term.clear?
+      redraw = true
+    if (((os_monotonic_ms ()) - app.mouse_moved) < 1500) and (((os_monotonic_ms ()) - last_draw) > 100)
+      redraw = true
+    if (redraw and true)
+      draw_box = Mutex.new (app, geo)
+      _call22 = term.draw fn (inout f)
+        mut cur_pair = draw_box.get
+        mut a_cur = cur_pair.0
+        g_cur = ui.draw f a_cur
+        draw_box.set (a_cur, Some g_cur)
+      _call22?
+      out_pair = draw_box.get
+      app = out_pair.0
+      geo = out_pair.1
+      redraw = false
+      last_draw = os_monotonic_ms ()
+    if app.quit
+      break
+    if (crossterm.poll 50)?
+      _m23 = crossterm.read?
+      mut _mf24 = false
+      if not _mf24
+        match _m23
+          Event.Key(k) ->
+            if (k.kind != KeyEventKind.Release)
+              _mf24 = true
+              input.key app k
+          _ -> ()
+      if not _mf24
+        match _m23
+          Event.Mouse(m) ->
+            _mf24 = true
+            if let Some(_ifb25) = geo
+              mut g = _ifb25
+              input.mouse app g m
+          _ -> ()
+      if not _mf24
+        match _m23
+          Event.Resize ->
+            _mf24 = true
+            ()
+          _ -> ()
+      if not _mf24
+        _mf24 = true
+        continue
+      redraw = true
+  app.save
+  leave
+  Ok ()
+
+def main -> ()
+  mut args: Array[String] = env.args.skip 1
+  _m26 = args.first.map (fn (_s:String) = _s)
+  mut _mf27 = false
+  if not _mf27
+    if ((_m26.is_some) and ((_m26.unwrap) == "--root-helper"))
+      _mf27 = true
+      root.helper_main
+      return ()
+  if not _mf27
+    if ((_m26.is_some) and ((_m26.unwrap) == "--inspect"))
+      _mf27 = true
+      root.inspect_main (trunc_i32 (((args.get 1).and_then (fn (p) = p.parse[i64].ok)) ?? 0))
+      return ()
+  if not _mf27
+    if ((_m26.is_some) and ((_m26.unwrap) == "-h"))
+      _mf27 = true
+      print HELP
+      return ()
+  if not _mf27
+    if ((_m26.is_some) and ((_m26.unwrap) == "--help"))
+      _mf27 = true
+      print HELP
+      return ()
+  if not _mf27
+    if ((_m26.is_some) and ((_m26.unwrap) == "-V"))
+      _mf27 = true
+      _fmt28 = env.get "CARGO_PKG_VERSION" ?? "0.3.1"
+      print "treetop-tui $_fmt28"
+      return ()
+  if not _mf27
+    if ((_m26.is_some) and ((_m26.unwrap) == "--version"))
+      _mf27 = true
+      _fmt29 = env.get "CARGO_PKG_VERSION" ?? "0.3.1"
+      print "treetop-tui $_fmt29"
+      return ()
+  if not _mf27
+    if ((_m26.is_some) and ((_m26.unwrap) == "--self-test"))
+      _mf27 = true
+      process.exit self_test
+  if not _mf27
+    _mf27 = true
+    ()
+  mut hook = fn () = (fn (_pi:String) = ())
+  (fn (_ph:(String -> ())) = ()) fn (info)
+    leave
+    hook info
+    ()
+  if let Err(_ifb30) = run
+    mut e = _ifb30
+    leave
+    eprint "treetop-tui: $e"
+    Ok ()
+    process.exit 1
+

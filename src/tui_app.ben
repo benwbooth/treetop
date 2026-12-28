@@ -1,1 +1,910 @@
-tui/app.ben
+## Auto-ported from app.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import env
+import columns as columns
+import layout as layout
+import settings as settings
+import root
+from columns import Column
+from columns import Layout
+from layout import GpuEntry
+from layout import Histories
+from settings import Settings
+from engine import Engine
+
+pub enum Msg
+  Update(json.Json)
+  Inspected(json.Json)
+
+## Everything a click, key or menu item can do.
+@derive(Debug, Eq)
+pub enum Act
+  SetView(String)
+  ToggleView(String)
+  ExpandOrCollapseAll
+  ExpandAll
+  CollapseAll
+  EditFilter
+  ToggleKernel
+  ToggleRoot
+  SetInterval(i64)
+  ChooseView
+  ToggleHold
+  Options
+  ToggleResources
+  ToggleCards
+  ToggleMeters
+  ToggleCpuCombined
+  ToggleTint
+  ToggleSection(String)
+  SetGpuShown(String, bool)
+  ChooseGpus
+  Signal(i32)
+  SignalMenu
+  Renice(i32)
+  ToggleFocusCurrent
+  Focus(i32)
+  Details
+  ToggleCurrent
+  ClearTags
+  ToggleColumn(String)
+  ShowAllColumns
+  ColumnMenu
+  StoreStyle(String)
+  Help
+  Quit
+  Nothing
+
+@derive(Debug)
+pub enum Item
+  Title(String)
+  Act(String, Act)
+  Check(String, bool, Act)
+  Sub(String, Array[Item])
+  Sep
+
+impl Item
+  pub def label self -> String
+    match self
+      Item.Title(t) ->
+        mut t = t
+        t
+      Item.Act(t, _) ->
+        mut t = t
+        t
+      Item.Sub(t, _) ->
+        mut t = t
+        t
+      Item.Check(t, on, _) ->
+        mut t = t
+        mut on = on
+        _fmt0 = if (on) == true then "☑" else "☐"
+        "$_fmt0 $t"
+      Item.Sep ->
+        ""
+
+  pub def selectable self -> bool
+    mut _mr1: Option[bool] = Some false
+    mut _mm2 = false
+    if not _mm2
+      match self
+        Item.Title(_) ->
+          _mm2 = true
+          _mr1 = Some (true)
+        _ -> ()
+    if not _mm2
+      if (self == Item.Sep)
+        _mm2 = true
+        _mr1 = Some (true)
+    if not _mm2
+      match self
+        Item.Act(_, _vp3) ->
+          if (_vp3 == Act.Nothing)
+            _mm2 = true
+            _mr1 = Some (true)
+        _ -> ()
+    not (_mr1 ?? false)
+
+
+@derive(Debug)
+pub struct Menu
+  items: Array[Item]
+  sel: i64
+  x: u16
+  y: u16
+
+impl Menu
+  pub def new items:Array[Item] x:u16 y:u16 -> Menu
+    mut sel = (items.position (fn (it) = it.selectable)) ?? 0
+    Menu { items: items, sel: sel, x: x, y: y }
+
+  pub def step inout self d:i32 -> ()
+    mut n = trunc_i32 self.items.length
+    if n == 0
+      return ()
+    mut i = trunc_i32 self.sel
+    for _ in 0..n
+      i = (((i + d) % n) + n) % n
+      if self.items[trunc_i64 i].selectable
+        self.sel = trunc_i64 i
+        return ()
+
+
+pub struct Details
+  pid: i32
+  info: json.Json
+  tab: i64
+  scroll: Array[i64]
+  ## Sideways, per tab.
+  hscroll: Array[i64]
+  env_filter: String
+  editing_filter: bool
+  waiting_root: bool
+
+pub enum Popup
+  Menus(Array[Menu])
+  Help(i64)
+  Details(Details)
+
+## The options shared with the Qt app (treetop.conf [General]).
+pub struct Opts
+  view: String
+  sort_key: String
+  sort_desc: bool
+  filter: String
+  show_kernel: bool
+  show_resources: bool
+  show_cards: bool
+  show_meters: bool
+  cpu_combined: bool
+  tint: bool
+  store_style: String
+  shorten: bool
+  hidden_cols: Array[String]
+  widths: Dict[String, i64]
+  order: Array[String]
+  hidden_gpus: Array[String]
+  pinned_gpus: Array[String]
+  collapsed: Array[String]
+  interval: i64
+  root_mode: bool
+
+impl Opts
+  pub def load s:Settings -> Opts
+    mut hidden = s.list "hiddenColumns" columns.DEFAULT_HIDDEN
+    if ((s.f64_or "columnsVersion" 0.0) < 1.0) and (not (hidden.any (fn (h) = h == "time")))
+      hidden.push "time"
+    mut widths: Dict[String, i64] = Dict {}
+    if let Some(wj) = s.json "columnWidths"
+      for c in columns.COLUMNS
+        wv = wj[c.key].as_i64 ?? -1
+        if wv >= 2
+          widths[c.key] = wv
+    mut order: Array[String] = []
+    if let Some(oj) = s.json "columnOrder"
+      if let Some(oa) = oj.as_array
+        for x in oa
+          st = x.as_str ?? ""
+          if not st.is_empty
+            order.push st
+    Opts { view: s.str_or "view" "tree", sort_key: s.str_or "sortKey" "cpu", sort_desc: s.bool_or "sortDesc" true, filter: s.str_or "filterText" "", show_kernel: s.bool_or "showKernel" false, show_resources: s.bool_or "showResources" true, show_cards: s.bool_or "showCards" true, show_meters: s.bool_or "showMeters" true, cpu_combined: s.bool_or "cpuCombined" false, tint: s.bool_or "tintColumns" true, store_style: s.str_or "storeStyle" "compact", shorten: s.bool_or "shortenStorePaths" true, hidden_cols: hidden, widths: widths, order: order, hidden_gpus: s.list "hiddenGpus" "", pinned_gpus: s.list "pinnedGpus" "", collapsed: s.list "collapsedSections" "", interval: trunc_i64 (s.f64_or "interval" 1000.0), root_mode: false }
+
+  pub def effective_store_style self -> String
+    if self.shorten
+      self.store_style
+    else
+      "full"
+
+
+pub enum Drag
+  ## Moving a column header: its key, and where the pointer is.
+  Column(String, u16)
+  ## Resizing a column: its key, the pointer's start x, the start width.
+  Resize(String, u16, i64)
+  ## Dragging a scrollbar's thumb: where on the thumb it was grabbed.
+  VBar(u16)
+  HBar(u16)
+  ## The details dialog's scrollbars.
+  DetailsV(u16)
+  DetailsH(u16)
+
+pub struct App
+  engine: Engine
+  tx: Channel[Msg]
+  opts: Opts
+  dirty: Set[String]
+  snap: json.Json
+  hist: Histories
+  rows: Array[json.Json]
+  keys: Array[String]
+  collapsed_count: i64
+  cur_key: String
+  cur_pid: i32
+  ## First row shown, and how far rows are scrolled sideways.
+  top: i64
+  hscroll: i64
+  ## How far rows can scroll sideways, and how wide they show (last draw).
+  hmax: i64
+  view_w: i64
+  ## Rows the table shows, and the screen row of its first (last draw).
+  page: i64
+  table_y: u16
+  tagged: Set[i32]
+  status: Option[(String, i64)]
+  editing_filter: bool
+  popup: Option[Popup]
+  ## The list holds still (same rows, same order): the pointer is over it,
+  ## or you used it in the last few seconds.
+  frozen: bool
+  ## Hold the list still (Z / the Hold toggle): same rows, new processes
+  ## at the bottom, exited ones struck out.
+  held: bool
+  over_table: bool
+  last_input: i64
+  drag: Option[Drag]
+  mouse: Option[(u16, u16)]
+  mouse_moved: i64
+  ## Where the footer's status message was last drawn, and when the
+  ## pointer was last over it: hovering keeps it up (6 s more after).
+  status_rect: Option[(u16, u16, u16)]
+  status_hovered: Option[i64]
+  last_click: Option[(i64, u16, u16)]
+  quit: bool
+  root_on: bool
+  root_starting: bool
+  signals: Array[(String, i32)]
+  ## Asked for the sudo password: the main loop does that on the terminal.
+  want_sudo: bool
+  restored: bool
+
+pub def launcher -> root.Launcher
+  mut graphical = (env.get "WAYLAND_DISPLAY").is_some or (env.get "DISPLAY").is_some
+  mut ssh = (env.get "SSH_CONNECTION").is_some or (env.get "SSH_TTY").is_some
+  if graphical and (not ssh)
+    root.Launcher.Pkexec
+  else
+    root.Launcher.Sudo
+
+impl App
+  pub def new engine:Engine tx:Channel[Msg] -> App
+    mut s = Settings.load
+    mut opts = Opts.load s
+    mut cur_key = s.str_or "selectedKey" ""
+    mut signals: Array[(String, i32)] = []
+    if let Some(sa) = engine.signal_list.as_array
+      for x in sa
+        sn = x["name"].as_str ?? ""
+        sv = trunc_i32 (x["value"].as_i64 ?? 0)
+        if not sn.is_empty
+          signals.push (sn, sv)
+    _emp_tg: Array[i32] = []
+    mut _init_tg: Set[i32] = _emp_tg
+    mut app = App { engine: engine, tx: tx, opts: opts, dirty: Set {}, snap: Dict {}, hist: Histories.default_val, rows: [], keys: [], collapsed_count: 0, cur_key: cur_key, cur_pid: 0, top: 0, hscroll: 0, hmax: 0, view_w: 80, page: 20, table_y: 0, tagged: _init_tg, status: None, editing_filter: false, popup: None, frozen: false, held: false, over_table: false, last_input: (os_monotonic_ms ()) - (60 * 1000), drag: None, mouse: None, mouse_moved: os_monotonic_ms (), status_rect: None, status_hovered: None, last_click: None, quit: false, root_on: false, root_starting: false, signals: signals, want_sudo: false, restored: false }
+    mut o = app.opts
+    app.engine.set_view o.view
+    app.engine.set_sort o.sort_key o.sort_desc
+    app.engine.set_filter o.filter
+    app.engine.set_show_kernel o.show_kernel
+    app.engine.set_interval (trunc_i32 o.interval)
+    app.engine.set_store_style o.effective_store_style
+    app
+
+  ## Writes the options changed since the last save, merged onto the
+  ## file as it is now (so the Qt app's other changes survive).
+  pub def save inout self -> ()
+    if self.dirty.is_empty
+      return ()
+    mut dirty = self.dirty
+    mut o = self.opts
+    mut cur = self.cur_key
+    _call17 = settings.update fn (s)
+      for k in dirty
+        match k
+          "view" ->
+            s.set "view" o.view
+          "sortKey" ->
+            s.set "sortKey" o.sort_key
+          "sortDesc" ->
+            s.set_bool "sortDesc" o.sort_desc
+          "filterText" ->
+            s.set "filterText" o.filter
+          "showKernel" ->
+            s.set_bool "showKernel" o.show_kernel
+          "showResources" ->
+            s.set_bool "showResources" o.show_resources
+          "showCards" ->
+            s.set_bool "showCards" o.show_cards
+          "showMeters" ->
+            s.set_bool "showMeters" o.show_meters
+          "cpuCombined" ->
+            s.set_bool "cpuCombined" o.cpu_combined
+          "tintColumns" ->
+            s.set_bool "tintColumns" o.tint
+          "storeStyle" ->
+            s.set "storeStyle" o.store_style
+          "hiddenColumns" ->
+            s.set_list "hiddenColumns" o.hidden_cols
+            s.set_num "columnsVersion" 1.0
+          "columnWidths" ->
+            s.set_json "columnWidths" o.widths
+          "columnOrder" ->
+            s.set_json "columnOrder" o.order
+          "hiddenGpus" ->
+            s.set_list "hiddenGpus" o.hidden_gpus
+          "pinnedGpus" ->
+            s.set_list "pinnedGpus" o.pinned_gpus
+          "collapsedSections" ->
+            s.set_list "collapsedSections" o.collapsed
+          "interval" ->
+            s.set_num "interval" ((trunc_i64 o.interval) as f64)
+          "rootMode" ->
+            s.set_bool "rootMode" o.root_mode
+          "selectedKey" ->
+            s.set "selectedKey" cur
+          _ ->
+            ()
+      ()
+    _call17
+
+  def mark inout self k:String -> ()
+    self.dirty.insert k
+
+  ## Hold the order while the pointer is over the list or you just used it.
+  pub def update_hold inout self -> ()
+    mut pointer = self.over_table and (((os_monotonic_ms ()) - self.mouse_moved) < (10 * 1000))
+    mut hold = pointer or (((os_monotonic_ms ()) - self.last_input) < (3 * 1000))
+    if hold != self.frozen
+      self.frozen = hold
+      self.engine.set_frozen hold
+
+  pub def notify inout self text:String -> ()
+    mut t = text
+    if not t.is_empty
+      self.status = Some (t, os_monotonic_ms ())
+      self.status_hovered = None
+
+  pub def status_text inout self -> Option[String]
+    mut (t, at) = self.status?
+    mut six = 6 * 1000
+    if (((os_monotonic_ms ()) - at) >= six) and (self.status_hovered.is_none_or (fn (h) = ((os_monotonic_ms ()) - h) >= six))
+      return None
+    _ifl18 = (self.status_rect, self.mouse)
+    if ((_ifl18.0.is_some) and (_ifl18.1.is_some))
+      mut x = ((_ifl18.0.unwrap)).0
+      mut y = ((_ifl18.0.unwrap)).1
+      mut w = ((_ifl18.0.unwrap)).2
+      mut mx = ((_ifl18.1.unwrap)).0
+      mut my = ((_ifl18.1.unwrap)).1
+      if ((my == y) and (mx >= x)) and (mx < (x + w))
+        self.status_hovered = Some (os_monotonic_ms ())
+    Some t
+
+  pub def on_msg inout self m:Msg -> ()
+    match m
+      Msg.Update(v) ->
+        mut v = v
+        self.apply v
+      Msg.Inspected(v) ->
+        mut v = v
+        _ifl19 = self.popup
+        mut _ifm20 = false
+        if not _ifm20
+          match _ifl19
+            Some(_vp21) ->
+              match _vp21
+                Popup.Details(_np22) ->
+                  mut d = _np22
+                  _ifm20 = true
+                  if v["pid"].as_i64 == (Some (trunc_i64 d.pid))
+                    d.waiting_root = false
+                    if let Some(_ifb23) = v["error"].as_str
+                      mut e = _ifb23
+                      self.status = Some ("$e", os_monotonic_ms ())
+                    else
+                      if d.info["environ"].is_null
+                        d.info["environ"] = v["environ"]
+                      if d.info["files"].is_null
+                        d.info["files"] = v["files"]
+                    self.popup = Some (Popup.Details d)
+                _ -> ()
+            _ -> ()
+
+  def apply inout self v_in:json.Json -> ()
+    mut v = v_in
+    if v["rowsOnly"].as_bool != (Some true)
+      self.hist.push v
+      for n in v["notices"].as_array ?? []
+        if let Some(_ifb24) = n.as_str
+          mut t = _ifb24
+          self.notify t
+      self.root_on = v["root"].as_bool ?? false
+      self.root_starting = v["rootStarting"].as_bool ?? false
+      mut rows: Option[json.Json] = None
+      if let Some(_row_obj) = v.as_object_mut
+        mut o = _row_obj
+        rows = o.remove "rows"
+      self.snap = v
+      if let Some(_ifb25) = rows
+        mut r = _ifb25
+        v["rows"] = r
+    if let Some(_ifb26) = v["collapsedCount"].as_u64
+      mut c = _ifb26
+      self.collapsed_count = trunc_i64 c
+    if not v["rows"].is_null
+      mut d = v["rows"]
+      self.apply_rows d
+
+  ## Patches rows in place; keeps what you're looking at on screen: the
+  ## selected row if visible, else the top row, at the same offset.
+  def apply_rows inout self d:json.Json -> ()
+    mut count = trunc_i64 (d["count"].as_u64 ?? 0)
+    mut at_top = self.top == 0
+    mut sel = self.keys.position (fn (k) = k == self.cur_key)
+    _ifv29 = do
+      if (at_top and true)
+        None
+      elif let Some(_ifb28) = sel.filter (fn (s) = (s >= self.top) and (s < (self.top + self.page)))
+        mut s = _ifb28
+        Some (self.cur_key, s - self.top)
+      else
+        (self.keys.get self.top).map (fn (k) = (k, 0))
+    mut anchor = _ifv29
+    for pair in d["changed"].as_array.flatten
+      mut i = trunc_i64 (pair[0].as_u64 ?? 0)
+      mut row = pair[1]
+      if i < self.rows.length
+        self.rows[i] = row
+      else
+        self.rows.push row
+    self.rows.truncate count
+    _tmp31 = fn (r)
+      _ts30 = r["key"].as_str ?? ""
+      "$_ts30"
+    _call32 = self.rows.map fn (r)
+      _ts30 = r["key"].as_str ?? ""
+      "$_ts30"
+    self.keys = _call32
+    _ifl33 = anchor
+    if (_ifl33.is_some)
+      mut k = ((_ifl33.unwrap)).0
+      mut off = ((_ifl33.unwrap)).1
+      if let Some(_ifb34) = self.keys.position (fn (x) = x == k)
+        mut j = _ifb34
+        self.top = if (j > off) == true then (j - off) else 0
+    if not (self.keys.any (fn (k) = k == self.cur_key))
+      if let Some(_ifb35) = sel.r_or (if (self.restored) == true then None else (Some 0))
+        mut s = _ifb35
+        _ss36 = self.keys.length
+        _ss37 = 1
+        _mn38 = if (_ss36 > _ss37) == true then (_ss36 - _ss37) else 0
+        _ifl39 = self.keys.get (if (s < _mn38) == true then s else _mn38)
+        if (_ifl39.is_some)
+          mut k = (_ifl39.unwrap)
+          self.cur_key = k
+    if (not self.restored) and (not self.rows.is_empty)
+      self.restored = true
+      if let Some(_ifb40) = self.cur_index
+        mut i = _ifb40
+        _ss41 = self.page / 3
+        self.top = if (i > _ss41) == true then (i - _ss41) else 0
+    self.cur_pid = trunc_i32 ((self.cur_row.and_then (fn (r) = r["pid"].as_i64)) ?? 0)
+    self.clamp_scroll
+
+  pub def view self -> String
+    self.opts.view
+
+  pub def gpus self -> Array[GpuEntry]
+    layout.gpus self.snap self.hist.gpu self.opts.hidden_gpus self.opts.pinned_gpus
+
+  pub def shown_gpus self -> Array[GpuEntry]
+    self.gpus.filter (fn (g) = g.shown)
+
+  pub def any_containers self -> bool
+    (self.snap["procs"]["containers"].as_u64 ?? 0) > 0
+
+  pub def visible_columns self -> Array[Column]
+    (Layout { order: self.opts.order, widths: self.opts.widths, hidden: self.opts.hidden_cols, view: self.opts.view, any_containers: self.any_containers }).visible
+
+  pub def cur_index self -> Option[i64]
+    self.keys.position (fn (k) = k == self.cur_key)
+
+  pub def cur_row self -> Option[json.Json]
+    self.cur_index.map (fn (i) = self.rows[i])
+
+  pub def focus_pid self -> i32
+    trunc_i32 (self.snap["procs"]["focus"]["pid"].as_i64 ?? 0)
+
+  pub def section_open self s:String -> bool
+    not (self.opts.collapsed.any (fn (c) = c == s))
+
+  ## Tagged processes, or the selected one.
+  pub def selected_pids self -> Array[i32]
+    if not self.tagged.is_empty
+      mut v: Array[i32] = self.tagged
+      v.sort
+      v
+    elif self.cur_pid > 0
+      [self.cur_pid]
+    else
+      []
+
+  pub def select inout self i:i64 -> ()
+    if self.rows.is_empty
+      return ()
+    _mn42 = self.rows.length - 1
+    mut i = if (i < _mn42) == true then i else _mn42
+    self.cur_key = self.keys[i]
+    self.cur_pid = trunc_i32 (self.rows[i]["pid"].as_i64 ?? 0)
+    if i < self.top
+      self.top = i
+    else
+      _mx43 = self.page
+      _mx44 = 1
+      if i >= (self.top + (if (_mx43 > _mx44) == true then _mx43 else _mx44))
+        _mx45 = self.page
+        _mx46 = 1
+        self.top = (i + 1) - (if (_mx45 > _mx46) == true then _mx45 else _mx46)
+    self.mark "selectedKey"
+
+  pub def move_sel inout self d:i64 -> ()
+    mut i = trunc_i64 (self.cur_index ?? 0)
+    mut n = trunc_i64 self.rows.length
+    if n > 0
+      _cl47 = i + d
+      self.select (trunc_i64 (if (_cl47 < 0) == true then 0 else (if (_cl47 > (n - 1)) == true then (n - 1) else _cl47)))
+
+  pub def scroll inout self d:i64 -> ()
+    _mx48 = (trunc_i64 self.top) + d
+    _mx49 = 0
+    self.top = trunc_i64 (if (_mx48 > _mx49) == true then _mx48 else _mx49)
+    self.clamp_scroll
+
+  pub def clamp_scroll inout self -> ()
+    _mx50 = self.page
+    _mx51 = 1
+    _ss52 = self.rows.length
+    _ss53 = if (_mx50 > _mx51) == true then _mx50 else _mx51
+    mut max = if (_ss52 > _ss53) == true then (_ss52 - _ss53) else 0
+    _mn54 = self.top
+    self.top = if (_mn54 < max) == true then _mn54 else max
+
+  ## One ←/→ press: a third of the visible width.
+  pub def hstep self -> i64
+    _mx55 = (trunc_i64 self.view_w) / 3
+    _mx56 = 16
+    _tv57 = if (_mx55 > _mx56) == true then _mx55 else _mx56
+    _tv57
+
+  pub def hscroll_by inout self d:i64 -> ()
+    _cl58 = (trunc_i64 self.hscroll) + d
+    self.hscroll = trunc_i64 (if (_cl58 < 0) == true then 0 else (if (_cl58 > (trunc_i64 self.hmax)) == true then (trunc_i64 self.hmax) else _cl58))
+
+  pub def set_view inout self v:String -> ()
+    self.opts.view = v
+    self.engine.set_view v
+    self.hscroll = 0
+    self.mark "view"
+    if (v == "gpu") and (self.opts.sort_key != "gpu")
+      self.opts.sort_key = ""
+      self.sort_by "gpu"
+
+  ## Clicking the sorted column reverses it; a new column starts in its
+  ## natural direction.
+  pub def sort_by inout self key:String -> ()
+    mut key = "${columns.sort_key_for key}"
+    if self.opts.sort_key == key
+      self.opts.sort_desc = not self.opts.sort_desc
+    else
+      self.opts.sort_desc = not (columns.sorts_ascending key)
+      self.opts.sort_key = key
+    self.engine.set_sort self.opts.sort_key self.opts.sort_desc
+    self.mark "sortKey"
+    self.mark "sortDesc"
+
+  ## P / M / T: always descending.
+  pub def sort_desc_by inout self key:String -> ()
+    self.opts.sort_key = ""
+    self.sort_by key
+    if not self.opts.sort_desc
+      self.sort_by key
+
+  pub def set_filter inout self f:String -> ()
+    self.opts.filter = f
+    self.engine.set_filter self.opts.filter
+    self.mark "filterText"
+
+  pub def toggle_current inout self -> ()
+    if let Some(_ifb59) = self.cur_row
+      mut r = _ifb59
+      if r["hasChildren"].as_bool == (Some true)
+        _ts60 = r["key"].as_str ?? ""
+        mut k = "$_ts60"
+        self.engine.toggle k
+
+  ## Expand (false) or collapse (true) the selected row.
+  pub def set_collapsed inout self collapse:bool -> ()
+    if let Some(_ifb61) = self.cur_row
+      mut r = _ifb61
+      mut expanded = r["expanded"].as_bool ?? true
+      if (r["hasChildren"].as_bool == (Some true)) and (expanded == collapse)
+        _ts62 = r["key"].as_str ?? ""
+        mut k = "$_ts62"
+        self.engine.toggle k
+
+  pub def toggle_focus inout self pid:i32 -> ()
+    self.engine.set_focus (if ((pid > 0) and (pid != self.focus_pid)) == true then pid else 0)
+
+  pub def toggle_tag inout self pid:i32 -> ()
+    if (pid > 0) and (not (self.tagged.remove pid))
+      self.tagged.insert pid
+
+  pub def renice inout self delta:i32 -> ()
+    mut pids = self.selected_pids
+    if pids.is_empty
+      return ()
+    mut ni = trunc_i32 ((self.cur_row.and_then (fn (r) = r["ni"].as_i64)) ?? 0)
+    _cl63 = ni + delta
+    mut msg = self.engine.renice pids (if (_cl63 < -20) == true then -20 else (if (_cl63 > 19) == true then 19 else _cl63))
+    self.notify msg
+
+  pub def signal inout self sig:i32 -> ()
+    mut pids = self.selected_pids
+    if pids.is_empty
+      return ()
+    mut msg = self.engine.send_signal pids sig
+    self.tagged.clear
+    self.notify msg
+
+  pub def set_gpu_shown inout self pdev:String show:bool -> ()
+    mut idle = self.gpus.any (fn (g) = (g.pdev == pdev) and g.idle)
+    mut (h, p) = layout.set_gpu_shown self.opts.hidden_gpus self.opts.pinned_gpus pdev show idle
+    self.opts.hidden_gpus = h
+    self.opts.pinned_gpus = p
+    self.mark "hiddenGpus"
+    self.mark "pinnedGpus"
+
+  pub def toggle_section inout self s:String -> ()
+    if let Some(_ifb64) = self.opts.collapsed.position (fn (c) = c == s)
+      mut i = _ifb64
+      self.opts.collapsed.remove i
+    else
+      self.opts.collapsed.push s
+    self.mark "collapsedSections"
+
+  pub def set_root inout self on:bool -> ()
+    self.opts.root_mode = on
+    self.mark "rootMode"
+    if on and (launcher == root.Launcher.Sudo)
+      self.want_sudo = true
+    else
+      self.engine.set_root_mode_with on launcher
+
+  pub def set_column_width inout self key:String chars:i64 -> ()
+    self.opts.widths.insert key (if (chars < 2) == true then 2 else (if (chars > 80) == true then 80 else chars))
+    self.mark "columnWidths"
+
+  pub def fit_all_columns inout self -> ()
+    for c in self.visible_columns.filter (fn (c) = c.chars > 0)
+      mut w = columns.fit_width c self.rows
+      self.opts.widths.insert "${c.key}" w
+    self.mark "columnWidths"
+
+  pub def move_column inout self key:String before:String -> ()
+    mut all = (Layout { order: self.opts.order, widths: self.opts.widths, hidden: self.opts.hidden_cols, view: self.opts.view, any_containers: self.any_containers }).ordered
+    self.opts.order = columns.move_column all key before
+    self.mark "columnOrder"
+
+  pub def open_details inout self pid:i32 -> ()
+    if pid <= 0
+      return ()
+    mut info = self.engine.details pid
+    self.popup = Some (Popup.Details (Details { pid: pid, info: info, tab: 0, scroll: [0, 0, 0, 0], hscroll: [0, 0, 0, 0], env_filter: "", editing_filter: false, waiting_root: false }))
+
+  pub def inspect_as_root inout self -> ()
+    _ifl65 = self.popup
+    mut _ifm66 = false
+    if not _ifm66
+      match _ifl65
+        Some(_vp67) ->
+          match _vp67
+            Popup.Details(_np68) ->
+              mut d = _np68
+              _ifm66 = true
+              d.waiting_root = true
+              self.popup = Some (Popup.Details d)
+              mut tx = self.tx
+              self.engine.inspect_as_root d.pid fn (v)
+                tx.send (Msg.Inspected v)
+                ()
+            _ -> ()
+        _ -> ()
+
+  pub def open_menu inout self items:Array[Item] x:u16 y:u16 -> ()
+    self.popup = Some (Popup.Menus [Menu.new items x y])
+
+  pub def signal_menu self -> Array[Item]
+    mut pids = self.selected_pids
+    _ifv70 = do
+      if (self.tagged.length > 1) or ((not self.tagged.is_empty) and (not (self.tagged.contains self.cur_pid)))
+        "${self.tagged.length} tagged processes"
+      elif let Some(_ifb69) = pids.first
+        mut p = _ifb69
+        "PID $p"
+      else
+        "No process"
+    mut title = _ifv70
+    mut focused = (self.cur_pid > 0) and (self.cur_pid == self.focus_pid)
+    mut sigs: Array[Item] = self.signals.map (fn (_cp0) = Item.Act "${_cp0.0} (${_cp0.1})" (Act.Signal _cp0.1))
+    [Item.Title title, Item.Act (if (focused) == true then "Show all processes\tf" else "Focus on this process tree\tf") Act.ToggleFocusCurrent, Item.Sep, Item.Act "Terminate (15)" (Act.Signal 15), Item.Act "Kill (9)" (Act.Signal 9), Item.Act "Stop (19)" (Act.Signal 19), Item.Act "Continue (18)" (Act.Signal 18), Item.Sub "Send signal" sigs, Item.Sep, Item.Act "Nice +1\tF8" (Act.Renice 1), Item.Act "Nice −1\tF7" (Act.Renice -1), Item.Sep, Item.Act "Details…\tEnter" Act.Details, Item.Act "Collapse / expand\t+ −" Act.ToggleCurrent, Item.Act "Expand all\t*" Act.ExpandAll, Item.Act "Collapse all\t_" Act.CollapseAll, Item.Sep, if (self.tagged.is_empty) == true then (Item.Act "Clear tags\tU" Act.Nothing) else (Item.Act "Clear tags\tU" Act.ClearTags)]
+
+  pub def column_menu self -> Array[Item]
+    _tmp71 = fn (c)
+      Item.Check "${c.title}" (not (self.opts.hidden_cols.any (fn (h) = h == c.key))) (Act.ToggleColumn c.key)
+    _call72 = (columns.COLUMNS.filter (fn (c) = c.key != "command")).map fn (c)
+      Item.Check "${c.title}" (not (self.opts.hidden_cols.any (fn (h) = h == c.key))) (Act.ToggleColumn c.key)
+    mut v: Array[Item] = _call72
+    v.push Item.Sep
+    mut st = "${self.opts.effective_store_style}"
+    v.push (Item.Sub "/nix/store paths" [Item.Check "Full" (st == "full") (Act.StoreStyle "full"), Item.Check "Short hash (/nix/store/abcde…-)" (st == "hash") (Act.StoreStyle "hash"), Item.Check "Compact (/n…/s…/abcde…-)" (st == "compact") (Act.StoreStyle "compact")])
+    v.push (Item.Act "Show all columns" Act.ShowAllColumns)
+    v
+
+  pub def gpu_items self -> Array[Item]
+    _tmp74 = fn (g)
+      _fmt73 = if (g.idle) == true then "  (idle)" else ""
+      mut name = "GPU${g.number} — ${g.name}$_fmt73"
+      Item.Check name g.shown (Act.SetGpuShown g.pdev (not g.shown))
+    _call75 = self.gpus.map fn (g)
+      _fmt73 = if (g.idle) == true then "  (idle)" else ""
+      mut name = "GPU${g.number} — ${g.name}$_fmt73"
+      Item.Check name g.shown (Act.SetGpuShown g.pdev (not g.shown))
+    _call75
+
+  pub def options_menu self -> Array[Item]
+    mut o = self.opts
+    mut root = if (self.root_starting) == true then "Root access (waiting for authorization…)" else "Root access"
+    [Item.Check root self.root_on (if (self.root_starting) == true then Act.Nothing else Act.ToggleRoot), Item.Sub "GPUs" self.gpu_items, Item.Sep, Item.Check "Show resources\tr" o.show_resources Act.ToggleResources, Item.Check "Graphs" o.show_cards Act.ToggleCards, Item.Check "Meters" o.show_meters Act.ToggleMeters, Item.Check "Combine CPU cores\t1" o.cpu_combined Act.ToggleCpuCombined, Item.Check "Tint resource columns" o.tint Act.ToggleTint, Item.Check "Kernel threads\tK" o.show_kernel Act.ToggleKernel, Item.Sub "Update every" self.interval_items, Item.Sep, Item.Act "Keys…\th" Act.Help, Item.Act "Quit\tq" Act.Quit]
+
+  pub def interval_items self -> Array[Item]
+    _tmp76 = fn (ms)
+      mut label = if (ms < 1000) == true then "${((trunc_i64 ms) as f64) / 1000.0} s" else "${ms / 1000} s"
+      Item.Check label (self.opts.interval == ms) (Act.SetInterval ms)
+    _call77 = [250, 500, 1000, 2000, 5000].map fn (ms)
+      mut label = if (ms < 1000) == true then "${((trunc_i64 ms) as f64) / 1000.0} s" else "${ms / 1000} s"
+      Item.Check label (self.opts.interval == ms) (Act.SetInterval ms)
+    _call77
+
+  pub def resources_menu self -> Array[Item]
+    mut o = self.opts
+    mut v = [Item.Check "Graphs" o.show_cards Act.ToggleCards, Item.Check "Meters" o.show_meters Act.ToggleMeters, Item.Check "Combine CPU cores\t1" o.cpu_combined Act.ToggleCpuCombined, Item.Sep]
+    for g in self.gpus
+      mut shown = not (o.hidden_gpus.contains g.pdev)
+      v.push (Item.Check "Show GPU${g.number} — ${g.name}" shown (Act.SetGpuShown g.pdev (not shown)))
+    v
+
+  pub def gpu_menu self g:GpuEntry -> Array[Item]
+    [Item.Act "Hide GPU ${g.number}" (Act.SetGpuShown g.pdev false), Item.Act "GPU view\tg" (Act.ToggleView "gpu")]
+
+  ## Runs an action (from a key, a click or a menu).
+  pub def run inout self a:Act -> ()
+    match a
+      Act.SetView(v) ->
+        mut v = v
+        self.set_view v
+      Act.ToggleView(v) ->
+        mut v = v
+        mut next = if (self.opts.view == v) == true then "tree" else v
+        self.set_view next
+      Act.ExpandOrCollapseAll ->
+        self.engine.set_expanded_all (self.collapsed_count > 0)
+      Act.ExpandAll ->
+        self.engine.set_expanded_all true
+      Act.CollapseAll ->
+        self.engine.set_expanded_all false
+      Act.EditFilter ->
+        self.popup = None
+        self.editing_filter = true
+      Act.ToggleKernel ->
+        self.opts.show_kernel = not self.opts.show_kernel
+        self.engine.set_show_kernel self.opts.show_kernel
+        self.engine.refresh
+        self.mark "showKernel"
+      Act.ToggleRoot ->
+        mut on = not self.root_on
+        self.set_root on
+      Act.SetInterval(ms) ->
+        mut ms = ms
+        self.opts.interval = ms
+        self.engine.set_interval (trunc_i32 ms)
+        self.mark "interval"
+      Act.ChooseView ->
+        mut v = self.opts.view
+        mut items = ([("Tree\tt", "tree"), ("List\tF5", "flat"), ("Containers\tc", "containers"), ("GPU\tg", "gpu")].map (fn (_cp0) = Item.Check _cp0.0 (v == _cp0.1) (Act.SetView _cp0.1)))
+        self.open_menu items 4 1
+      Act.Options ->
+        mut items = self.options_menu
+        self.open_menu items 0 1
+      Act.ToggleResources ->
+        self.opts.show_resources = not self.opts.show_resources
+        self.mark "showResources"
+      Act.ToggleCards ->
+        self.opts.show_cards = not self.opts.show_cards
+        self.mark "showCards"
+      Act.ToggleMeters ->
+        self.opts.show_meters = not self.opts.show_meters
+        self.mark "showMeters"
+      Act.ToggleCpuCombined ->
+        self.opts.cpu_combined = not self.opts.cpu_combined
+        self.mark "cpuCombined"
+      Act.ToggleTint ->
+        self.opts.tint = not self.opts.tint
+        self.mark "tintColumns"
+      Act.ToggleSection(s) ->
+        mut s = s
+        self.toggle_section s
+      Act.SetGpuShown(p, show) ->
+        mut p = p
+        mut show = show
+        self.set_gpu_shown p show
+      Act.ChooseGpus ->
+        mut items = [Item.Title "GPUs to show"]
+        items.extend self.gpu_items
+        self.open_menu items 2 6
+      Act.Signal(s) ->
+        mut s = s
+        self.signal s
+      Act.SignalMenu ->
+        mut items = self.signal_menu
+        _tmp79 = fn (i)
+          _ss78 = self.top
+          if (i > _ss78) == true then (i - _ss78) else 0
+        _call80 = self.cur_index.map fn (i)
+          _ss78 = self.top
+          if (i > _ss78) == true then (i - _ss78) else 0
+        mut y = (self.table_y + (trunc_u16 (_call80 ?? 0))) + 1
+        self.open_menu items (65535 - 1) y
+      Act.Renice(d) ->
+        mut d = d
+        self.renice d
+      Act.ToggleFocusCurrent ->
+        mut p = self.cur_pid
+        self.toggle_focus p
+      Act.Focus(p) ->
+        mut p = p
+        self.engine.set_focus p
+      Act.Details ->
+        mut p = self.cur_pid
+        self.open_details p
+      Act.ToggleCurrent ->
+        self.toggle_current
+      Act.ClearTags ->
+        self.tagged.clear
+      Act.ToggleColumn(k) ->
+        mut k = k
+        self.opts.hidden_cols = columns.toggle_hidden self.opts.hidden_cols k
+        self.mark "hiddenColumns"
+      Act.ShowAllColumns ->
+        self.opts.hidden_cols.clear
+        self.mark "hiddenColumns"
+      Act.ColumnMenu ->
+        mut items = self.column_menu
+        self.open_menu items 65535 3
+      Act.StoreStyle(s) ->
+        mut s = s
+        self.opts.store_style = "$s"
+        self.opts.shorten = true
+        self.engine.set_store_style s
+        self.hscroll = 0
+        self.mark "storeStyle"
+      Act.ToggleHold ->
+        self.held = not self.held
+        self.engine.set_held self.held
+        self.notify (if (self.held) == true then "Held: new processes go at the bottom, exited ones are struck out (Space resumes)" else "Live again")
+      Act.Help ->
+        self.popup = Some (Popup.Help 0)
+      Act.Quit ->
+        self.quit = true
+      Act.Nothing ->
+        ()
+
+

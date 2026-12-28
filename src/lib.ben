@@ -1,0 +1,22 @@
+## Auto-ported from lib.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import actions
+import columns
+import command
+import containers
+import cooling
+import engine
+import app_gpu as gpu
+import format
+import inspect
+import keys
+import layout
+import app_net as net
+import processes
+import root
+import settings
+import system
+from engine import Engine
+
+## treetop's engine and shared logic, used by both the Qt app (`treetop`)
+## and the terminal UI (`treetop-tui`). No Qt here: it builds as a static
+## musl binary.

@@ -1,0 +1,762 @@
+## Auto-ported from engine.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import sync
+import process
+import columns
+import cooling
+import command
+import root
+import actions
+import inspect
+from actions import Actions
+from processes import Processes
+from processes import View
+from system import System
+from sync import AtomicBool
+from sync import Ordering
+from command import StoreStyle
+from root import RootData
+from root import Launcher
+from root import Helper
+
+
+## Serialize a Json value whose nested tokens are already valid JSON text.
+def raw_value j:json.Json -> String
+  if (not j.found) or (j.kind == "null")
+    return "null"
+  if j.kind == "string"
+    return json.quote j.raw
+  if j.kind.is_empty
+    return json.stringify j
+  j.raw
+
+def raw_array xs:Array[json.Json] -> String
+  mut parts: Array[String] = []
+  for x in xs
+    parts.push (raw_value x)
+  "[${parts.join ","}]"
+
+def raw_str_array xs:Array[String] -> String
+  mut parts: Array[String] = []
+  for x in xs
+    parts.push (json.quote x)
+  "[${parts.join ","}]"
+
+## Replace or append a top-level key in a JSON object without recursively
+## re-serializing every other field (stdlib `Json.set` reformats the whole
+## object, including huge values like the rows diff).
+def raw_set inout j:json.Json key:String val_raw:String -> ()
+  raw = j.raw
+  n = raw.length
+  mut open = json._skip_ws raw 0
+  if open >= n or (str_byte_at raw open) != 123
+    return ()
+  mut parts: Array[String] = []
+  mut found = false
+  mut p = json._skip_ws raw (open + 1)
+  if p < n and (str_byte_at raw p) == 125
+    p = n
+  while p < n
+    p = json._skip_ws raw p
+    if p >= n or (str_byte_at raw p) != 34
+      break
+    kstart = p
+    kr = json._read_string raw p
+    if not kr.0
+      break
+    kend = kr.2
+    p = json._skip_ws raw kend
+    if p >= n or (str_byte_at raw p) != 58
+      break
+    vr = json._scan_value raw (p + 1)
+    if not vr.0
+      break
+    vend = vr.3
+    if kr.1 == key
+      parts.push "${raw[kstart:kend]}:$val_raw"
+      found = true
+    else
+      parts.push raw[kstart:vend]
+    p = json._skip_ws raw vend
+    if p < n and (str_byte_at raw p) == 44
+      p += 1
+      continue
+    break
+  if not found
+    parts.push "${json.quote key}:$val_raw"
+  j.raw = "{${parts.join ","}}"
+  j.found = true
+  j.kind = "object"
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+struct State
+  system: System
+  cooling: Shared
+  procs: Processes
+  ## Rows as the front end currently has them (for diffing).
+  shown: Array[json.Json]
+  rows_enabled: bool
+  interval: i64
+  ## Set by user actions: re-layout rows now, without a new sample.
+  relayout: bool
+  ## How /nix/store paths show in rows.
+  store_style: StoreStyle
+
+struct Shared
+  state: Mutex[State]
+  wake: Condvar
+  ## Pointer over the list: keep the order (atomic so hovering never
+  ## waits on the sampler's lock).
+  frozen: sync.AtomicBool
+  ## Hold the list still (you asked to): same rows, new ones at the
+  ## bottom, exited ones kept and struck out.
+  held: sync.AtomicBool
+  root: Mutex[Option[Helper]]
+  root_starting: sync.AtomicBool
+
+pub struct Engine
+  shared: Shared
+  actions: Actions
+
+impl Engine
+  pub def default -> Engine
+    Engine.new
+
+  pub def default_val -> Engine = Engine.default
+
+## Lays out rows and returns only the ones that differ from what the UI has.
+## 
+## `hold`: you asked the list to hold still, so keep its rows where they
+## are: the same rows in the same order,
+## with their numbers updated. A process that exited stays (dimmed) where it
+## was; new ones join at the bottom. Everything catches up when the hold ends.
+def row_diff inout st:State hold:bool -> json.Json
+  mut rows = st.procs.rows
+  mut ri_dec: i64 = 0
+  while ri_dec < rows.length
+    mut r_cur = rows[ri_dec]
+    columns.decorate r_cur st.store_style
+    rows[ri_dec] = r_cur
+    ri_dec += 1
+  if hold and (not st.shown.is_empty)
+    mut held: Set[String] = st.shown.filter_map (fn (r) = r["key"].as_str)
+    _tmp0 = fn (r_in)
+      mut r = r_in
+      mut r = r
+      r["prefix"] = ""
+      r["depth"] = 0
+      r
+    _call1 = (rows.filter (fn (r) = not (held.contains (r["key"].as_str ?? "")))).map fn (r_in)
+      mut r = r_in
+      mut r = r
+      r["prefix"] = ""
+      r["depth"] = 0
+      r
+    mut newcomers: Array[json.Json] = _call1
+    _tmp3 = fn (r)
+      _ts2 = r["key"].as_str ?? ""
+      ("$_ts2", r)
+    _call4 = rows.map fn (r)
+      _ts2 = r["key"].as_str ?? ""
+      ("$_ts2", r)
+    mut by_key: Dict[String, json.Json] = _call4
+    _tmp10 = fn (old)
+      mut key = old["key"].as_str ?? ""
+      _rmk5 = key
+      _rmv6 = by_key.get _rmk5
+      _ = by_key.remove _rmk5
+      match _rmv6
+        Some(r) ->
+          mut r = r
+          r["prefix"] = old["prefix"]
+          r["depth"] = old["depth"]
+          r
+        None ->
+          mut r = old
+          r["exited"] = true
+          if let Some(_ifb7) = r["colors"].as_array_mut
+            mut c = _ifb7
+            _tmp8 = fn (x_in)
+              mut x = x_in
+              x = json.null_val
+            mut _fei9: i64 = 0
+            while _fei9 < c.length
+              mut x = c[_fei9]
+              c[_fei9] = json.null_val
+              _fei9 += 1
+          r
+    _call11 = st.shown.map fn (old)
+      mut key = old["key"].as_str ?? ""
+      _rmk5 = key
+      _rmv6 = by_key.get _rmk5
+      _ = by_key.remove _rmk5
+      match _rmv6
+        Some(r) ->
+          mut r = r
+          r["prefix"] = old["prefix"]
+          r["depth"] = old["depth"]
+          r
+        None ->
+          mut r = old
+          r["exited"] = true
+          if let Some(_ifb7) = r["colors"].as_array_mut
+            mut c = _ifb7
+            _tmp8 = fn (x_in)
+              mut x = x_in
+              x = json.null_val
+            mut _fei9: i64 = 0
+            while _fei9 < c.length
+              mut x = c[_fei9]
+              c[_fei9] = json.null_val
+              _fei9 += 1
+          r
+    rows = _call11
+    rows.extend newcomers
+  ## Build the diff's JSON text directly: the row `Json` values already hold
+  ## valid compact object text, and stdlib `from_array` would re-scan and
+  ## re-serialize every row (including its command spans) on each sample.
+  mut changed_parts: Array[String] = []
+  mut old_len = st.shown.length
+  for _for12 in rows.enumerate
+    mut i = _for12.0
+    mut r = _for12.1
+    mut same = false
+    if i < old_len
+      if st.shown[i].raw == r.raw
+        same = true
+    if not same
+      changed_parts.push "[$i,${r.raw}]"
+  mut count = rows.length
+  st.shown = rows
+  diff_raw = "{\"count\":$count,\"changed\":[${changed_parts.join ","}]}"
+  json.Json { raw: diff_raw, found: true, kind: "object" }
+
+## "12,34" -> [12, 34]
+pub def pid_list s:String -> Array[i32]
+  (s.split ",").filter_map (fn (p) = p.trim.parse[i64].ok)
+
+impl Engine
+  pub def new -> Engine
+    mut root = Mutex.new None
+    _blk13 = do
+      mut p = Processes.new
+      p.load_view
+      p
+    Engine { shared: Shared { state: Mutex.new (State { system: System.new, cooling: cooling.spawn_poller, procs: _blk13, shown: [], rows_enabled: true, interval: 1000, relayout: false, store_style: StoreStyle.Compact }), wake: Condvar.new, frozen: sync.AtomicBool.new false, held: sync.AtomicBool.new false, root: root, root_starting: sync.AtomicBool.new false }, actions: Actions.new root }
+
+  ## Starts the sampler thread. `on_update` gets every update; returning
+  ## false stops the thread (the front end is gone).
+  pub def start self on_update_in:fn (json.Json) -> bool -> ()
+    mut on_update = on_update_in
+    shared = self.shared
+    actions = self.actions
+    _call36 = (sync.ThreadBuilder.new.name "treetop-sampler").spawn fn ()
+      mut next = os_monotonic_ms ()
+      while true
+        mut st = shared.state.raw_lock
+        while (not st.relayout) and ((os_monotonic_ms ()) < next)
+          mut wait = if (next > (os_monotonic_ms ())) == true then (next - (os_monotonic_ms ())) else 0
+          shared.state.raw_store st
+          _ = shared.wake.wait_timeout shared.state wait
+          shared.state.unlock
+          st = shared.state.raw_lock
+        mut sampling = st.procs.procs.is_empty or (not (st.relayout and ((os_monotonic_ms ()) < next)))
+        if (sampling and true)
+          shared.state.raw_store st
+          shared.state.unlock
+          mut rh_opt = shared.root.get
+          mut reply: Option[Option[json.Json]] = None
+          if rh_opt.is_some
+            mut rh = rh_opt.unwrap
+            rval = rh.request "sample"
+            shared.root.set (Some rh)
+            reply = Some rval
+          st = shared.state.raw_lock
+          if reply.is_some
+            inner_rep = reply.unwrap
+            if inner_rep.is_some
+              st.procs.root = Some (RootData.from_json inner_rep.unwrap)
+            else
+              shared.root.set None
+              st.procs.root = None
+              actions.notify "Root access ended"
+          else
+            st.procs.root = None
+        st.procs.frozen = shared.frozen.load 0
+        mut s = st
+        mut out: json.Json = json.null_val
+        if not sampling
+          st.relayout = false
+          s = st
+          shared.state.raw_store st
+          shared.state.unlock
+          out = Dict { "rowsOnly": true }
+        else
+          orig_was_restored = st.procs.restored
+          orig_focus = st.procs.focus
+          next = (os_monotonic_ms ()) + st.interval
+          shared.state.raw_store st
+          shared.state.unlock
+          s.system.sample
+          _call19 = s.system.snapshot["gpus"].as_array.map fn (a)
+            a.map fn (g)
+              _ts15 = g["pdev"].as_str ?? ""
+              "$_ts15"
+          s.procs.gpu_order = _call19 ?? []
+          _call21 = s.system.snapshot["gpus"].as_array.map fn (a)
+            a.map (fn (g) = g["busy"].as_f64 ?? 0.0)
+          s.procs.gpu_busy = _call21 ?? []
+          s.procs.sample s.system.interval s.system.mem_total
+          mut snap_out = s.system.snapshot
+          mut unattributed: f64 = 0.0
+          mut gpus_arr = snap_out["gpus"].items
+          for _for22 in s.procs.gpu_engine_totals.enumerate
+            mut i = _for22.0
+            mut e = _for22.1
+            if i < gpus_arr.length
+              mut gobj = gpus_arr[i]
+              mut busy = gobj["busy"].as_f64 ?? 0.0
+              _mx23 = busy - (e.fold 0.0 f64.max)
+              _mx24 = 0.0
+              mut un = if (_mx23 > _mx24) == true then _mx23 else _mx24
+              raw_set gobj "unattributed" "$un"
+              unattributed = if (unattributed > un) == true then unattributed else un
+              gobj["engines"] = e
+              _ts25 = gobj["pdev"].as_str ?? ""
+              mut pdev = "$_ts25"
+              raw_set gobj "rocm" (if s.procs.rocm_on pdev then "true" else "false")
+              gpus_arr[i] = gobj
+          raw_set snap_out "gpus" (raw_array gpus_arr)
+          _ms26 = s.procs.root.map (fn (r) = r.cooling)
+          mut cool_items: Array[json.Json] = []
+          if _ms26.is_some and (not (_ms26.unwrap).is_empty)
+            cool_items = _ms26.unwrap
+          else
+            cool_items = s.cooling.get
+          if let Some(_ifb30) = snap_out["sensors"].as_array_mut
+            mut list = _ifb30
+            list.extend cool_items
+            list.extend cooling.lights_out
+            raw_set snap_out "sensors" (raw_array list)
+          mut proc_summary = s.procs.summary
+          raw_set snap_out "procs" (raw_value proc_summary)
+          mut top_obj = s.procs.top
+          raw_set top_obj "gpuUnattributed" "$unattributed"
+          raw_set top_obj "memTotal" (raw_value (snap_out["mem"]["total"]))
+          _call32 = snap_out["gpus"].as_array.map fn (a)
+            (a.filter_map (fn (g) = g["vramTotal"].as_f64)).sum
+          mut vram_total: f64 = _call32 ?? 0.0
+          raw_set top_obj "vramTotal" "$vram_total"
+          raw_set snap_out "top" (raw_value top_obj)
+          mut cur = shared.state.raw_lock
+          s.procs.view = cur.procs.view
+          s.procs.sort_key = cur.procs.sort_key
+          s.procs.sort_desc = cur.procs.sort_desc
+          s.procs.filter = cur.procs.filter
+          s.procs.show_kernel = cur.procs.show_kernel
+          if orig_was_restored
+            s.procs.collapsed = cur.procs.collapsed
+          else
+            s.procs.collapsed.extend cur.procs.collapsed
+          if cur.procs.focus != orig_focus
+            s.procs.focus = cur.procs.focus
+          s.store_style = cur.store_style
+          s.interval = cur.interval
+          s.rows_enabled = cur.rows_enabled
+          s.shown = cur.shown
+          mut notices = actions.drain
+          if let Some(_ifb33) = s.procs.focus
+            mut f = _ifb33
+            if not (s.procs.procs.contains_key f)
+              s.procs.focus = None
+              notices.push "PID $f exited; showing everything again"
+          raw_set snap_out "notices" (raw_str_array notices)
+          raw_set snap_out "root" (if s.procs.root.is_some then "true" else "false")
+          raw_set snap_out "rootStarting" (if shared.root_starting.load 0 then "true" else "false")
+          cur.relayout = false
+          cur.system = s.system
+          cur.procs = s.procs
+          shared.state.raw_store cur
+          shared.state.unlock
+          out = snap_out
+        shown_was_nonempty = not s.shown.is_empty
+        s.procs.save_view
+        raw_set out "collapsedCount" "${s.procs.collapsed.length}"
+        if s.rows_enabled
+          mut hold = sampling and (shared.held.load 0)
+          mut rows_diff = row_diff s hold
+          raw_set out "rows" (raw_value rows_diff)
+        mut fin = shared.state.raw_lock
+        if (not shown_was_nonempty) or (not fin.shown.is_empty)
+          fin.shown = s.shown
+        fin.procs.prev_rank = s.procs.prev_rank
+        fin.procs.saved_view = s.procs.saved_view
+        shared.state.raw_store fin
+        shared.state.unlock
+        if not (on_update out)
+          break
+      ()
+    _call36.expect "spawn sampler thread"
+
+  def with_state self f:fn (inout State) -> () -> ()
+    mut st = self.shared.state.raw_lock
+    f st
+    st.relayout = true
+    self.shared.state.raw_store st
+    self.shared.state.unlock
+    self.shared.wake.notify_one
+
+  ## How /nix/store paths show: "full", "hash" or "compact".
+  pub def set_store_style self style:String -> ()
+    mut st = StoreStyle.parse style
+    self.with_state fn (inout s:State)
+      s.store_style = st
+
+  ## Send every row again with the next update (the front end's drawing
+  ## of them changed, e.g. its colours).
+  pub def resend self -> ()
+    self.with_state fn (inout s:State)
+      s.shown.clear
+
+  pub def set_interval self ms:i32 -> ()
+    self.with_state fn (inout s:State)
+      s.interval = trunc_u64 (if (ms < 100) == true then 100 else (if (ms > 60000) == true then 60000 else ms))
+
+  pub def set_rows_enabled self enabled:bool -> ()
+    self.with_state fn (inout s:State)
+      s.rows_enabled = enabled
+
+  ## Re-lay out rows now.
+  pub def refresh self -> ()
+    self.with_state fn (inout _s:State)
+      ()
+
+  pub def toggle self key:String -> ()
+    mut key = key
+    self.with_state fn (inout s:State)
+      if not (s.procs.collapsed.remove key)
+        s.procs.collapsed.insert key
+        ()
+      else
+        ()
+
+  pub def set_expanded_all self expanded:bool -> ()
+    self.with_state fn (inout s:State)
+      mut p = s.procs
+      if (expanded and true)
+        p.collapsed.clear
+      else
+        mut parents: Array[String] = (p.procs.values.filter (fn (x) = (p.procs.contains_key x.ppid) and (x.ppid > 1))).map (fn (x) = "p:${x.ppid}")
+        p.collapsed.extend parents
+      s.procs = p
+
+  ## Expand or collapse a process and everything below it.
+  pub def set_subtree_expanded self key:String expanded:bool -> ()
+    mut key = key
+    self.with_state fn (inout s:State)
+      mut p = s.procs
+      _sp42 = key
+      _pfx43 = "p:"
+      _le44 = (if (_sp42.starts_with _pfx43) == true then Some _sp42[_pfx43.length:] else None).and_then (fn (k) = k.parse[i32].ok)
+      if _le44.is_none
+        if (expanded and true)
+          p.collapsed.remove key
+        else
+          p.collapsed.insert key
+        s.procs = p
+        return ()
+      mut root = (_le44.unwrap)
+      mut children: Dict[i32, Array[i32]] = Dict {}
+      for x in p.procs.values
+        (children.entry x.ppid).or_default.push x.pid
+      mut stack = [root]
+      while let Some(pid) = stack.pop
+        mut k = "p:$pid"
+        mut kids = (children.get pid) ?? []
+        if (expanded and true)
+          p.collapsed.remove k
+        elif not kids.is_empty
+          p.collapsed.insert k
+        stack.extend kids
+      s.procs = p
+
+  pub def set_view self view:String -> ()
+    _mv46 = do
+      match view
+        "flat" -> View.Flat
+        "containers" -> View.Containers
+        "gpu" -> View.Gpu
+        _ -> View.Tree
+    mut v = _mv46
+    self.with_state fn (inout s:State)
+      s.procs.view = v
+
+  pub def set_sort self key:String descending:bool -> ()
+    mut key = key
+    self.with_state fn (inout s:State)
+      s.procs.sort_key = key
+      s.procs.sort_desc = descending
+
+  pub def set_filter self text:String -> ()
+    mut t = text
+    self.with_state fn (inout s:State)
+      s.procs.filter = t
+
+  pub def set_show_kernel self show:bool -> ()
+    self.with_state fn (inout s:State)
+      s.procs.show_kernel = show
+
+  ## Show only this process's tree (0 shows everything again).
+  pub def set_focus self pid:i32 -> ()
+    self.with_state fn (inout s:State)
+      s.procs.focus = if ((pid > 0)) == true then Some pid else None
+
+  ## Hold the list still (true), or let it catch up (false).
+  pub def set_held self held:bool -> ()
+    self.shared.held.store held 0
+    if not held
+      self.refresh
+
+  pub def set_frozen self frozen:bool -> ()
+    self.shared.frozen.store frozen 0
+
+  ## Root mode: one authorization, then privileged readings. `launcher`
+  ## says how to become root (polkit, or sudo in a terminal).
+  pub def set_root_mode self on:bool -> ()
+    self.set_root_mode_with on Launcher.Pkexec
+
+  pub def set_root_mode_with self on:bool launcher:Launcher -> ()
+    if not on
+      self.shared.root.set None
+      self.actions.notify "Root access off"
+      self.refresh
+      return ()
+    if (self.shared.root.with_lock (fn (_mg52) = _mg52.is_some)) or (self.shared.root_starting.swap true 0)
+      return ()
+    shared = self.shared
+    actions = self.actions
+    spawn fn ()
+      _m53 = Helper.start_with launcher
+      match _m53
+        Ok(h) ->
+          mut h = h
+          shared.root.set (Some h)
+          actions.notify "Root access on: showing every process's I/O, GPU, paths and files"
+        Err(e) ->
+          mut e = e
+          actions.notify e
+      shared.root_starting.store false 0
+      mut st_r = shared.state.raw_lock
+      st_r.relayout = true
+      shared.state.raw_store st_r
+      shared.state.unlock
+      shared.wake.notify_one
+      ()
+
+  pub def root_on self -> bool
+    self.shared.root.with_lock (fn (_mg54) = _mg54.is_some)
+
+  ## Reads a process's environment and open files as root (the helper,
+  ## or a one-time prompt); answers through `done` on another thread with
+  ## {pid, environ, files} or {pid, error}.
+  pub def inspect_as_root self pid:i32 done:fn (json.Json) -> () -> ()
+    root = self.shared.root
+    spawn fn ()
+      mut via_helper: Option[json.Json] = None
+      if let Some(_h_val) = root.get
+        mut _h = _h_val
+        via_helper = _h.request "inspect $pid"
+      _mv55 = do
+        match via_helper
+          Some(v) ->
+            mut v = v
+            v
+          None -> if ((root.inspect_once pid).is_some) == true then (root.inspect_once pid).unwrap else ((fn (e) = Dict { "error": e }) ())
+      mut v = _mv55
+      v["pid"] = pid
+      done v
+      ()
+
+  pub def send_signal self pids:Array[i32] signal:i32 -> String
+    self.actions.send_signal pids signal
+
+  pub def renice self pids:Array[i32] nice:i32 -> String
+    self.actions.renice pids nice
+
+  ## [{name, value}] for the "Send signal" menu.
+  pub def signal_list self -> json.Json
+    actions.SIGNALS.map (fn (_cp0) = Dict { "name": _cp0.0, "value": _cp0.1 })
+
+  ## Everything the details dialog shows about one process.
+  pub def details self pid:i32 -> json.Json
+    mut base = "/proc/$pid"
+    _ca56 = do
+      mut f: String = "status"
+      (fs.read_text "$base/$f") ?? ""
+    mut status = _ca56
+    _tmp61 = fn (k:String)
+      _tmp59 = fn (l)
+        _sp57 = l
+        _pfx58 = k
+        (if (_sp57.starts_with _pfx58) == true then Some _sp57[_pfx58.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call60 = (str_lines status).find_map fn (l)
+        _sp57 = l
+        _pfx58 = k
+        (if (_sp57.starts_with _pfx58) == true then Some _sp57[_pfx58.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call60 ?? json.Json.Null
+    mut cwd = ((fs.read_link "$base/cwd").map (fn (p) = "${p.display}")) ?? ""
+    mut exe = ((fs.read_link "$base/exe").map (fn (p) = "${p.display}")) ?? ""
+    mut fds = ((fs.read_dir "$base/fd").map (fn (d) = trunc_i64 d.length)) ?? -1
+    _ca62 = do
+      mut f: String = "io"
+      (fs.read_text "$base/$f") ?? ""
+    mut io = _ca62
+    _tmp66 = fn (k:String)
+      _tmp65 = fn (l)
+        _sp63 = l
+        _pfx64 = k
+        (if (_sp63.starts_with _pfx64) == true then Some _sp63[_pfx64.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+      (str_lines io).find_map fn (l)
+        _sp63 = l
+        _pfx64 = k
+        (if (_sp63.starts_with _pfx64) == true then Some _sp63[_pfx64.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+    _ca67 = do
+      mut f: String = "cgroup"
+      (fs.read_text "$base/$f") ?? ""
+    _ts68 = (((str_lines _ca67).next ?? "").rsplit ":").next ?? ""
+    mut cgroup = "$_ts68"
+    mut environ = inspect.environ pid
+    mut files = inspect.files pid
+    if environ.is_none or files.is_none
+      if let Some(_h_val) = self.shared.root.get
+        mut _h = _h_val
+        if let Some(_ifb69) = _h.request "inspect $pid"
+          mut v = _ifb69
+          environ = environ.or_else (fn () = if ((not v["environ"].is_null)) == true then Some v["environ"] else None)
+          files = files.or_else (fn () = if ((not v["files"].is_null)) == true then Some v["files"] else None)
+    mut st = self.shared.state.get
+    mut p = st.procs.procs.get pid
+    mut container = p.and_then (fn (p) = p.container)
+    _tmp71 = fn (id)
+      st.procs.names.with_lock (fn (_mg70) = _mg70.get id)
+    _call72 = container.and_then fn (id)
+      st.procs.names.with_lock (fn (_mg70) = _mg70.get id)
+    mut cinfo = _call72
+    _ca77 = do
+      mut k: String = "State"
+      _tmp75 = fn (l)
+        _sp73 = l
+        _pfx74 = k
+        (if (_sp73.starts_with _pfx74) == true then Some _sp73[_pfx74.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call76 = (str_lines status).find_map fn (l)
+        _sp73 = l
+        _pfx74 = k
+        (if (_sp73.starts_with _pfx74) == true then Some _sp73[_pfx74.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call76 ?? json.Json.Null
+    _ca82 = do
+      mut k: String = "Threads"
+      _tmp80 = fn (l)
+        _sp78 = l
+        _pfx79 = k
+        (if (_sp78.starts_with _pfx79) == true then Some _sp78[_pfx79.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call81 = (str_lines status).find_map fn (l)
+        _sp78 = l
+        _pfx79 = k
+        (if (_sp78.starts_with _pfx79) == true then Some _sp78[_pfx79.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call81 ?? json.Json.Null
+    _ca87 = do
+      mut k: String = "PPid"
+      _tmp85 = fn (l)
+        _sp83 = l
+        _pfx84 = k
+        (if (_sp83.starts_with _pfx84) == true then Some _sp83[_pfx84.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call86 = (str_lines status).find_map fn (l)
+        _sp83 = l
+        _pfx84 = k
+        (if (_sp83.starts_with _pfx84) == true then Some _sp83[_pfx84.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call86 ?? json.Json.Null
+    _ca92 = do
+      mut k: String = "Uid"
+      _tmp90 = fn (l)
+        _sp88 = l
+        _pfx89 = k
+        (if (_sp88.starts_with _pfx89) == true then Some _sp88[_pfx89.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call91 = (str_lines status).find_map fn (l)
+        _sp88 = l
+        _pfx89 = k
+        (if (_sp88.starts_with _pfx89) == true then Some _sp88[_pfx89.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call91 ?? json.Json.Null
+    _ca97 = do
+      mut k: String = "VmPeak"
+      _tmp95 = fn (l)
+        _sp93 = l
+        _pfx94 = k
+        (if (_sp93.starts_with _pfx94) == true then Some _sp93[_pfx94.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call96 = (str_lines status).find_map fn (l)
+        _sp93 = l
+        _pfx94 = k
+        (if (_sp93.starts_with _pfx94) == true then Some _sp93[_pfx94.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call96 ?? json.Json.Null
+    _ca102 = do
+      mut k: String = "VmSwap"
+      _tmp100 = fn (l)
+        _sp98 = l
+        _pfx99 = k
+        (if (_sp98.starts_with _pfx99) == true then Some _sp98[_pfx99.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call101 = (str_lines status).find_map fn (l)
+        _sp98 = l
+        _pfx99 = k
+        (if (_sp98.starts_with _pfx99) == true then Some _sp98[_pfx99.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call101 ?? json.Json.Null
+    _ca107 = do
+      mut k: String = "voluntary_ctxt_switches"
+      _tmp105 = fn (l)
+        _sp103 = l
+        _pfx104 = k
+        (if (_sp103.starts_with _pfx104) == true then Some _sp103[_pfx104.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call106 = (str_lines status).find_map fn (l)
+        _sp103 = l
+        _pfx104 = k
+        (if (_sp103.starts_with _pfx104) == true then Some _sp103[_pfx104.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call106 ?? json.Json.Null
+    _ca112 = do
+      mut k: String = "nonvoluntary_ctxt_switches"
+      _tmp110 = fn (l)
+        _sp108 = l
+        _pfx109 = k
+        (if (_sp108.starts_with _pfx109) == true then Some _sp108[_pfx109.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call111 = (str_lines status).find_map fn (l)
+        _sp108 = l
+        _pfx109 = k
+        (if (_sp108.starts_with _pfx109) == true then Some _sp108[_pfx109.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      _call111 ?? json.Json.Null
+    _ca116 = do
+      mut k: String = "read_bytes"
+      _tmp115 = fn (l)
+        _sp113 = l
+        _pfx114 = k
+        (if (_sp113.starts_with _pfx114) == true then Some _sp113[_pfx114.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+      (str_lines io).find_map fn (l)
+        _sp113 = l
+        _pfx114 = k
+        (if (_sp113.starts_with _pfx114) == true then Some _sp113[_pfx114.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+    _ca120 = do
+      mut k: String = "write_bytes"
+      _tmp119 = fn (l)
+        _sp117 = l
+        _pfx118 = k
+        (if (_sp117.starts_with _pfx118) == true then Some _sp117[_pfx118.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+      (str_lines io).find_map fn (l)
+        _sp117 = l
+        _pfx118 = k
+        (if (_sp117.starts_with _pfx118) == true then Some _sp117[_pfx118.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+    Dict { "pid": pid, "name": p.map (fn (p) = p.name), "command": p.map (fn (p) = p.cmd), "exe": exe, "cwd": cwd, "fds": fds, "cgroup": cgroup, "state": _ca77, "threads": _ca82, "ppid": _ca87, "uid": _ca92, "vmPeak": _ca97, "vmSwap": _ca102, "ctxtVoluntary": _ca107, "ctxtInvoluntary": _ca112, "readBytes": _ca116, "writeBytes": _ca120, "containerId": container, "containerName": cinfo.map (fn (c) = c.name), "containerImage": cinfo.map (fn (c) = c.image), "containerStatus": cinfo.map (fn (c) = c.status), "engine": cinfo.map (fn (c) = c.engine), "gpus": p.map (fn (p) = p.gpus), "vram": p.map (fn (p) = p.vram), "gtt": p.map (fn (p) = p.gtt), "gpuEngines": p.map (fn (p) = p.gpu_engines.to_vec), "environ": environ, "files": files }
+
+

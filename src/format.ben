@@ -1,0 +1,448 @@
+## Auto-ported from format.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+
+def _ben_fmt_float val:f64 prec:i64 -> String
+  mut neg = false
+  mut v = val
+  if v < 0.0
+    neg = true
+    v = -v
+  mut scale: f64 = 1.0
+  mut p: i64 = 0
+  while p < prec
+    scale = scale * 10.0
+    p += 1
+  whole = (trunc_i32 (math_floor v)) as i64
+  iscale = (trunc_i32 scale) as i64
+  mut frac = (trunc_i32 ((v - (whole as f64)) * scale + 0.5)) as i64
+  mut w_out = whole
+  if iscale > 0 and frac >= iscale
+    w_out += 1
+    frac -= iscale
+  sgn = if neg == true then "-" else ""
+  if prec <= 0
+    return "$sgn$w_out"
+  mut fs = "$frac"
+  while fs.length < prec
+    fs = "0$fs"
+  "$sgn$w_out.$fs"
+def _ben_fmt_dec val:i64 width:i64 -> String
+  mut neg = false
+  mut v = val
+  if v < 0
+    neg = true
+    v = -v
+  mut s = "$v"
+  target_w = if neg == true then (width - 1) else width
+  while s.length < target_w
+    s = "0$s"
+  if neg
+    return "-$s"
+  s
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+def _ben_fmod a:f64 b:f64 -> f64
+  q = a / b
+  qt = if q >= 0.0 then (math_floor q) else (math_ceil q)
+  a - (qt * b)
+def _ben_rem_euclid_f64 a:f64 b:f64 -> f64
+  mut r = _ben_fmod a b
+  mb = math_fabs b
+  if r < 0.0
+    r += mb
+  r
+def _ben_powi base:f64 exp:i64 -> f64
+  mut res: f64 = 1.0
+  mut e = if exp < 0 then -exp else exp
+  mut i: i64 = 0
+  while i < e
+    res = res * base
+    i += 1
+  if exp < 0
+    return 1.0 / res
+  res
+def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+  if s.is_empty
+    return Err "empty"
+  mut acc: i64 = 0
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut d: i64 = -1
+    if b >= 48 and b <= 57
+      d = b - 48
+    elif b >= 97 and b <= 122
+      d = (b - 97) + 10
+    elif b >= 65 and b <= 90
+      d = (b - 65) + 10
+    if d < 0 or d >= radix
+      return Err "invalid digit"
+    acc = (acc * radix) + d
+    i += 1
+  Ok acc
+
+def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u8 r.unwrap)
+
+def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u32 r.unwrap)
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
+  mut out: Array[String] = []
+  for x in a
+    out.push x
+  for y in b
+    out.push y
+  out
+def _ben_encode_utf16 s:String -> Array[u16]
+  mut out: Array[u16] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b0 = str_byte_at s i
+    mut cp: i64 = b0
+    mut step: i64 = 1
+    if (b0 & 224) == 192 and i + 1 < n
+      cp = ((b0 & 31) << 6) | ((str_byte_at s (i + 1)) & 63)
+      step = 2
+    elif (b0 & 240) == 224 and i + 2 < n
+      cp = ((b0 & 15) << 12) | (((str_byte_at s (i + 1)) & 63) << 6) | ((str_byte_at s (i + 2)) & 63)
+      step = 3
+    elif (b0 & 248) == 240 and i + 3 < n
+      cp = ((b0 & 7) << 18) | (((str_byte_at s (i + 1)) & 63) << 12) | (((str_byte_at s (i + 2)) & 63) << 6) | ((str_byte_at s (i + 3)) & 63)
+      step = 4
+    if cp <= 65535
+      out.push (trunc_u16 cp)
+    else
+      u = cp - 65536
+      out.push (trunc_u16 (55296 + (u >> 10)))
+      out.push (trunc_u16 (56320 + (u & 1023)))
+    i += step
+  out
+## Number and text formatting shared by both front ends (was qml/Fmt.js),
+## plus the colour rules for table cells.
+## 1024-based size: "512B", "1.5K", "23M" (one decimal below 10).
+pub def bytes n:f64 -> String
+  bytes_digits n None
+
+pub def bytes_digits n:f64 digits:Option[i64] -> String
+  mut U: Array[String] = ["B", "K", "M", "G", "T", "P"]
+  mut n = if ((n == n) and (n < 1.7976931348623157e308) and (n > -1.7976931348623157e308)) == true then n else 0.0
+  mut i = 0
+  while ((math_fabs n) >= 1024.0) and (i < (U.length - 1))
+    n /= 1024.0
+    i += 1
+  if i == 0
+    return "${fixed n 0}B"
+  mut d = digits ?? (if (n < 10.0) == true then 1 else 0)
+  "${fixed n d}${U[i]}"
+
+pub def rate n:f64 -> String
+  "${bytes n}/s"
+
+## "12.3%", "100%" (no decimal from 99.95 up).
+pub def pct n:f64 -> String
+  if n >= 99.95
+    "${fixed n 0}%"
+  else
+    "${fixed n 1}%"
+
+## JavaScript's toFixed: halves round away from zero (Rust's formatting
+## rounds them to even), so both front ends print the same digits.
+pub def fixed x:f64 digits:i64 -> String
+  mut m = _ben_powi (10.0 as f64) ((trunc_i32 digits) as i64)
+  mut r = (math_round (x * m)) / m
+  mut s = "${_ben_fmt_float r (digits\ as i64)}"
+  if (s == "-0") or ((s.starts_with "-0.") and ((_ben_utf8_chars s[1:]).all (fn (c) = (c == "0") or (c == "."))))
+    "${s[1:]}"
+  else
+    s
+
+## htop's TIME+: m:ss.cc below an hour, then XhMM:SS, then XdHHh.
+pub def cpu_time sec:f64 -> String
+  _ifv3 = do
+    if (sec == sec) and (sec < 1.7976931348623157e308) and (sec > -1.7976931348623157e308)
+      _mx1 = 0.0
+      _tv2 = if (sec > _mx1) == true then sec else _mx1
+      _tv2
+    else
+      0.0
+  mut sec = _ifv3
+  if sec < 3600.0
+    mut m = math_floor (sec / 60.0)
+    mut s = sec - (m * 60.0)
+    mut cs = math_floor ((s - (math_floor s)) * 100.0)
+    return "${trunc_u64 (trunc_i32 m)}:${_ben_fmt_dec ((trunc_u64 (trunc_i32 (math_floor s))) as i64) 2}.${_ben_fmt_dec ((trunc_u64 (trunc_i32 cs)) as i64) 2}"
+  if sec < (86400.0 * 10.0)
+    mut h = math_floor (sec / 3600.0)
+    return "${trunc_u64 (trunc_i32 h)}h${_ben_fmt_dec ((trunc_u64 (trunc_i32 (math_floor ((_ben_fmod (sec as f64) (3600.0 as f64)) / 60.0)))) as i64) 2}:${_ben_fmt_dec ((trunc_u64 (trunc_i32 (math_floor (_ben_fmod (sec as f64) (60.0 as f64))))) as i64) 2}"
+  "${trunc_u64 (trunc_i32 (math_floor (sec / 86400.0)))}d${_ben_fmt_dec ((trunc_u64 (trunc_i32 (math_floor ((_ben_fmod (sec as f64) (86400.0 as f64)) / 3600.0)))) as i64) 2}h"
+
+## "3 days, 04:17"
+pub def uptime sec:f64 -> String
+  _mx4 = 0.0
+  mut sec = trunc_u64 (trunc_i32 (math_floor (if (sec > _mx4) == true then sec else _mx4)))
+  mut (d, h, m) = (sec / 86400, (sec % 86400) / 3600, (sec % 3600) / 60)
+  _mv5 = do
+    match d
+      0 -> ""
+      1 -> "1 day, "
+      _ ->
+        mut d = d
+        "$d days, "
+  mut days = _mv5
+  "$days${_ben_fmt_dec (h as i64) 2}:${_ben_fmt_dec (m as i64) 2}"
+
+## Stable 0..1 hue per name (container colours); hashes UTF-16 units like
+## the QML did, so colours didn't change in the move.
+pub def hue s:String -> f64
+  mut h: u32 = 0
+  for c in _ben_encode_utf16 s
+    h = (h * 31) + (trunc_u32 c)
+  ((trunc_i64 (h % 360)) as f64) / 360.0
+
+@derive(Debug, Eq)
+pub struct Rgb
+  _0: f64
+  _1: f64
+  _2: f64
+
+pub def Rgb _0:f64 _1:f64 _2:f64 -> Rgb
+  Rgb { _0, _1, _2 }
+
+impl Rgb
+  pub def hex s:String -> Rgb
+    mut s = _ben_trim_start_matches s "#"
+    _ca6 = do
+      mut i: i64 = 0
+      ((trunc_i64 ((_ben_from_str_radix_u8 s[i:i + 2] (16 as i64)) ?? 0)) as f64) / 255.0
+    _ca7 = do
+      mut i: i64 = 2
+      ((trunc_i64 ((_ben_from_str_radix_u8 s[i:i + 2] (16 as i64)) ?? 0)) as f64) / 255.0
+    _ca8 = do
+      mut i: i64 = 4
+      ((trunc_i64 ((_ben_from_str_radix_u8 s[i:i + 2] (16 as i64)) ?? 0)) as f64) / 255.0
+    Rgb _ca6 _ca7 _ca8
+
+  pub def to_hex self -> String
+    _ca9 = do
+      mut v: f64 = self._0
+      trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+    _ca10 = do
+      mut v: f64 = self._1
+      trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+    _ca11 = do
+      mut v: f64 = self._2
+      trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+    "#${_ben_fmt_hex (_ca9 as i64) 2 false}${_ben_fmt_hex (_ca10 as i64) 2 false}${_ben_fmt_hex (_ca11 as i64) 2 false}"
+
+  pub def bytes self -> (u8, u8, u8)
+    _ca12 = do
+      mut v: f64 = self._0
+      trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+    _ca13 = do
+      mut v: f64 = self._1
+      trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+    _ca14 = do
+      mut v: f64 = self._2
+      trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
+    (_ca12, _ca13, _ca14)
+
+  ## `a` of `self` over `under`.
+  pub def over self under:Rgb a:f64 -> Rgb
+    Rgb (under._0 + ((self._0 - under._0) * a)) (under._1 + ((self._1 - under._1) * a)) (under._2 + ((self._2 - under._2) * a))
+
+  ## Qt's QColor::lighter(factor*100): scale HSV value, spilling into
+  ## saturation when it saturates.
+  pub def lighter self factor:f64 -> Rgb
+    mut (h, s, v) = rgb_to_hsv self
+    mut v = v * factor
+    mut s = s
+    if v > 1.0
+      _mx15 = s - (v - 1.0)
+      _mx16 = 0.0
+      s = if (_mx15 > _mx16) == true then _mx15 else _mx16
+      v = 1.0
+    hsv_to_rgb h s v
+
+  pub def hsl h:f64 s:f64 l:f64 -> Rgb
+    mut c = (1.0 - (math_fabs ((2.0 * l) - 1.0))) * s
+    mut hp = (_ben_rem_euclid_f64 (h as f64) (1.0 as f64)) * 6.0
+    mut x = c * (1.0 - (math_fabs ((_ben_fmod (hp as f64) (2.0 as f64)) - 1.0)))
+    _mv18 = do
+      _m17 = trunc_u32 hp
+      match _m17
+        0 -> (c, x, 0.0)
+        1 -> (x, c, 0.0)
+        2 -> (0.0, c, x)
+        3 -> (0.0, x, c)
+        4 -> (x, 0.0, c)
+        _ -> (c, 0.0, x)
+    mut (r, g, b) = _mv18
+    mut m = l - (c / 2.0)
+    Rgb (r + m) (g + m) (b + m)
+
+
+def rgb_to_hsv c:Rgb -> (f64, f64, f64)
+  mut (r, g, b) = (c._0, c._1, c._2)
+  _mx19 = if (r > g) == true then r else g
+  mut max = if (_mx19 > b) == true then _mx19 else b
+  _mn20 = if (r < g) == true then r else g
+  mut min = if (_mn20 < b) == true then _mn20 else b
+  mut d = max - min
+  _ifv21 = do
+    if d == 0.0
+      0.0
+    elif max == r
+      (((((g - b) / d) % 6.0) + 6.0) % 6.0) / 6.0
+    elif max == g
+      (((b - r) / d) + 2.0) / 6.0
+    else
+      (((r - g) / d) + 4.0) / 6.0
+  mut h = _ifv21
+  mut s = if (max == 0.0) == true then 0.0 else (d / max)
+  (h, s, max)
+
+def hsv_to_rgb h:f64 s:f64 v:f64 -> Rgb
+  mut c = v * s
+  mut hp = (_ben_rem_euclid_f64 (h as f64) (1.0 as f64)) * 6.0
+  mut x = c * (1.0 - (math_fabs ((_ben_fmod (hp as f64) (2.0 as f64)) - 1.0)))
+  _mv23 = do
+    _m22 = trunc_u32 hp
+    match _m22
+      0 -> (c, x, 0.0)
+      1 -> (x, c, 0.0)
+      2 -> (0.0, c, x)
+      3 -> (0.0, x, c)
+      4 -> (x, 0.0, c)
+      _ -> (c, 0.0, x)
+  mut (r, g, b) = _mv23
+  mut m = v - c
+  Rgb (r + m) (g + m) (b + m)
+
+## Load colour for 0..1: green, then yellow, then red.
+pub def heat f:f64 -> Rgb
+  mut f = if (f < 0.0) == true then 0.0 else (if (f > 1.0) == true then 1.0 else f)
+  if f < 0.5
+    Rgb (0.26 + (f * 1.3)) 0.79 (0.42 - (f * 0.4))
+  else
+    Rgb 0.91 (0.79 - ((f - 0.5) * 1.1)) (0.22 - ((f - 0.5) * 0.2))
+
+## Temperature colour: green, yellow from 60°, red from 80°.
+pub def temp_color t:f64 -> String
+  if t >= 80.0
+    "#e05a4f"
+  elif t >= 60.0
+    "#e3c25a"
+  else
+    "#43c96b"
+
+## A container's colour: its name's hue (transparent for none / "Host").
+pub def container_color name:String -> Option[Rgb]
+  _tv24 = if (((not name.is_empty) and (name != "Host"))) == true then Some (Rgb.hsl (hue name) 0.6 0.55) else None
+  _tv24
+
+## Cuts to `chars` with "…" and pads (right- or left-aligned), plus the
+## one-space column gap.
+pub def pad text:String chars:i64 right:bool -> String
+  mut n = (_ben_utf8_chars text).length
+  _ifv27 = do
+    if n > chars
+      _ss26 = 1
+      (_ben_arr_concat_str (_ben_arr_take_str (_ben_utf8_chars text) ((if (chars > _ss26) == true then (chars - _ss26) else 0) as i64)) ["…"]).string.join ""
+    else
+      text
+  mut t: String = _ifv27
+  _ss28 = (_ben_utf8_chars t).length
+  mut fill = " ".string.repeat (if (chars > _ss28) == true then (chars - _ss28) else 0)
+  if (right and true)
+    "$fill$t "
+  else
+    "$t$fill "
+
+@test
+def test_sizes_and_times -> ()
+  assert_eq (bytes 0.0) "0B"
+  assert_eq (bytes 1536.0) "1.5K"
+  assert_eq (bytes ((23.0 * 1024.0) * 1024.0)) "23M"
+  assert_eq (bytes 1023.0) "1023B"
+  assert_eq (pct 99.96) "100%"
+  assert_eq (pct 12.34) "12.3%"
+  assert_eq (fixed 0.25 1) "0.3"
+  assert_eq (cpu_time 75.5) "1:15.50"
+  assert_eq (cpu_time 3725.0) "1h02:05"
+  assert_eq (cpu_time ((86400.0 * 12.0) + 7200.0)) "12d02h"
+  assert_eq (uptime ((86400.0 + (3600.0 * 4.0)) + (17.0 * 60.0))) "1 day, 04:17"
+  assert_eq (pad "abcdef" 4 false) "abc… "
+  assert_eq (pad "ab" 4 true) "  ab "
+
+test "sizes_and_times"
+  test_sizes_and_times
+
+@test
+def test_colours -> ()
+  assert_eq (Rgb.hex "#43c96b").to_hex "#43c96b"
+  assert_eq (heat 0.0).to_hex "#42c96b"
+  mut _fold29 = 0
+  for c in _ben_encode_utf16 "seerr"
+    mut h = _fold29
+    _fold29 = (h * 31) + (trunc_u32 c)
+  assert ((math_fabs ((hue "seerr") - (((trunc_i64 (_fold29 % 360)) as f64) / 360.0))) < 1.0e-12)
+
+test "colours"
+  test_colours
+

@@ -1,0 +1,24 @@
+## Auto-ported from probe.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+from json import Json
+from engine import Engine
+import columns
+
+## Prints a few engine updates' headline numbers (a quick sanity check).
+def main -> ()
+  mut e = Engine.new
+  _ch0 = make_chan[Json] 0
+  mut (tx, rx) = (_ch0, _ch0)
+  e.start (fn (v) = (tx.send v))
+  for _ in 0..4
+    _rcv1 = rx.recv
+    mut v = (if (_rcv1.is_some) == true then Ok (_rcv1.unwrap) else Err "closed").unwrap
+    if v["rowsOnly"].as_bool == (Some true)
+      continue
+    _fmt2 = v["cpu"]["total"]
+    _fmt3 = v["mem"]["used"]
+    _fmt4 = v["net"]["rx"]
+    _fmt5 = v["disk"]["read"]
+    _fmt6 = v["rows"]["count"]
+    print "cpu $_fmt2 mem $_fmt3 rx $_fmt4 disk $_fmt5 rows $_fmt6"
+

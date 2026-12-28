@@ -1,0 +1,144 @@
+## Auto-ported from containers.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import env
+import path
+import sync
+from stdlib.net import UnixStream
+from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+
+def _ben_trim_start_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.starts_with pat
+    cur = cur[pat.length:]
+  cur
+@derive(Debug)
+pub struct Container
+  name: String
+  image: String
+  engine: String
+  status: String
+
+pub type Names = Mutex[Dict[String, Container]]
+## Extracts the 64-hex container ID from a /proc/<pid>/cgroup body, along
+## with the engine that the cgroup path names.
+pub def container_id cgroup:String -> Option[(String, String)]
+  for line in str_lines cgroup
+    mut path = (line.rsplit ":").next ?? ""
+    for seg in (path.split "/").rev
+      _ifv12 = do
+        _sp0 = seg
+        _pfx1 = "docker-"
+        _ifl2 = if (_sp0.starts_with _pfx1) == true then Some _sp0[_pfx1.length:] else None
+        if (_ifl2.is_some)
+          mut r = (_ifl2.unwrap)
+          ("docker", r)
+        else
+          _sp3 = seg
+          _pfx4 = "libpod-"
+          _ifl5 = if (_sp3.starts_with _pfx4) == true then Some _sp3[_pfx4.length:] else None
+          if (_ifl5.is_some)
+            mut r = (_ifl5.unwrap)
+            ("podman", r)
+          else
+            _sp6 = seg
+            _pfx7 = "cri-containerd-"
+            _ifl8 = if (_sp6.starts_with _pfx7) == true then Some _sp6[_pfx7.length:] else None
+            if (_ifl8.is_some)
+              mut r = (_ifl8.unwrap)
+              ("containerd", r)
+            else
+              _sp9 = seg
+              _pfx10 = "crio-"
+              _ifl11 = if (_sp9.starts_with _pfx10) == true then Some _sp9[_pfx10.length:] else None
+              if (_ifl11.is_some)
+                mut r = (_ifl11.unwrap)
+                ("cri-o", r)
+              else
+                ("docker", seg)
+      mut (engine, rest) = _ifv12
+      _ss13 = rest
+      _sfx14 = ".scope"
+      mut id = (if (_ss13.ends_with _sfx14) == true then Some _ss13[0:(_ss13.length - _sfx14.length)] else None) ?? rest
+      if (id.length == 64) and (id.bytes.all (fn (b) = ((b >= 48) and (b <= 57)) or ((b >= 65) and (b <= 70)) or ((b >= 97) and (b <= 102))))
+        mut engine = if ((engine == "docker") and (path.contains "/libpod")) == true then "podman" else engine
+        return Some ("$id", engine)
+  None
+
+def http_get_unix socket:String path:String -> Option[json.Json]
+  mut s = (UnixStream.connect socket).ok?
+  (s.set_read_timeout (Some (2 * 1000))).ok?
+  (s.write_all ("GET $path HTTP/1.0\r\nHost: localhost\r\n\r\n")).ok?
+  mut buf = []
+  (s.read_to_end buf).ok?
+  mut text = buf
+  _so15 = text
+  _dlm16 = "\r\n\r\n"
+  _soi17 = str_index_of _so15 _dlm16
+  mut body = (if _soi17 >= 0 then Some (_so15[0:_soi17], _so15[(_soi17 + _dlm16.length):]) else None)?.1
+  (json.try_parse body).ok
+
+def sockets -> Array[(String, String)]
+  mut v = [("/var/run/docker.sock", "docker"), ("/run/podman/podman.sock", "podman")]
+  if let Some(_ifb18) = env.get "XDG_RUNTIME_DIR"
+    mut rt = _ifb18
+    v.push ("$rt/podman/podman.sock", "podman")
+    v.push ("$rt/docker.sock", "docker")
+  v
+
+pub def spawn_poller -> Names
+  mut names: Names = Mutex.new (Dict {})
+  mut shared = names
+  spawn fn ()
+    mut _lres19: Option[i64] = None
+    while true
+      mut map: Dict[String, Container] = Dict {}
+      for _for20 in sockets
+        mut sock = _for20.0
+        mut engine = _for20.1
+        if not (Path sock).exists
+          continue
+        _le21 = http_get_unix sock "/containers/json"
+        if not (((_le21.is_some) and ((_le21.unwrap).as_array.is_some)))
+          continue
+        mut list = ((_le21.unwrap).as_array.unwrap)
+        for c in list
+          _ts22 = c["Id"].as_str ?? ""
+          mut id = "$_ts22"
+          _mn23 = 12
+          _mn24 = id.length
+          mut name = _ben_trim_start_matches (c["Names"][0].as_str ?? id[:if (_mn23 < _mn24) == true then _mn23 else _mn24]) "/"
+          _ts25 = c["Image"].as_str ?? ""
+          _ts26 = c["Status"].as_str ?? ""
+          map.insert id (Container { name: name, image: "$_ts25", engine: engine, status: "$_ts26" })
+      shared.set map
+      sync.sleep_ms (3 * 1000)
+    _lres19.unwrap
+  names
+
+@test
+def test_parses_systemd_driver -> ()
+  mut id = "a".string.repeat 64
+  mut cg = "0::/system.slice/docker-$id.scope"
+  assert_eq (container_id cg) (Some (id, "docker"))
+
+test "parses_systemd_driver"
+  test_parses_systemd_driver
+
+@test
+def test_parses_cgroupfs_driver -> ()
+  mut id = "b".string.repeat 64
+  assert_eq (container_id "0::/docker/$id") (Some (id, "docker"))
+
+test "parses_cgroupfs_driver"
+  test_parses_cgroupfs_driver
+
+@test
+def test_host_process_has_none -> ()
+  assert_eq (container_id "0::/user.slice/user-1000.slice/session-2.scope") None
+
+test "host_process_has_none"
+  test_host_process_has_none
+

@@ -1,1 +1,319 @@
-tui/widgets.ben
+## Auto-ported from widgets.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import tui_theme as theme
+import ratatui
+import tui_ui as app_ui
+from ratatui import Buffer
+from ratatui import Rect
+from ratatui import Color
+from ratatui import Modifier
+from ratatui import Style
+
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+def _ben_arr_concat_str a:Array[String] b:Array[String] -> Array[String]
+  mut out: Array[String] = []
+  for x in a
+    out.push x
+  for y in b
+    out.push y
+  out
+## Writes `text` at (x, y), clipped to `max` cells; returns cells used.
+pub def put inout buf:Buffer x:u16 y:u16 text:String style:Style max:u16 -> u16
+  mut area = buf.area
+  if (y < area.y) or (y >= (area.y + area.height))
+    return 0
+  mut n = 0
+  for ch in (_ben_utf8_chars text).map app_ui.clean
+    if (n >= max) or ((x + n) >= (area.x + area.width))
+      break
+    mut cell = buf.cell_mut (x + n) y
+    cell.set_char ch
+    cell.set_style style
+    n += 1
+  n
+
+## Fills a rectangle's background.
+pub def fill inout buf:Buffer r:Rect bg:Color -> ()
+  mut r = r.intersection buf.area
+  for y in r.y..(r.y + r.height)
+    for x in r.x..(r.x + r.width)
+      mut cell = buf.cell_mut x y
+      cell.set_char " "
+      cell.set_style ((Style.default_val.bg bg).fg theme.text)
+
+## Sets only the background over a span of cells.
+pub def tint inout buf:Buffer x:u16 y:u16 w:u16 bg:Color -> ()
+  mut area = buf.area
+  for i in 0..w
+    if (((x + i) < (area.x + area.width)) and (y < (area.y + area.height))) and (y >= area.y)
+      (buf.cell_mut (x + i) y).set_bg bg
+
+## A bar graph of recent samples, one per cell across, rising in eighth
+## blocks. Several series overlap (the shorter drawn over the taller).
+## `mirror`: the first series rises above the middle, the second hangs
+## below it in half blocks (disk read/write, network down/up).
+pub def sparkline inout buf:Buffer r:Rect series:Array[(Array[f64], Color)] max:Option[f64] mirror:bool -> ()
+  if (r.width == 0) or (r.height == 0)
+    return ()
+  mut n = trunc_i64 r.width
+  _tmp1 = fn (v:Array[f64])
+    _ss0 = v.length
+    mut s = v[if (_ss0 > n) == true then (_ss0 - n) else 0:]
+    mut out = [0.0 / 0.0; n - s.length]
+    out.extend_from_slice s
+    out
+  _tmp2 = fn (v:Array[f64])
+    (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+  if mirror and (series.length >= 2)
+    _ca4 = do
+      mut v: Array[f64] = series[0].0
+      _ss3 = v.length
+      mut s = v[if (_ss3 > n) == true then (_ss3 - n) else 0:]
+      mut out = [0.0 / 0.0; n - s.length]
+      out.extend_from_slice s
+      out
+    mut a = _ca4
+    _ca6 = do
+      mut v: Array[f64] = series[1].0
+      _ss5 = v.length
+      mut s = v[if (_ss5 > n) == true then (_ss5 - n) else 0:]
+      mut out = [0.0 / 0.0; n - s.length]
+      out.extend_from_slice s
+      out
+    mut b = _ca6
+    _tmp11 = fn ()
+      _ca7 = do
+        mut v: Array[f64] = a
+        (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+      _ca8 = do
+        mut v: Array[f64] = b
+        (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+      _mx9 = (if (_ca7 > _ca8) == true then _ca7 else _ca8) * 1.15
+      _mx10 = 1.0
+      if (_mx9 > _mx10) == true then _mx9 else _mx10
+    _ca12 = do
+      mut v: Array[f64] = a
+      (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+    _ca13 = do
+      mut v: Array[f64] = b
+      (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+    _mx14 = (if (_ca12 > _ca13) == true then _ca12 else _ca13) * 1.15
+    _mx15 = 1.0
+    mut m = max ?? (if (_mx14 > _mx15) == true then _mx14 else _mx15)
+    mut up_rows = r.height.div_ceil 2
+    mut down_rows = r.height - up_rows
+    mut _su16 = r
+    _su16.height = up_rows
+    bars buf _su16 [(a, series[0].1)] m
+    if down_rows > 0
+      mut _su17 = r
+      _su17.y = r.y + up_rows
+      _su17.height = down_rows
+      hang buf _su17 b m series[1].1
+    return ()
+  _tmp20 = fn (_cp0)
+    mut v = _cp0.0
+    mut c = _cp0.1
+    _ca19 = do
+      mut v: Array[f64] = v
+      _ss18 = v.length
+      mut s = v[if (_ss18 > n) == true then (_ss18 - n) else 0:]
+      mut out = [0.0 / 0.0; n - s.length]
+      out.extend_from_slice s
+      out
+    (_ca19, c)
+  _call21 = series.map fn (_cp0)
+    mut v = _cp0.0
+    mut c = _cp0.1
+    _ca19 = do
+      mut v: Array[f64] = v
+      _ss18 = v.length
+      mut s = v[if (_ss18 > n) == true then (_ss18 - n) else 0:]
+      mut out = [0.0 / 0.0; n - s.length]
+      out.extend_from_slice s
+      out
+    (_ca19, c)
+  mut cols: Array[(Array[f64], Color)] = _call21
+  _tmp27 = fn ()
+    _tmp23 = fn (_cp0)
+      mut v = _cp0.0
+      _ca22 = do
+        mut v: Array[f64] = v
+        (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+      _ca22
+    _call24 = cols.map fn (_cp0)
+      mut v = _cp0.0
+      _ca22 = do
+        mut v: Array[f64] = v
+        (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+      _ca22
+    _mx25 = (_call24.fold 0.0 f64.max) * 1.15
+    _mx26 = 1.0
+    if (_mx25 > _mx26) == true then _mx25 else _mx26
+  _tmp29 = fn (_cp0)
+    mut v = _cp0.0
+    _ca28 = do
+      mut v: Array[f64] = v
+      (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+    _ca28
+  _call30 = cols.map fn (_cp0)
+    mut v = _cp0.0
+    _ca28 = do
+      mut v: Array[f64] = v
+      (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
+    _ca28
+  _mx31 = (_call30.fold 0.0 f64.max) * 1.15
+  _mx32 = 1.0
+  mut m = max ?? (if (_mx31 > _mx32) == true then _mx31 else _mx32)
+  bars buf r cols m
+
+const EIGHTHS: Array[String] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+## Bars rising from the bottom of `r`.
+def bars inout buf:Buffer r:Rect series:Array[(Array[f64], Color)] max:f64 -> ()
+  mut rows = trunc_i64 r.height
+  for cx in 0..(trunc_i64 r.width)
+    _tmp35 = fn (_cp0)
+      mut v = _cp0.0
+      mut c = _cp0.1
+      mut x = (v.get cx) ?? (0.0 / 0.0)
+      if (not ((x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))) or (x <= 0.0)
+        return None
+      _cl33 = x / max
+      mut h = (trunc_i32 (math_round ((if (_cl33 < 0.0) == true then 0.0 else (if (_cl33 > 1.0) == true then 1.0 else _cl33)) * ((trunc_i64 (rows * 8)) as f64)))) as i64
+      _mx34 = 1
+      Some (if (h > _mx34) == true then h else _mx34, c)
+    _call36 = series.filter_map fn (_cp0)
+      mut v = _cp0.0
+      mut c = _cp0.1
+      mut x = (v.get cx) ?? (0.0 / 0.0)
+      if (not ((x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))) or (x <= 0.0)
+        return None
+      _cl33 = x / max
+      mut h = (trunc_i32 (math_round ((if (_cl33 < 0.0) == true then 0.0 else (if (_cl33 > 1.0) == true then 1.0 else _cl33)) * ((trunc_i64 (rows * 8)) as f64)))) as i64
+      _mx34 = 1
+      Some (if (h > _mx34) == true then h else _mx34, c)
+    mut hs: Array[(i64, Color)] = _call36
+    hs.sort_by (fn (a, b) = if (b.0 < a.0) == true then -1 else (if (b.0 > a.0) == true then 1 else 0))
+    mut x = r.x + (trunc_u16 cx)
+    mut under: Array[Option[Color]] = [None; rows]
+    for _for37 in hs
+      mut h = _for37.0
+      mut color = _for37.1
+      for row in 0..rows
+        mut from_bottom = (rows - 1) - row
+        _ss38 = from_bottom * 8
+        _mn39 = if (h > _ss38) == true then (h - _ss38) else 0
+        _mn40 = 8
+        mut fill = if (_mn39 < _mn40) == true then _mn39 else _mn40
+        if fill == 0
+          continue
+        mut cell = buf.cell_mut x (r.y + (trunc_u16 row))
+        cell.set_char EIGHTHS[fill]
+        cell.set_fg color
+        if fill < 8
+          if let Some(_ifb41) = under[row]
+            mut b = _ifb41
+            cell.set_bg b
+        else
+          under[row] = Some color
+
+## Bars hanging down from the top of `r`, in half blocks.
+def hang inout buf:Buffer r:Rect v:Array[f64] max:f64 color:Color -> ()
+  mut rows = trunc_i64 r.height
+  for _for42 in v.enumerate.take (trunc_i64 r.width)
+    mut cx = _for42.0
+    mut x = _for42.1
+    if (not ((x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))) or (x <= 0.0)
+      continue
+    _cl43 = x / max
+    _mx44 = (trunc_i32 (math_round ((if (_cl43 < 0.0) == true then 0.0 else (if (_cl43 > 1.0) == true then 1.0 else _cl43)) * ((trunc_i64 (rows * 2)) as f64)))) as i64
+    _mx45 = 1
+    mut h = if (_mx44 > _mx45) == true then _mx44 else _mx45
+    for row in 0..rows
+      _ss46 = row * 2
+      _mn47 = if (h > _ss46) == true then (h - _ss46) else 0
+      _mn48 = 2
+      mut fill = if (_mn47 < _mn48) == true then _mn47 else _mn48
+      if fill == 0
+        break
+      mut cell = buf.cell_mut (r.x + (trunc_u16 cx)) (r.y + (trunc_u16 row))
+      cell.set_char (if (fill == 2) == true then "█" else "▀")
+      cell.set_fg color
+
+## An htop-style meter: label, then a bar of coloured segments over the
+## track, with `text` right-aligned inside it.
+pub def meter inout buf:Buffer x:u16 y:u16 w:u16 label:String label_w:u16 segs:Array[(f64, Color)] max:f64 text:String -> ()
+  mut lw = put buf x y (fit label (trunc_i64 label_w)) (Style.default_val.fg (theme.hex theme.CYAN)) label_w
+  mut bx = x + (if (label_w > lw) == true then label_w else lw)
+  mut bw = if (w > label_w) == true then (w - label_w) else 0
+  if bw == 0
+    return ()
+  tint buf bx y bw theme.track
+  mut acc = 0.0
+  for _for49 in segs
+    mut v = _for49.0
+    mut color = _for49.1
+    _cl50 = (acc / max) * ((trunc_i64 bw) as f64)
+    mut start = if (_cl50 < 0.0) == true then 0.0 else (if (_cl50 > ((trunc_i64 bw) as f64)) == true then ((trunc_i64 bw) as f64) else _cl50)
+    _mx51 = 0.0
+    acc += if (v > _mx51) == true then v else _mx51
+    _cl52 = (acc / max) * ((trunc_i64 bw) as f64)
+    mut r_end = if (_cl52 < 0.0) == true then 0.0 else (if (_cl52 > ((trunc_i64 bw) as f64)) == true then ((trunc_i64 bw) as f64) else _cl52)
+    mut (s, e) = (trunc_u16 (math_round start), trunc_u16 (math_round r_end))
+    tint buf (bx + s) y (if (e > s) == true then (e - s) else 0) color
+  mut t: String = (((_ben_utf8_chars text).map app_ui.clean).take (trunc_i64 bw)).string.join ""
+  mut tx = (bx + bw) - (trunc_u16 (_ben_utf8_chars t).length)
+  for _for53 in (_ben_utf8_chars t).enumerate
+    mut i = _for53.0
+    mut ch = _for53.1
+    mut cell = buf.cell_mut (tx + (trunc_u16 i)) y
+    cell.set_char ch
+    cell.set_fg theme.text
+    cell.modifier.insert Modifier.BOLD
+
+## Cuts a string to `w` cells with "…".
+pub def fit s:String w:i64 -> String
+  mut n = (_ben_utf8_chars s).length
+  if n <= w
+    s
+  elif w == 0
+    ""
+  else
+    (_ben_arr_concat_str (_ben_arr_take_str (_ben_utf8_chars s) ((w - 1) as i64)) ["…"]).string.join ""
+
+## Middle-elides (mount points, labels): "/home/…/media".
+pub def elide_middle s:String w:i64 -> String
+  mut n = (_ben_utf8_chars s).length
+  if (n <= w) or (w < 3)
+    return fit s w
+  mut left = (w - 1) / 2
+  mut right = (w - 1) - left
+  mut a: String = (_ben_arr_take_str (_ben_utf8_chars s) (left as i64)).string.join ""
+  mut b: String = ((_ben_utf8_chars s).skip (n - right)).string.join ""
+  "$a…$b"
+

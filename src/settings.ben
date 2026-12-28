@@ -1,0 +1,519 @@
+## Auto-ported from settings.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import fs
+import env
+import path
+import datetime
+import process
+
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+  if s.is_empty
+    return Err "empty"
+  mut acc: i64 = 0
+  mut i: i64 = 0
+  while i < s.length
+    b = str_byte_at s i
+    mut d: i64 = -1
+    if b >= 48 and b <= 57
+      d = b - 48
+    elif b >= 97 and b <= 122
+      d = (b - 97) + 10
+    elif b >= 65 and b <= 90
+      d = (b - 65) + 10
+    if d < 0 or d >= radix
+      return Err "invalid digit"
+    acc = (acc * radix) + d
+    i += 1
+  Ok acc
+
+def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u8 r.unwrap)
+
+def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+  r = _ben_from_str_radix_i64 s radix
+  if r.is_err
+    return Err "invalid"
+  Ok (trunc_u32 r.unwrap)
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+pub def path -> Path
+  mut base = (((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)).filter (fn (p) = p.raw.starts_with "/")) ?? ((Path ((env.get "HOME") ?? "")).join ".config")
+  (base.join "treetop").join "treetop.conf"
+
+@derive(Default, Debug)
+pub struct Settings
+  path: Path
+  ## (group, [(raw key, raw value)]), in file order.
+  groups: Array[(String, Array[(String, String)])]
+  loaded_at: Option[i64]
+
+impl Settings
+  pub def default -> Settings
+    Settings
+      path: Path ""
+      groups: []
+      loaded_at: None
+  pub def default_val -> Settings = Settings.default
+
+## Qt's INI escaping, read side: "quoted strings", \" \\ \n \t \r \0 \xHHHH.
+pub def decode raw:String -> String
+  mut raw = raw.trim
+  mut out = ""
+  mut chars = (_ben_utf8_chars raw).peekable
+  while let Some(c) = chars.next
+    match c
+      "\"" ->
+        ()
+      "\\" ->
+        _m0 = chars.next
+        mut _mf1 = false
+        if not _mf1
+          if ((_m0.is_some) and ((_m0.unwrap) == "n"))
+            _mf1 = true
+            out += "\n"
+        if not _mf1
+          if ((_m0.is_some) and ((_m0.unwrap) == "t"))
+            _mf1 = true
+            out += "\t"
+        if not _mf1
+          if ((_m0.is_some) and ((_m0.unwrap) == "r"))
+            _mf1 = true
+            out += "\r"
+        if not _mf1
+          if ((_m0.is_some) and ((_m0.unwrap) == "0"))
+            _mf1 = true
+            out += "\0"
+        if not _mf1
+          if ((_m0.is_some) and ((_m0.unwrap) == "x"))
+            _mf1 = true
+            mut hex = ""
+            while let Some(h) = chars.peek.filter (fn (h) = ((h >= 48) and (h <= 57)) or ((h >= 65) and (h <= 70)) or ((h >= 97) and (h <= 102)))
+              hex += h
+              chars.next
+              if hex.length == 4
+                break
+            if let Some(_ifb2) = (_ben_from_str_radix_u32 hex (16 as i64)).ok.and_then char.from_u32
+              mut ch = _ifb2
+              out += ch
+        if not _mf1
+          if (_m0.is_some)
+            mut o = (_m0.unwrap)
+            _mf1 = true
+            out += o
+        if not _mf1
+          if (_m0.is_none)
+            _mf1 = true
+            ()
+      _ ->
+        out += c
+  _sp3 = out
+  _pfx4 = "@@"
+  _ifl5 = if (_sp3.starts_with _pfx4) == true then Some _sp3[_pfx4.length:] else None
+  if (_ifl5.is_some)
+    mut rest = (_ifl5.unwrap)
+    return "@$rest"
+  out
+
+## Qt's INI escaping, write side: quoted when it holds anything that would
+## otherwise read back differently.
+pub def encode v:String -> String
+  mut v = if (v.starts_with "@") == true then "@$v" else v
+  mut needs = (v.contains [",", ";", "=", "\"", "\\", "#"]) or (v.starts_with char.is_whitespace) or (v.ends_with char.is_whitespace) or ((_ben_utf8_chars v).any (fn (c) = c.is_control))
+  mut out = ""
+  for c in _ben_utf8_chars v
+    mut _mf6 = false
+    if not _mf6
+      if (c == "\"")
+        _mf6 = true
+        out += "\\\""
+    if not _mf6
+      if (c == "\\")
+        _mf6 = true
+        out += "\\\\"
+    if not _mf6
+      if (c == "\n")
+        _mf6 = true
+        out += "\\n"
+    if not _mf6
+      if (c == "\t")
+        _mf6 = true
+        out += "\\t"
+    if not _mf6
+      if (c == "\r")
+        _mf6 = true
+        out += "\\r"
+    if not _mf6
+      if (c == "\0")
+        _mf6 = true
+        out += "\\0"
+    if not _mf6
+      mut c = c
+      if (c.is_control)
+        _mf6 = true
+        out += "\\x${_ben_fmt_hex ((trunc_u32 c) as i64) 4 false}"
+    if not _mf6
+      mut c = c
+      _mf6 = true
+      out += c
+  if (needs and true)
+    "\"$out\""
+  else
+    out
+
+impl Settings
+  ## The shared settings file (missing is fine: everything defaults).
+  pub def load -> Settings
+    Settings.load_from (path ())
+
+  pub def load_from path:Path -> Settings
+    mut s = Settings { path: path, groups: [], loaded_at: None }
+    s.reload
+    s
+
+  def mtime self -> Option[i64]
+    ((fs.metadata self.path).and_then (fn (m) = m.modified)).ok
+
+  ## Re-read the file if someone else (the Qt app) changed it. True when
+  ## it did.
+  pub def refresh inout self -> bool
+    if self.mtime != self.loaded_at
+      self.reload
+      return true
+    false
+
+  def reload inout self -> ()
+    self.groups.clear
+    mut text = (fs.read_text self.path) ?? ""
+    self.parse text
+    self.loaded_at = self.mtime
+
+  def parse inout self text:String -> ()
+    mut cur: Option[i64] = None
+    for line in str_lines text
+      mut t = line.trim
+      if (t.is_empty or (t.starts_with ";")) or (t.starts_with "#")
+        continue
+      if (t.starts_with "[") and (t.ends_with "]")
+        self.groups.push ("${t[1:t.length - 1]}", [])
+        cur = Some (self.groups.length - 1)
+        continue
+      _so7 = t
+      _dlm8 = "="
+      _soi9 = str_index_of _so7 _dlm8
+      _le10 = if _soi9 >= 0 then Some (_so7[0:_soi9], _so7[(_soi9 + _dlm8.length):]) else None
+      if _le10.is_none
+        continue
+      mut k = ((_le10.unwrap)).0
+      mut v = ((_le10.unwrap)).1
+      _mv11 = do
+        match cur
+          Some(i) ->
+            mut i = i
+            i
+          None ->
+            self.groups.push ("General", [])
+            mut i = self.groups.length - 1
+            cur = Some i
+            i
+      mut idx = _mv11
+      self.groups[idx].1.push (k.trim, v.trim)
+
+  def general self -> Option[Array[(String, String)]]
+    (self.groups.find (fn (_cp0) = _cp0.0 == "General")).map (fn (_cp0) = _cp0.1)
+
+  ## A key's value as written in the file (still encoded).
+  pub def raw self key:String -> Option[String]
+    (self.general?.find (fn (_cp0) = _cp0.0 == key)).map (fn (_cp0) = _cp0.1)
+
+  ## Sets an already-encoded value.
+  pub def set_raw inout self key:String raw:String -> ()
+    if self.general.is_none
+      self.groups.insert 0 ("General", [])
+    mut g = (self.groups.find (fn (_cp0) = _cp0.0 == "General")).unwrap.1
+    _m12 = g.find (fn (_cp0) = _cp0.0 == key)
+    match _m12
+      Some(e) ->
+        mut e = e
+        e.1 = raw
+      None ->
+        g.push (key, raw)
+
+  pub def get self key:String -> Option[String]
+    (self.general?.find (fn (_cp0) = _cp0.0 == key)).map (fn (_cp0) = decode _cp0.1)
+
+  pub def str_or self key:String default:String -> String
+    (self.get key) ?? default
+
+  ## Reads `[MainWindow] normalGeometry=@Rect(x y w h)` (fallback to `winWidth`/`winHeight` or `1280x860`).
+  pub def main_window_size self -> (i64, i64)
+    mut def_w = trunc_i64 (self.f64_or "winWidth" 1280.0)
+    mut def_h = trunc_i64 (self.f64_or "winHeight" 860.0)
+    if def_w < 720
+      def_w = 1280
+    if def_h < 480
+      def_h = 860
+    for grp in self.groups
+      if grp.0 == "MainWindow"
+        for kv in grp.1
+          if kv.0 == "normalGeometry"
+            mut v = (decode kv.1).trim
+            if v.starts_with "@Rect(" and v.ends_with ")"
+              inner = v[6:(v.length - 1)]
+              parts = inner.split_whitespace
+              if parts.length >= 4
+                pw = parts[2].parse[i64].ok ?? 0
+                ph = parts[3].parse[i64].ok ?? 0
+                if pw >= 720 and ph >= 480
+                  return (pw, ph)
+    (def_w, def_h)
+
+  pub def bool_or self key:String default:bool -> bool
+    _mv16 = do
+      _ms13 = (self.get key).as_deref
+      mut _mf14 = false
+      mut _mres15: Option[bool] = None
+      if not _mf14
+        if ((_ms13.is_some) and ((_ms13.unwrap) == "true"))
+          _mf14 = true
+          _mres15 = Some (true)
+      if not _mf14
+        if ((_ms13.is_some) and ((_ms13.unwrap) == "false"))
+          _mf14 = true
+          _mres15 = Some (false)
+      if not _mf14
+        _mf14 = true
+        _mres15 = Some (default)
+      _mres15.unwrap
+    _mv16
+
+  pub def f64_or self key:String default:f64 -> f64
+    ((self.get key).and_then (fn (v) = v.parse[i64].ok)) ?? default
+
+  ## A comma-separated list setting ("a,b,c").
+  pub def list self key:String default:String -> Array[String]
+    ((((self.str_or key default).split ",").map (fn (_s) = _s.trim)).filter (fn (s) = not s.is_empty)).map (fn (_s) = "$_s")
+
+  ## A JSON-valued setting (columnWidths, columnOrder).
+  pub def json self key:String -> Option[json.Json]
+    (self.get key).and_then (fn (v) = (json.try_parse v).ok)
+
+  ## Sets a value (as Qt would write it); saved by `save`.
+  pub def set inout self key:String value:String -> ()
+    mut enc = encode value
+    if self.general.is_none
+      self.groups.insert 0 ("General", [])
+    mut g = (self.groups.find (fn (_cp0) = _cp0.0 == "General")).unwrap.1
+    _m17 = g.find (fn (_cp0) = _cp0.0 == key)
+    match _m17
+      Some(e) ->
+        mut e = e
+        e.1 = enc
+      None ->
+        g.push (key, enc)
+
+  pub def set_bool inout self key:String v:bool -> ()
+    self.set key (if (v) == true then "true" else "false")
+
+  pub def set_num inout self key:String v:f64 -> ()
+    mut s = if ((v.fract == 0.0) and ((math_fabs v) < 1.0e15)) == true then "${(trunc_i32 v) as i64}" else "$v"
+    self.set key s
+
+  pub def set_list inout self key:String items:Array[String] -> ()
+    self.set key (items.join ",")
+
+  pub def set_json inout self key:String v:json.Json -> ()
+    self.set key "$v"
+
+  pub def to_text self -> String
+    mut out = ""
+    for _for18 in self.groups.enumerate
+      mut i = _for18.0
+      mut g = (_for18.1).0
+      mut kv = (_for18.1).1
+      if i > 0
+        out += "\n"
+      out += "[$g]\n"
+      for _for19 in kv
+        mut k = _for19.0
+        mut v = _for19.1
+        out += "$k=$v\n"
+    out
+
+  ## Writes the file (atomically: a temp file renamed over it). To keep
+  ## the other app's newer values, change settings through `update`.
+  pub def save inout self -> Result[(), String]
+    if let Some(_ifb20) = Some (self.path.parent)
+      mut dir = _ifb20
+      (fs.mkdir_p dir)?
+    mut tmp = self.path.with_extension "conf.tmp"
+    (fs.write_text tmp self.to_text)?
+    (fs.rename tmp self.path)?
+    self.loaded_at = self.mtime
+    Ok ()
+
+
+## A front end's private working copy of the shared settings, so changes
+## carry over only when it exits: `begin_session` copies the shared file to
+## `<name>.conf` (and a `<name>.base.conf` snapshot); the app reads and
+## writes only its copy while it runs; `end_session` merges the keys it
+## changed into the shared file. A session left by an unclean exit is
+## merged at the next start.
+def session_paths name:String -> (Path, Path)
+  mut p = path ()
+  (p.with_file_name "$name.conf", p.with_file_name "$name.base.conf")
+
+pub def begin_session name:String -> Path
+  end_session name
+  mut (private, base) = session_paths name
+  if let Some(_ifb21) = Some (private.parent)
+    mut dir = _ifb21
+    fs.mkdir_p dir
+  mut text = (fs.read_text (path ())) ?? ""
+  fs.write_text base text
+  fs.write_text private text
+  private
+
+pub def end_session name:String -> ()
+  mut (private, base) = session_paths name
+  if not private.exists
+    fs.remove_file base
+    return ()
+  mut mine = Settings.load_from private
+  mut before = Settings.load_from base
+  _tmp22 = fn (kv)
+    kv.filter (fn (_cp0) = (before.raw _cp0.0) != (Some _cp0.1))
+  _call23 = mine.general.map fn (kv)
+    kv.filter (fn (_cp0) = (before.raw _cp0.0) != (Some _cp0.1))
+  mut changed: Array[(String, String)] = _call23 ?? []
+  if not changed.is_empty
+    _call25 = update fn (s)
+      for _for24 in changed
+        mut k = _for24.0
+        mut v = _for24.1
+        s.set_raw k v
+      ()
+    _call25
+  fs.remove_file private
+  fs.remove_file base
+
+## The window's heartbeat (kept out of the settings file, which the Qt app
+## rewrites whole whenever it saves): {t: ms, visible}.
+def alive_path -> Path
+  (path ()).with_file_name "alive.json"
+
+pub def mark_alive visible:bool -> ()
+  mut t = ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = (trunc_i64 d) as f64)) ?? 0.0
+  _ts26 = Dict { "t": t, "visible": visible }
+  fs.write_text alive_path "$_ts26"
+
+pub def last_alive -> json.Json
+  ((fs.read_text alive_path).ok.and_then (fn (t) = (json.try_parse t).ok)) ?? (Dict { "t": 0, "visible": true })
+
+## A batch of changes applied onto the current file contents, so writing
+## one key never overwrites the other app's newer value of another.
+pub def update f:fn (inout Settings) -> () -> Result[Settings, String]
+  mut s = Settings.load
+  f s
+  s.save?
+  Ok s
+
+const REAL: String = "[General]\ncollapsedSections=\"sensors,storage\"\ncolumnOrder=\"[\\\"pid\\\",\\\"user\\\",\\\"cpu\\\"]\"\ncolumnWidths=\"{\\\"user\\\":16}\"\nfilterText=\nhiddenGpus=0000:59:00.0\ninterval=1000\nlastAlive=1794615695911\nshowKernel=false\n\n[MainWindow]\nframeGeometry=@Rect(985 0 1969 1618)\nmaximized=false\n"
+@test
+def test_reads_qt_encodings -> ()
+  mut s = Settings.default_val
+  s.parse REAL
+  assert_eq (s.list "collapsedSections" "") ["sensors", "storage"]
+  assert_eq (s.json "columnOrder").unwrap ["pid", "user", "cpu"]
+  assert_eq (s.json "columnWidths").unwrap["user"] 16
+  assert_eq (s.str_or "filterText" "x") ""
+  assert_eq (s.str_or "hiddenGpus" "") "0000:59:00.0"
+  assert_eq (s.f64_or "interval" 0.0) 1000.0
+  assert (not (s.bool_or "showKernel" true))
+  assert_eq (s.get "frameGeometry") None
+
+test "reads_qt_encodings"
+  test_reads_qt_encodings
+
+@test
+def test_sessions_merge_only_changes -> ()
+  mut dir = env.temp_dir.join "treetop-settings-test-${process.id}"
+  fs.remove_dir_all dir
+  env.set_var "XDG_CONFIG_HOME" dir
+  (fs.mkdir_p (dir.join "treetop")).unwrap
+  (fs.write_text (path ()) "[General]\nview=tree\nsortKey=cpu\n").unwrap
+  mut mine = begin_session "window"
+  (fs.write_text mine "[General]\nview=tree\nsortKey=mem\n").unwrap
+  (update (fn (s) = s.set "view" "flat")).unwrap
+  end_session "window"
+  mut s = Settings.load
+  assert_eq (s.str_or "sortKey" "") "mem"
+  assert_eq (s.str_or "view" "") "flat"
+  assert (not mine.exists)
+  fs.remove_dir_all dir
+
+test "sessions_merge_only_changes"
+  test_sessions_merge_only_changes
+
+@test
+def test_writes_what_qt_reads -> ()
+  mut s = Settings.default_val
+  s.parse REAL
+  s.set_list "collapsedSections" ["mem", "gpu"]
+  s.set_json "columnOrder" ["cpu", "pid"]
+  s.set "filterText" "fire fox"
+  s.set_bool "tintColumns" true
+  s.set_num "interval" 500.0
+  mut t = s.to_text
+  assert (t.contains "collapsedSections=\"mem,gpu\"\n")
+  assert (t.contains "columnOrder=\"[\\\"cpu\\\",\\\"pid\\\"]\"\n")
+  assert (t.contains "filterText=fire fox\n")
+  assert (t.contains "tintColumns=true\n")
+  assert (t.contains "interval=500\n")
+  assert (t.contains "[MainWindow]\nframeGeometry=@Rect(985 0 1969 1618)\n")
+  mut back = Settings.default_val
+  back.parse t
+  assert_eq (back.json "columnOrder").unwrap ["cpu", "pid"]
+  assert_eq (back.str_or "filterText" "") "fire fox"
+
+test "writes_what_qt_reads"
+  test_writes_what_qt_reads
+

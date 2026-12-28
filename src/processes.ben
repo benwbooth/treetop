@@ -1,0 +1,1808 @@
+## Auto-ported from processes.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import path
+import libc
+import containers
+import app_gpu as gpu
+from containers import Names
+from root import RootData
+from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+
+def _ben_fmt_float val:f64 prec:i64 -> String
+  mut neg = false
+  mut v = val
+  if v < 0.0
+    neg = true
+    v = -v
+  mut scale: f64 = 1.0
+  mut p: i64 = 0
+  while p < prec
+    scale = scale * 10.0
+    p += 1
+  whole = (trunc_i32 (math_floor v)) as i64
+  iscale = (trunc_i32 scale) as i64
+  mut frac = (trunc_i32 ((v - (whole as f64)) * scale + 0.5)) as i64
+  mut w_out = whole
+  if iscale > 0 and frac >= iscale
+    w_out += 1
+    frac -= iscale
+  sgn = if neg == true then "-" else ""
+  if prec <= 0
+    return "$sgn$w_out"
+  mut fs = "$frac"
+  while fs.length < prec
+    fs = "0$fs"
+  "$sgn$w_out.$fs"
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+struct Static
+  start: u64
+  uid: u32
+  cmd: String
+  ## Full path of the executable ("" if unknown; "?"-suffixed if guessed).
+  exe: String
+  container: Option[(String, String)]
+
+## The executable's full path: /proc/<pid>/exe when readable (our own
+## processes, or as root); otherwise argv[0] resolved through PATH, marked
+## with a trailing "?" since it's a guess.
+def resolve_exe base:Path argv0:String -> String
+  if let Ok(_ifb0) = fs.read_link (base.join "exe")
+    mut p = _ifb0
+    return "${p.display}"
+  if argv0.is_empty
+    return ""
+  if argv0.starts_with "/"
+    return argv0
+  (((((((env.get "PATH") ?? "").split ":").map (fn (d) = (Path d).join argv0)).find (fn (p) = p.is_file)).and_then (fn (p) = (fs.canonicalize p).ok)).map (fn (p) = "${p.display}?")) ?? ""
+
+@derive(Default)
+pub struct Proc
+  pid: i32
+  ppid: i32
+  uid: u32
+  name: String
+  cmd: String
+  exe: String
+  state: String
+  pri: i64
+  ni: i64
+  threads: u64
+  virt: u64
+  res: u64
+  shr: u64
+  ticks: u64
+  cpu: f64
+  mem: f64
+  kernel: bool
+  container: Option[String]
+  engine: String
+  ## Smoothed CPU% used for ordering, so rows don't jitter.
+  cpu_avg: f64
+  gpu: f64
+  vram: u64
+  gtt: u64
+  gpu_engines: Array[f64]
+  gpus: String
+  ## ROCm compute queues held (amdkfd), whose work fdinfo can't see.
+  compute_queues: u32
+  ## Its GPU share is busy time with no compute work (idle queues).
+  compute_idle: bool
+  compute_guess: bool
+  ## Disk read/write in bytes/s from /proc/<pid>/io; -1 when unreadable
+  ## (other users' processes without root).
+  io_r: f64
+  io_w: f64
+
+impl Proc
+  pub def default -> Proc
+    Proc
+      pid: 0
+      ppid: 0
+      uid: 0
+      name: ""
+      cmd: ""
+      exe: ""
+      state: ""
+      pri: 0
+      ni: 0
+      threads: 0
+      virt: 0
+      res: 0
+      shr: 0
+      ticks: 0
+      cpu: 0.0
+      mem: 0.0
+      kernel: false
+      container: None
+      engine: ""
+      cpu_avg: 0.0
+      gpu: 0.0
+      vram: 0
+      gtt: 0
+      gpu_engines: []
+      gpus: ""
+      compute_queues: 0
+      compute_idle: false
+      compute_guess: false
+      io_r: 0.0
+      io_w: 0.0
+  pub def default_val -> Proc = Proc.default
+
+@derive(Eq)
+pub enum View
+  Tree
+  Flat
+  Containers
+  Gpu
+
+pub struct Processes
+  statics: Dict[i32, Static]
+  prev_ticks: Dict[i32, u64]
+  prev_io: Dict[i32, (u64, u64)]
+  ## Container network: previous (rx, tx) per container and the current rates.
+  prev_cnet: Dict[String, (u64, u64)]
+  ## ROCm compute per process (amdkfd), this tick.
+  kfd: Dict[i32, Array[gpu.Compute]]
+  gpu_uses_cached: Dict[i32, Array[gpu.GpuUse]]
+  cnet: Dict[String, (f64, f64)]
+  users: Dict[u32, String]
+  users_at: i64
+  clk_tck: f64
+  page: u64
+  procs: Dict[i32, Proc]
+  view: View
+  sort_key: String
+  sort_desc: bool
+  filter: String
+  show_kernel: bool
+  collapsed: Set[String]
+  names: Names
+  gpu: gpu.Shared
+  ## PCI addresses of the GPUs in display order (GPU1, GPU2, ...).
+  gpu_order: Array[String]
+  ## Each GPU's busy % as the hardware reports it (gpu_order), set before
+  ## sample(): what ROCm work gets its estimate from.
+  gpu_busy: Array[f64]
+  ## Per GPU, the ROCm process last seen with compute waves on it, as
+  ## (pid, start time): kept in a file so a restarted treetop still knows.
+  rocm_last: Dict[String, (i32, u64)]
+  ## While set (pointer over the list), sibling order is kept exactly.
+  frozen: bool
+  ## Focus mode: only this process and its descendants are shown.
+  focus: Option[i32]
+  ## Readings from the polkit root helper, when root mode is on.
+  root: Option[RootData]
+  ## Collapsed branches / focus saved last time, applied once the
+  ## processes are sampled (matched by PID *and* start time, so a reused
+  ## PID after a reboot doesn't inherit them).
+  pending_collapsed: Array[(i32, u64)]
+  pending_focus: Option[(i32, u64)]
+  restored: bool
+  saved_view: String
+  prev_rank: Dict[i32, i64]
+
+## A readable program name: the kernel's `comm` is cut to 15 characters
+## ("metroid_gb_worl"), so use the command line's program (Nix wrappers'
+## ".foo-wrapped" -> "foo"), or for interpreters the script they run.
+pub def display_name p:Proc -> String
+  _tmp12 = fn (t:String)
+    mut base = (t.rsplit "/").next ?? t
+    _sp1 = base
+    _pfx2 = "."
+    mut base = (if (_sp1.starts_with _pfx2) == true then Some _sp1[_pfx2.length:] else None) ?? base
+    _mv9 = do
+      _so3 = base
+      _dlm4 = "-"
+      _soi5 = str_index_of _so3 _dlm4
+      _ms6 = if _soi5 >= 0 then Some (_so3[0:_soi5], _so3[(_soi5 + _dlm4.length):]) else None
+      mut _mf7 = false
+      mut _mres8: Option[String] = None
+      if not _mf7
+        if (_ms6.is_some)
+          mut h = ((_ms6.unwrap)).0
+          mut rest = ((_ms6.unwrap)).1
+          if ((h.length == 32) and (h.bytes.all (fn (b) = ((b >= 48) and (b <= 57)) or ((b >= 97) and (b <= 122)))))
+            _mf7 = true
+            _mres8 = Some (rest)
+      if not _mf7
+        _mf7 = true
+        _mres8 = Some (base)
+      _mres8.unwrap
+    mut base = _mv9
+    _ss10 = base
+    _sfx11 = "-wrapped"
+    "${(if (_ss10.ends_with _sfx11) == true then Some _ss10[0:(_ss10.length - _sfx11.length)] else None) ?? base}"
+  mut args = p.cmd.split_whitespace
+  _le13 = args.next
+  if _le13.is_none
+    return p.name
+  mut first = (_le13.unwrap)
+  if first.starts_with "["
+    return p.name
+  _ca25 = do
+    mut t: String = first
+    mut base = (t.rsplit "/").next ?? t
+    _sp14 = base
+    _pfx15 = "."
+    mut base = (if (_sp14.starts_with _pfx15) == true then Some _sp14[_pfx15.length:] else None) ?? base
+    _mv22 = do
+      _so16 = base
+      _dlm17 = "-"
+      _soi18 = str_index_of _so16 _dlm17
+      _ms19 = if _soi18 >= 0 then Some (_so16[0:_soi18], _so16[(_soi18 + _dlm17.length):]) else None
+      mut _mf20 = false
+      mut _mres21: Option[String] = None
+      if not _mf20
+        if (_ms19.is_some)
+          mut h = ((_ms19.unwrap)).0
+          mut rest = ((_ms19.unwrap)).1
+          if ((h.length == 32) and (h.bytes.all (fn (b) = ((b >= 48) and (b <= 57)) or ((b >= 97) and (b <= 122)))))
+            _mf20 = true
+            _mres21 = Some (rest)
+      if not _mf20
+        _mf20 = true
+        _mres21 = Some (base)
+      _mres21.unwrap
+    mut base = _mv22
+    _ss23 = base
+    _sfx24 = "-wrapped"
+    "${(if (_ss23.ends_with _sfx24) == true then Some _ss23[0:(_ss23.length - _sfx24.length)] else None) ?? base}"
+  mut prog = _ca25
+  _tmp27 = fn (c:String)
+    _asc26 = c
+    (((if (_asc26.is_empty) == true then -1 else (str_byte_at _asc26 0)) >= 48) and ((if (_asc26.is_empty) == true then -1 else (str_byte_at _asc26 0)) <= 57)) or (c == ".")
+  _ms28 = _ben_trim_end_matches prog _tmp27
+  mut interpreter = (_ms28 == "python") or (_ms28 == "node") or (_ms28 == "bash") or (_ms28 == "sh") or (_ms28 == "zsh") or (_ms28 == "perl") or (_ms28 == "ruby") or (_ms28 == "java") or (_ms28 == "deno") or (_ms28 == "bun") or (_ms28 == "lua") or (_ms28 == "php")
+  if (interpreter and true)
+    mut it = args.peekable
+    while let Some(a) = it.next
+      if (a == "-m") or (a == "-c")
+        return (it.next.map (fn (m) = "$prog $m")) ?? prog
+      if not (a.starts_with "-")
+        _ca40 = do
+          mut t: String = a
+          mut base = (t.rsplit "/").next ?? t
+          _sp29 = base
+          _pfx30 = "."
+          mut base = (if (_sp29.starts_with _pfx30) == true then Some _sp29[_pfx30.length:] else None) ?? base
+          _mv37 = do
+            _so31 = base
+            _dlm32 = "-"
+            _soi33 = str_index_of _so31 _dlm32
+            _ms34 = if _soi33 >= 0 then Some (_so31[0:_soi33], _so31[(_soi33 + _dlm32.length):]) else None
+            mut _mf35 = false
+            mut _mres36: Option[String] = None
+            if not _mf35
+              if (_ms34.is_some)
+                mut h = ((_ms34.unwrap)).0
+                mut rest = ((_ms34.unwrap)).1
+                if ((h.length == 32) and (h.bytes.all (fn (b) = ((b >= 48) and (b <= 57)) or ((b >= 97) and (b <= 122)))))
+                  _mf35 = true
+                  _mres36 = Some (rest)
+            if not _mf35
+              _mf35 = true
+              _mres36 = Some (base)
+            _mres36.unwrap
+          mut base = _mv37
+          _ss38 = base
+          _sfx39 = "-wrapped"
+          "${(if (_ss38.ends_with _sfx39) == true then Some _ss38[0:(_ss38.length - _sfx39.length)] else None) ?? base}"
+        return _ca40
+  if prog.is_empty
+    p.name
+  else
+    prog
+
+## The container a containerd shim process runs, from its "-id <id>".
+def shim_container p:Proc -> Option[String]
+  if not (p.name.starts_with "containerd-shim")
+    return None
+  mut it = p.cmd.split_whitespace
+  while let Some(a) = it.next
+    if a == "-id"
+      return (it.next.filter (fn (id) = id.length >= 12)).map (fn (_s) = "$_s")
+  None
+
+def load_users -> Dict[u32, String]
+  mut m: Dict[u32, String] = Dict {}
+  for line in str_lines ((fs.read_to_string "/etc/passwd") ?? "")
+    mut f: Array[String] = line.split ":"
+    if f.length > 2
+      if let Some(_ifb41) = f[2].parse[i64]
+        mut uid = trunc_u32 _ifb41
+        m.insert uid "${f[0]}"
+  for _for42 in dynamic_users
+    mut uid = _for42.0
+    mut name = _for42.1
+    (m.entry uid).or_insert name
+  m
+
+## Users systemd allocates for DynamicUser= units, from its userdb varlink
+## socket (readable by anyone).
+def dynamic_users -> Array[(u32, String)]
+  mut out = []
+  _le43 = UnixStream.connect "/run/systemd/userdb/io.systemd.DynamicUser"
+  if _le43.is_err
+    return out
+  mut s = (_le43.unwrap)
+  s.set_read_timeout (Some 300)
+  mut req = [123, 34, 109, 101, 116, 104, 111, 100, 34, 58, 34, 105, 111, 46, 115, 121, 115, 116, 101, 109, 100, 46, 85, 115, 101, 114, 68, 97, 116, 97, 98, 97, 115, 101, 46, 71, 101, 116, 85, 115, 101, 114, 82, 101, 99, 111, 114, 100, 34, 44, 34, 112, 97, 114, 97, 109, 101, 116, 101, 114, 115, 34, 58, 123, 34, 115, 101, 114, 118, 105, 99, 101, 34, 58, 34, 105, 111, 46, 115, 121, 115, 116, 101, 109, 100, 46, 68, 121, 110, 97, 109, 105, 99, 85, 115, 101, 114, 34, 125, 44, 34, 109, 111, 114, 101, 34, 58, 116, 114, 117, 101, 125]
+  if ((s.write_all req).and_then (fn (_) = s.write_all [0])).is_err
+    return out
+  mut buf = []
+  mut chunk = [0; 16384]
+  while true
+    _m44 = s.read chunk
+    mut _mf45 = false
+    if not _mf45
+      if ((_m44.is_ok) and ((_m44.unwrap) == 0))
+        _mf45 = true
+        break
+    if not _mf45
+      match _m44
+        Err(_) ->
+          _mf45 = true
+          break
+        _ -> ()
+    if not _mf45
+      if (_m44.is_ok)
+        mut n = (_m44.unwrap)
+        _mf45 = true
+        buf.extend_from_slice chunk[:n]
+    if buf.last == (Some 0)
+      mut last = (buf[:buf.length - 1].rsplit (fn (b) = b == 0)).next ?? []
+      if ((json.try_parse last).map (fn (v) = v["continues"] != true)) ?? true
+        break
+    if buf.length > (1 << 20)
+      break
+  for msg in (buf.split (fn (b) = b == 0)).filter (fn (m) = not m.is_empty)
+    _le46 = json.try_parse msg
+    if _le46.is_err
+      continue
+    mut v = (_le46.unwrap)
+    mut r = v["parameters"]["record"]
+    _ifl47 = (r["uid"].as_u64, r["userName"].as_str)
+    if ((_ifl47.0.is_some) and (_ifl47.1.is_some))
+      mut uid = (_ifl47.0.unwrap)
+      mut name = (_ifl47.1.unwrap)
+      out.push (trunc_u32 uid, "$name")
+  out
+
+impl Processes
+  pub def new -> Processes
+    Processes { statics: Dict {}, prev_ticks: Dict {}, prev_io: Dict {}, prev_cnet: Dict {}, kfd: Dict {}, gpu_uses_cached: Dict {}, cnet: Dict {}, users: load_users, users_at: os_monotonic_ms (), clk_tck: (trunc_i64 (libc.sysconf libc._SC_CLK_TCK)) as f64, page: trunc_u64 (libc.sysconf libc._SC_PAGESIZE), procs: Dict {}, view: View.Tree, sort_key: "cpu", sort_desc: true, filter: "", show_kernel: false, collapsed: Set {}, names: containers.spawn_poller, gpu: gpu.spawn_poller, gpu_order: [], gpu_busy: [], rocm_last: Processes.load_rocm_last, frozen: false, focus: None, root: None, pending_collapsed: [], pending_focus: None, restored: false, saved_view: "", prev_rank: Dict {} }
+
+  def rocm_file -> Path
+    Processes.view_file.with_file_name "rocm-last.json"
+
+  def load_rocm_last -> Dict[String, (i32, u64)]
+    mut out: Dict[String, (i32, u64)] = Dict {}
+    _rt = fs.read_to_string Processes.rocm_file
+    if _rt.is_ok
+      _rj = json.try_parse _rt.unwrap
+      if _rj.is_ok
+        jv = _rj.unwrap
+        for k in json.object_keys jv.raw
+          sub = jv[k]
+          p0 = sub[0].as_i64
+          p1 = sub[1].as_u64
+          if p0.is_some and p1.is_some
+            out.insert k (trunc_i32 p0.unwrap, p1.unwrap)
+    out
+
+  def view_file -> Path
+    mut base = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)) ?? ((Path ((env.get "HOME") ?? "")).join ".config")
+    (base.join "treetop").join "view.json"
+
+  ## Loads the saved collapsed branches and focus (call once at start).
+  pub def load_view inout self -> ()
+    _le48 = fs.read_to_string Processes.view_file
+    if _le48.is_err
+      return ()
+    mut text = (_le48.unwrap)
+    _le49 = json.try_parse text
+    if _le49.is_err
+      return ()
+    mut v = (_le49.unwrap)
+    mut pair = fn (x:json.Json) = Some (trunc_i32 x[0].as_i64?, x[1].as_u64?)
+    if let Some(_ifb50) = v["collapsed"].as_array
+      mut list = _ifb50
+      self.pending_collapsed = list.filter_map pair
+    if let Some(_ifb51) = v["collapsedGroups"].as_array
+      mut list = _ifb51
+      for k in list.filter_map (fn (k) = k)
+        self.collapsed.insert "$k"
+    self.pending_focus = pair v["focus"]
+    self.saved_view = text
+
+  ## Applies the loaded state to the processes that still exist.
+  def apply_saved_view inout self -> ()
+    if self.restored
+      return ()
+    self.restored = true
+    for _for53 in self.pending_collapsed
+      mut pid = _for53.0
+      mut start = _for53.1
+      if ((self.statics.get pid).map (fn (s) = s.start)) == (Some start)
+        self.collapsed.insert "p:$pid"
+    _ifl54 = self.pending_focus.take
+    if (_ifl54.is_some)
+      mut pid = ((_ifl54.unwrap)).0
+      mut start = ((_ifl54.unwrap)).1
+      if ((self.statics.get pid).map (fn (s) = s.start)) == (Some start)
+        self.focus = Some pid
+
+  ## Writes collapsed branches and focus when they changed.
+  pub def save_view inout self -> ()
+    if not self.restored
+      return ()
+    _tmp55 = fn (pid:i32)
+      (self.statics.get pid).map (fn (s) = s.start)
+    mut collapsed: Array[json.Json] = []
+    mut groups: Array[String] = []
+    for k in self.collapsed
+      _sp56 = k
+      _pfx57 = "p:"
+      _ifl58 = (if (_sp56.starts_with _pfx57) == true then Some _sp56[_pfx57.length:] else None).and_then (fn (p) = p.parse[i32].ok)
+      if (_ifl58.is_some)
+        mut pid = (_ifl58.unwrap)
+        _ca59 = do
+          mut pid: i32 = pid
+          (self.statics.get pid).map (fn (s) = s.start)
+        _ifl60 = _ca59
+        if (_ifl60.is_some)
+          mut st = (_ifl60.unwrap)
+          collapsed.push [pid, st]
+      else
+        groups.push k
+    collapsed.sort_by_key (fn (v) = v[0].as_i64)
+    groups.sort
+    _tmp62 = fn (f:i32)
+      _ca61 = do
+        mut pid: i32 = f
+        (self.statics.get pid).map (fn (s) = s.start)
+      _ca61.map (fn (st) = [f, st])
+    _call63 = self.focus.and_then fn (f)
+      _ca61 = do
+        mut pid: i32 = f
+        (self.statics.get pid).map (fn (s) = s.start)
+      _ca61.map (fn (st) = [f, st])
+    mut focus = _call63
+    mut _ts64: json.Json = Dict { "collapsed": collapsed, "collapsedGroups": groups, "focus": focus }
+    mut text = json.stringify _ts64
+    if text != self.saved_view
+      mut path = Processes.view_file
+      fs.create_dir_all (Some (path.parent)).unwrap
+      fs.write path text
+      self.saved_view = text
+
+  pub def user self uid:u32 -> String
+    (self.users.get uid) ?? "$uid"
+
+  pub def sample inout self interval:f64 mem_total:u64 -> ()
+    mut procs: Dict[i32, Proc] = Dict {}
+    mut ticks_now: Dict[i32, u64] = Dict {}
+    mut io_now: Dict[i32, (u64, u64)] = Dict {}
+    mut cnet_pid: Dict[String, i32] = Dict {}
+    _le65 = fs.read_dir "/proc"
+    if _le65.is_err
+      return ()
+    mut dir = (_le65.unwrap)
+    for e in dir.flatten
+      _le66 = e.file_name.to_str.and_then (fn (s) = s.parse[i32].ok)
+      if _le66.is_none
+        continue
+      mut pid = (_le66.unwrap)
+      mut base = e.path
+      _le67 = fs.read_to_string (base.join "stat")
+      if _le67.is_err
+        continue
+      mut stat = (_le67.unwrap)
+      _fi68 = str_index_of stat "("
+      _rfi69 = str_rfind stat ")"
+      _le70 = (if _fi68 >= 0 then Some _fi68 else None, if _rfi69 >= 0 then Some _rfi69 else None)
+      if not (((_le70.0.is_some) and (_le70.1.is_some)))
+        continue
+      mut open = (_le70.0.unwrap)
+      mut close = (_le70.1.unwrap)
+      mut name = "${stat[open + 1:close]}"
+      mut f: Array[String] = stat[close + 2:].split_whitespace
+      if f.length < 22
+        continue
+      _ca71 = do
+        mut i: i64 = 1
+        f[i].parse[i64] ?? 0
+      mut ppid = trunc_i32 _ca71
+      _ca72 = do
+        mut i: i64 = 19
+        f[i].parse[i64] ?? 0
+      mut start = trunc_u64 _ca72
+      _ca73 = do
+        mut i: i64 = 11
+        f[i].parse[i64] ?? 0
+      _ca74 = do
+        mut i: i64 = 12
+        f[i].parse[i64] ?? 0
+      mut ticks = trunc_u64 (_ca73 + _ca74)
+      mut kernel = (pid == 2) or (ppid == 2)
+      mut st = Static { start: 0, uid: 0, cmd: "", exe: "", container: None }
+      mut _st_hit = false
+      if let Some(s0) = self.statics.get pid
+        mut s = s0
+        if s.start == start
+          if s.exe.ends_with "?"
+            if let Some(_ifb78) = self.root.and_then (fn (r) = r.exe.get pid)
+              s.exe = _ifb78
+              self.statics.insert pid s
+          st = s
+          _st_hit = true
+      if not _st_hit
+        mut uid = ((fs.metadata base).map (fn (m) = m.uid)) ?? 0
+        mut raw = (fs.read (base.join "cmdline")) ?? ""
+        mut cmd = (raw.replace "\0" " ").trim
+        mut container = if kernel then None else ((fs.read_to_string (base.join "cgroup")).ok.and_then (fn (c) = containers.container_id c))
+        mut exe = ""
+        if not kernel
+          mut argv0 = ((raw.split (fn (b) = b == 0)).next.map (fn (a) = a)) ?? []
+          if let Some(real) = self.root.and_then (fn (r) = r.exe.get pid)
+            exe = real
+          else
+            exe = resolve_exe base argv0
+        st = Static { start: start, uid: uid, cmd: cmd, exe: exe, container: container }
+        self.statics.insert pid st
+      mut statm = (fs.read_to_string (base.join "statm")) ?? ""
+      mut sm: Array[u64] = statm.split_whitespace.map (fn (x) = x.parse[i64] ?? 0)
+      mut res = ((sm.get 1) ?? 0) * self.page
+      mut shr = ((sm.get 2) ?? 0) * self.page
+      _mv108 = do
+        _m82 = fs.read_to_string (base.join "io")
+        match _m82
+          Ok(io) ->
+            mut io = io
+            mut _ca92: u64 = 0
+            mut _ca97: u64 = 0
+            for l_io in str_lines io
+              if l_io.starts_with "read_bytes:"
+                _ca92 = l_io[11:].trim.parse[u64] ?? 0
+              elif l_io.starts_with "write_bytes:"
+                _ca97 = l_io[12:].trim.parse[u64] ?? 0
+            mut cur = (_ca92, _ca97)
+            mut old = (self.prev_io.get pid) ?? cur
+            io_now.insert pid cur
+            _ss98 = cur.0
+            _ss99 = old.0
+            _ss100 = cur.1
+            _ss101 = old.1
+            (((trunc_i64 (if (_ss98 > _ss99) == true then (_ss98 - _ss99) else 0)) as f64) / interval, ((trunc_i64 (if (_ss100 > _ss101) == true then (_ss100 - _ss101) else 0)) as f64) / interval)
+          Err(_) ->
+            _mv107 = do
+              _m102 = self.root.and_then (fn (r) = r.io.get pid)
+              match _m102
+                Some(cur) ->
+                  mut cur = cur
+                  mut old = (self.prev_io.get pid) ?? cur
+                  io_now.insert pid cur
+                  _ss103 = cur.0
+                  _ss104 = old.0
+                  _ss105 = cur.1
+                  _ss106 = old.1
+                  (((trunc_i64 (if (_ss103 > _ss104) == true then (_ss103 - _ss104) else 0)) as f64) / interval, ((trunc_i64 (if (_ss105 > _ss106) == true then (_ss105 - _ss106) else 0)) as f64) / interval)
+                None -> (-1.0, -1.0)
+            _mv107
+      mut (io_r, io_w) = _mv108
+      mut prev = (self.prev_ticks.get pid) ?? ticks
+      mut cpu = (((trunc_i64 (if (ticks > prev) == true then (ticks - prev) else 0)) as f64) / (interval * self.clk_tck)) * 100.0
+      ticks_now.insert pid ticks
+      mut container: Option[String] = None
+      mut engine = ""
+      if let Some(cp) = st.container
+        container = Some cp.0
+        engine = cp.1
+      if let Some(_ifb113) = container
+        mut id = _ifb113
+        (cnet_pid.entry id).or_insert pid
+      _mv115 = do
+        _m114 = self.procs.get pid
+        match _m114
+          Some(old) ->
+            mut old = old
+            (old.cpu_avg * 0.5) + (cpu * 0.5)
+          None -> cpu
+      mut cpu_avg = _mv115
+      _ca116 = do
+        mut i: i64 = 15
+        f[i].parse[i64] ?? 0
+      _ca117 = do
+        mut i: i64 = 16
+        f[i].parse[i64] ?? 0
+      _ca118 = do
+        mut i: i64 = 17
+        f[i].parse[i64] ?? 0
+      _ca119 = do
+        mut i: i64 = 20
+        f[i].parse[i64] ?? 0
+      procs.insert pid (Proc { cpu_avg: cpu_avg, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [0.0; 5], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: io_r, io_w: io_w, pid: pid, ppid: ppid, uid: st.uid, exe: st.exe, cmd: if (st.cmd.is_empty) == true then "[$name]" else st.cmd, name: name, state: (_ben_utf8_chars f[0]).next ?? "?", pri: _ca116, ni: _ca117, threads: trunc_u64 _ca118, virt: trunc_u64 _ca119, res: res, shr: shr, ticks: ticks, cpu: cpu, mem: (((trunc_i64 res) as f64) / ((trunc_i64 mem_total) as f64)) * 100.0, kernel: kernel, container: container, engine: engine })
+    self.statics.retain (fn (pid, _) = procs.contains_key pid)
+    self.prev_ticks = ticks_now
+    self.prev_io = io_now
+    mut cnet: Dict[String, (f64, f64)] = Dict {}
+    mut prev_cnet: Dict[String, (u64, u64)] = Dict {}
+    _dmap120 = cnet_pid
+    for _dk121 in _dmap120.keys
+      mut id = _dk121
+      mut pid = _dmap120[_dk121]
+      _le122 = fs.read_to_string "/proc/$pid/net/dev"
+      if _le122.is_err
+        continue
+      mut dev = (_le122.unwrap)
+      mut (rx, tx) = (0, 0)
+      for line in (str_lines dev).skip 2
+        _so123 = line
+        _dlm124 = ":"
+        _soi125 = str_index_of _so123 _dlm124
+        _le126 = if _soi125 >= 0 then Some (_so123[0:_soi125], _so123[(_soi125 + _dlm124.length):]) else None
+        if _le126.is_none
+          continue
+        mut name = ((_le126.unwrap)).0
+        mut rest = ((_le126.unwrap)).1
+        if name.trim == "lo"
+          continue
+        mut f: Array[u64] = rest.split_whitespace.map (fn (x) = x.parse[i64] ?? 0)
+        if f.length > 8
+          rx += f[0]
+          tx += f[8]
+      mut old = (self.prev_cnet.get id) ?? (rx, tx)
+      _ss127 = old.0
+      _ss128 = old.1
+      cnet.insert id (((trunc_i64 (if (rx > _ss127) == true then (rx - _ss127) else 0)) as f64) / interval, ((trunc_i64 (if (tx > _ss128) == true then (tx - _ss128) else 0)) as f64) / interval)
+      prev_cnet.insert id (rx, tx)
+    self.cnet = cnet
+    self.prev_cnet = prev_cnet
+    self.gpu_uses_cached = self.gpu_uses
+    for _for129 in self.gpu_uses_cached
+      mut pid = _for129.0
+      mut uses = _for129.1
+      if let Some(_ifb130) = procs.get pid
+        mut p = _ifb130
+        mut ids = []
+        for u in uses
+          p.vram += u.vram
+          p.gtt += u.gtt
+          _mx131 = p.gpu
+          _mx132 = u.busiest
+          p.gpu = if (_mx131 > _mx132) == true then _mx131 else _mx132
+          for i in 0..5
+            p.gpu_engines[i] += u.engines[i]
+          if let Some(_ifb133) = self.gpu_order.position (fn (d) = d == u.pdev)
+            mut i = _ifb133
+            ids.push "${i + 1}"
+        ids.sort
+        p.gpus = ids.join ","
+        procs.insert pid p
+    self.kfd = gpu.kfd
+    self.estimate_compute
+    _dmap134 = self.kfd
+    for _dk135 in _dmap134.keys
+      mut pid = _dk135
+      mut uses = _dmap134[_dk135]
+      _le136 = procs.get pid
+      if _le136.is_none
+        continue
+      mut p = (_le136.unwrap)
+      mut drm = self.gpu_uses_cached.get pid
+      mut ids: Array[String] = ((p.gpus.split ",").filter (fn (s) = not s.is_empty)).map (fn (_s) = "$_s")
+      for c in uses
+        p.compute_queues += c.queues
+        p.compute_idle = (p.compute_idle | c.idle)
+        p.compute_guess = (p.compute_guess | c.guess)
+        _mx137 = p.gpu
+        _mx138 = c.pct
+        p.gpu = if (_mx137 > _mx138) == true then _mx137 else _mx138
+        _mx139 = p.gpu_engines[1]
+        _mx140 = c.pct
+        p.gpu_engines[1] = if (_mx139 > _mx140) == true then _mx139 else _mx140
+        _tmp141 = fn (d)
+          d.any (fn (u) = (u.pdev == c.pdev) and (u.vram > 0))
+        _call142 = drm.is_some_and fn (d)
+          d.any (fn (u) = (u.pdev == c.pdev) and (u.vram > 0))
+        if not _call142
+          p.vram += c.vram
+        if let Some(_ifb143) = self.gpu_order.position (fn (d) = d == c.pdev)
+          mut i = _ifb143
+          mut id = "${i + 1}"
+          if not (ids.contains id)
+            ids.push id
+      ids.sort
+      p.gpus = ids.join ","
+      procs.insert pid p
+    if (((os_monotonic_ms ()) - self.users_at) > (30 * 1000)) and (procs.values.any (fn (p) = not (self.users.contains_key p.uid)))
+      self.users = load_users
+      self.users_at = os_monotonic_ms ()
+    self.procs = procs
+    self.apply_saved_view
+
+  ## Per-process GPU use: the root helper's (every process) in root mode,
+  ## else our own poller's (our processes).
+  def gpu_uses self -> Dict[i32, Array[gpu.GpuUse]]
+    _mv147 = do
+      _ms144 = self.root
+      mut _mf145 = false
+      mut _mres146: Option[Dict[i32, Array[gpu.GpuUse]]] = None
+      if not _mf145
+        if (_ms144.is_some)
+          mut r = (_ms144.unwrap)
+          if (not r.gpu.is_empty)
+            _mf145 = true
+            _mres146 = Some (r.gpu)
+      if not _mf145
+        _mf145 = true
+        _mres146 = Some (self.gpu.get)
+      _mres146.unwrap
+    _mv147
+
+  ## ROCm work isn't timed per process, so each GPU's busy time that the
+  ## timed (fdinfo) work doesn't explain goes to the processes whose
+  ## compute waves were on it, by how often they were (their share of
+  ## the sampled occupancy). Never less than their measured occupancy.
+  def estimate_compute inout self -> ()
+    mut drm = self.drm_engine_totals
+    for _for148 in self.gpu_order.enumerate
+      mut i = _for148.0
+      mut pdev = _for148.1
+      mut busy = (self.gpu_busy.get i) ?? 0.0
+      mut timed = ((drm.get i).map (fn (e) = e.fold 0.0 f64.max)) ?? 0.0
+      _mx149 = busy - timed
+      _mx150 = 0.0
+      mut spare = if (_mx149 > _mx150) == true then _mx149 else _mx150
+      _tmp153 = fn (c:gpu.Compute)
+        _mx151 = c.active
+        _mx152 = c.cu_pct / 100.0
+        if (_mx151 > _mx152) == true then _mx151 else _mx152
+      mut weight = _tmp153
+      mut total: f64 = ((self.kfd.values.flatten.filter (fn (c) = c.pdev == pdev)).map weight).sum
+      if total > 0.0
+        mut _call155: Array[(i32, f64)] = []
+        for kpid in self.kfd.keys
+          u = self.kfd[kpid]
+          wopt = (u.find (fn (c) = c.pdev == pdev)).map weight
+          if wopt.is_some
+            _call155.push (kpid, wopt.unwrap)
+        _ifl156 = _call155.max_by (fn (a, b) = (Some (if (a.1 < b.1) == true then -1 else (if (a.1 > b.1) == true then 1 else 0))) ?? 0)
+        if (_ifl156.is_some)
+          mut pid = ((_ifl156.unwrap)).0
+          mut mark = (pid, ((self.statics.get pid).map (fn (st) = st.start)) ?? 0)
+          if (self.rocm_last.insert pdev mark) != (Some mark)
+            if let Ok(_ifb157) = Ok (self.rocm_last.to_json)
+              mut t = _ifb157
+              fs.write Processes.rocm_file t
+        for kpid_upd in self.kfd.keys
+          mut u_arr = self.kfd[kpid_upd]
+          mut changed_u = false
+          for ci in 0..u_arr.length
+            mut c = u_arr[ci]
+            if c.pdev == pdev
+              _ca160 = do
+                mut c: gpu.Compute = c
+                _mx158 = c.active
+                _mx159 = c.cu_pct / 100.0
+                if (_mx158 > _mx159) == true then _mx158 else _mx159
+              _mx161 = (spare * _ca160) / total
+              _mx162 = c.cu_pct
+              _mn163 = if (_mx161 > _mx162) == true then _mx161 else _mx162
+              _mn164 = 100.0
+              c.pct = if (_mn163 < _mn164) == true then _mn163 else _mn164
+              u_arr[ci] = c
+              changed_u = true
+          if changed_u
+            self.kfd.insert kpid_upd u_arr
+        continue
+      if spare < 5.0
+        continue
+      _tmp165 = fn (p:i32)
+        ((self.statics.get p).map (fn (st) = st.start)) ?? 0
+      _tmp166 = fn (_cp0)
+        mut u = _cp0.1
+        u.any (fn (c) = (c.pdev == pdev) and (c.queues > 0))
+      _call167 = self.kfd.filter fn (_cp0)
+        mut u = _cp0.1
+        u.any (fn (c) = (c.pdev == pdev) and (c.queues > 0))
+      mut holders: Array[i32] = _call167.map (fn (_cp0) = _cp0.0)
+      _mv176 = do
+        _ms168 = self.rocm_last.get pdev
+        mut _mf169 = false
+        mut _mres170: Option[(Option[i32], bool)] = None
+        if not _mf169
+          if (_ms168.is_some)
+            mut p = ((_ms168.unwrap)).0
+            mut st = ((_ms168.unwrap)).1
+            mut _sc172 = (holders.contains p)
+            if _sc172
+              _ca171 = do
+                mut p: i32 = p
+                ((self.statics.get p).map (fn (st) = st.start)) ?? 0
+              _sc172 = (_ca171 == st)
+            if (_sc172)
+              _mf169 = true
+              _mres170 = Some ((Some p, false))
+        if not _mf169
+          if (holders.length == 1)
+            _mf169 = true
+            _mres170 = Some ((Some holders[0], false))
+        if not _mf169
+          _mf169 = true
+          _tmp174 = fn (p:i32)
+            _ca173 = do
+              mut p: i32 = p
+              ((self.statics.get p).map (fn (st) = st.start)) ?? 0
+            _ca173
+          _call175 = holders.max_by_key fn (p)
+            _ca173 = do
+              mut p: i32 = p
+              ((self.statics.get p).map (fn (st) = st.start)) ?? 0
+            _ca173
+          _mres170 = Some ((_call175, true))
+        _mres170.unwrap
+      mut (who, guess) = _mv176
+      if let Some(wp) = who
+        if let Some(u_arr_in) = self.kfd.get wp
+          mut u_arr = u_arr_in
+          for ci in 0..u_arr.length
+            mut c = u_arr[ci]
+            if c.pdev == pdev
+              _mn180 = 100.0
+              c.pct = if (spare < _mn180) == true then spare else _mn180
+              c.idle = true
+              c.guess = guess
+              u_arr[ci] = c
+              self.kfd.insert wp u_arr
+              break
+
+  ## Busy % per engine per GPU from timed (fdinfo) work only.
+  def drm_engine_totals self -> Array[Array[f64]]
+    mut t = [[0.0; 5]; self.gpu_order.length]
+    for uses in self.gpu_uses.values
+      for u in uses
+        if let Some(_ifb181) = self.gpu_order.position (fn (d) = d == u.pdev)
+          mut i = _ifb181
+          for e in 0..5
+            _mn182 = t[i][e] + u.engines[e]
+            _mn183 = 100.0
+            t[i][e] = if (_mn182 < _mn183) == true then _mn182 else _mn183
+    t
+
+  ## The processes holding ROCm compute queues on a GPU, busiest first:
+  ## name, user, estimated busy %, VRAM.
+  pub def rocm_on self pdev:String -> json.Json
+    mut list: Array[(String, String, i32, f64, u64, bool, bool)] = []
+    _dmap184 = self.kfd
+    for _dk185 in _dmap184.keys
+      mut pid = _dk185
+      mut uses = _dmap184[_dk185]
+      _le186 = self.procs.get pid
+      if _le186.is_none
+        continue
+      mut p = (_le186.unwrap)
+      for c in uses.filter (fn (c) = (c.pdev == pdev) and (c.queues > 0))
+        list.push (display_name p, self.user p.uid, pid, c.pct, c.vram, c.idle, c.guess)
+    _tmp188 = fn (a, b)
+      _ord187 = (Some (if (b.3 < a.3) == true then -1 else (if (b.3 > a.3) == true then 1 else 0))) ?? 0
+      if (_ord187 != 0) == true then _ord187 else (if (b.4 < a.4) == true then -1 else (if (b.4 > a.4) == true then 1 else 0))
+    list.sort_by fn (a, b)
+      _ord187 = (Some (if (b.3 < a.3) == true then -1 else (if (b.3 > a.3) == true then 1 else 0))) ?? 0
+      if (_ord187 != 0) == true then _ord187 else (if (b.4 < a.4) == true then -1 else (if (b.4 > a.4) == true then 1 else 0))
+    list.map (fn (_cp0) = Dict { "name": _cp0.0, "user": _cp0.1, "pid": _cp0.2, "pct": _cp0.3, "vram": (trunc_i64 _cp0.4) as f64, "idle": _cp0.5, "guess": _cp0.6 })
+
+  ## Engine busy % per GPU (summed over processes), in gpu_order.
+  pub def gpu_engine_totals self -> Array[Array[f64]]
+    mut t = [[0.0; 5]; self.gpu_order.length]
+    for uses in self.gpu_uses.values
+      for u in uses
+        if let Some(_ifb189) = self.gpu_order.position (fn (d) = d == u.pdev)
+          mut i = _ifb189
+          for e in 0..5
+            _mn190 = t[i][e] + u.engines[e]
+            _mn191 = 100.0
+            t[i][e] = if (_mn190 < _mn191) == true then _mn190 else _mn191
+    for uses in self.kfd.values
+      for c in uses
+        if let Some(_ifb192) = self.gpu_order.position (fn (d) = d == c.pdev)
+          mut i = _ifb192
+          _mn193 = t[i][1] + c.pct
+          _mn194 = 100.0
+          t[i][1] = if (_mn193 < _mn194) == true then _mn193 else _mn194
+    t
+
+  def visible self p:Proc -> bool
+    self.show_kernel or (not p.kernel)
+
+  def matches self p:Proc names:Dict[String, containers.Container] -> bool
+    if self.filter.is_empty
+      return true
+    mut f = self.filter.to_lower
+    ((((p.cmd.to_lower.contains f) or (p.name.to_lower.contains f)) or ("${p.pid}" == f)) or ((self.user p.uid).to_lower.contains f)) or (((p.container.and_then (fn (id) = names.get id)).map (fn (c) = c.name.to_lower.contains f)) ?? false)
+
+  ## Bucketed value for "live" sort keys: coarse log-scale buckets on a
+  ## smoothed value, so processes only change places when they differ by a
+  ## real margin. None for static keys (pid, user, command...).
+  def bucket self p:Proc -> Option[i64]
+    _mv200 = do
+      _m195 = self.sort_key
+      match _m195
+        "cpu" -> (p.cpu_avg, 0.5)
+        "mem" -> ((trunc_i64 p.res) as f64, 4.0 * 1048576.0)
+        "res" -> ((trunc_i64 p.res) as f64, 4.0 * 1048576.0)
+        "virt" -> ((trunc_i64 p.virt) as f64, 16.0 * 1048576.0)
+        "shr" -> ((trunc_i64 p.shr) as f64, 4.0 * 1048576.0)
+        "time" -> (((trunc_i64 p.ticks) as f64) / self.clk_tck, 1.0)
+        "gpu" -> (p.gpu, 0.5)
+        "vram" -> ((trunc_i64 p.vram) as f64, 4.0 * 1048576.0)
+        "ior" ->
+          _mx196 = p.io_r
+          _mx197 = 0.0
+          (if (_mx196 > _mx197) == true then _mx196 else _mx197, 16.0 * 1024.0)
+        "net" -> (self.net_of p, 4.0 * 1024.0)
+        "iow" ->
+          _mx198 = p.io_w
+          _mx199 = 0.0
+          (if (_mx198 > _mx199) == true then _mx198 else _mx199, 16.0 * 1024.0)
+        _ -> return None
+    mut (v, floor) = _mv200
+    Some (if (v < floor) == true then 0 else (1 + ((trunc_i32 ((math_log (v / floor)) / (math_log 1.35))) as i64)))
+
+  ## Orders siblings. Live keys keep the previous on-screen order inside a
+  ## bucket (and entirely while frozen); new processes go last.
+  ##
+  ## Sorting uses small precomputed key tuples instead of copying whole
+  ## `Proc` structs inside the comparator: the old comparator copied two
+  ## Procs (each with strings and arrays) on every comparison, allocating
+  ## tens of MB of churn per sample in a process tree.
+  def sort_num_key self p:Proc key:String -> f64
+    match key
+      "pid" -> (p.pid as f64)
+      "pri" -> (p.pri as f64)
+      "ni" -> (p.ni as f64)
+      "virt" -> ((trunc_i64 p.virt) as f64)
+      "res" -> ((trunc_i64 p.res) as f64)
+      "mem" -> ((trunc_i64 p.res) as f64)
+      "shr" -> ((trunc_i64 p.shr) as f64)
+      "time" -> ((trunc_i64 p.ticks) as f64)
+      "threads" -> (p.threads as f64)
+      "gpu" -> p.gpu
+      "vram" -> ((trunc_i64 p.vram) as f64)
+      "ior" -> p.io_r
+      "iow" -> p.io_w
+      "net" -> self.net_of p
+      _ -> p.cpu
+
+  def sort_str_key self p:Proc key:String -> String
+    match key
+      "user" -> self.user p.uid
+      "state" -> p.state
+      "command" -> p.cmd
+      "container" -> (p.container ?? "")
+      _ -> ""
+
+  def order_pids self inout pids:Array[i32] -> ()
+    if pids.length < 2
+      return ()
+    mut ranks = self.prev_rank
+    mut live = ((pids.first.and_then (fn (p) = self.procs.get p)).map (fn (p) = (self.bucket p).is_some)) ?? false
+    if (ranks.is_empty) or ((not live) and (not self.frozen))
+      self.sort_pids pids
+      return ()
+    if self.frozen
+      mut items: Array[(i64, i32)] = []
+      for p in pids
+        items.push ((ranks.get p) ?? 9223372036854775807, p)
+      items.sort_by (fn (a, b) = if a.0 < b.0 then -1 else (if a.0 > b.0 then 1 else (if a.1 < b.1 then -1 else (if a.1 > b.1 then 1 else 0))))
+      for i in 0..pids.length
+        pids[i] = items[i].1
+      return ()
+    mut desc = self.sort_desc
+    mut items2: Array[(i64, i64, i32)] = []
+    for p in pids
+      mut b = (self.bucket (self.procs[p])) ?? 0
+      if desc
+        b = -b
+      items2.push (b, (ranks.get p) ?? 9223372036854775807, p)
+    items2.sort_by (fn (a, b) = if a.0 < b.0 then -1 else (if a.0 > b.0 then 1 else (if a.1 < b.1 then -1 else (if a.1 > b.1 then 1 else (if a.2 < b.2 then -1 else (if a.2 > b.2 then 1 else 0))))))
+    for i in 0..pids.length
+      pids[i] = items2[i].2
+
+  def sort_pids self inout pids:Array[i32] -> ()
+    if pids.length < 2
+      return ()
+    key = self.sort_key
+    desc = self.sort_desc
+    if key == "user" or key == "state" or key == "command" or key == "container"
+      mut sitems: Array[(String, i32)] = []
+      for pid in pids
+        sitems.push (self.sort_str_key (self.procs[pid]) key, pid)
+      sitems.sort_by (fn (a, b) = if (if desc then a.0 > b.0 else a.0 < b.0) then -1 else (if (if desc then a.0 < b.0 else a.0 > b.0) then 1 else (if a.1 < b.1 then -1 else (if a.1 > b.1 then 1 else 0))))
+      for i in 0..pids.length
+        pids[i] = sitems[i].1
+    else
+      mut nitems: Array[(f64, i32)] = []
+      for pid in pids
+        mut v = self.sort_num_key (self.procs[pid]) key
+        if desc
+          v = -v
+        nitems.push (v, pid)
+      nitems.sort_by (fn (a, b) = if a.0 < b.0 then -1 else (if a.0 > b.0 then 1 else (if a.1 < b.1 then -1 else (if a.1 > b.1 then 1 else 0))))
+      for i in 0..pids.length
+        pids[i] = nitems[i].1
+
+  ## (rx, tx) bytes/s for a row; -1 when unknown (no root access).
+  def net_rates self p:Proc container_root:bool -> (f64, f64)
+    if (container_root and true)
+      if let Some(_ifb206) = p.container.and_then (fn (id) = self.cnet.get id)
+        mut v = _ifb206
+        return v
+    _mv210 = do
+      _ms207 = self.root
+      mut _mf208 = false
+      mut _mres209: Option[(f64, f64)] = None
+      if not _mf208
+        if (_ms207.is_some)
+          mut r = (_ms207.unwrap)
+          if (p.container.is_none)
+            _mf208 = true
+            _mres209 = Some ((r.net.get p.pid) ?? (0.0, 0.0))
+      if not _mf208
+        _mf208 = true
+        _mres209 = Some ((-1.0, -1.0))
+      _mres209.unwrap
+    _mv210
+
+  ## Network rate used for sorting: the process's own (root access), else
+  ## its container's.
+  def net_of self p:Proc -> f64
+    if let Some(_ifb211) = self.root.and_then (fn (r) = r.net.get p.pid)
+      mut v = _ifb211
+      return v.0 + v.1
+    ((p.container.and_then (fn (id) = self.cnet.get id)).map (fn (v) = v.0 + v.1)) ?? 0.0
+
+  def sort_pids self inout pids:Array[i32] -> ()
+    mut key = self.sort_key
+    mut procs = self.procs
+    _tmp215 = fn (a, b)
+      mut (pa, pb) = (procs[a], procs[b])
+      _mv212 = do
+        match key
+          "pid" -> if (pa.pid < pb.pid) == true then -1 else (if (pa.pid > pb.pid) == true then 1 else 0)
+          "user" -> if ((self.user pa.uid) < (self.user pb.uid)) == true then -1 else (if ((self.user pa.uid) > (self.user pb.uid)) == true then 1 else 0)
+          "pri" -> if (pa.pri < pb.pri) == true then -1 else (if (pa.pri > pb.pri) == true then 1 else 0)
+          "ni" -> if (pa.ni < pb.ni) == true then -1 else (if (pa.ni > pb.ni) == true then 1 else 0)
+          "virt" -> if (pa.virt < pb.virt) == true then -1 else (if (pa.virt > pb.virt) == true then 1 else 0)
+          "res" -> if (pa.res < pb.res) == true then -1 else (if (pa.res > pb.res) == true then 1 else 0)
+          "mem" -> if (pa.res < pb.res) == true then -1 else (if (pa.res > pb.res) == true then 1 else 0)
+          "shr" -> if (pa.shr < pb.shr) == true then -1 else (if (pa.shr > pb.shr) == true then 1 else 0)
+          "state" -> if (pa.state < pb.state) == true then -1 else (if (pa.state > pb.state) == true then 1 else 0)
+          "time" -> if (pa.ticks < pb.ticks) == true then -1 else (if (pa.ticks > pb.ticks) == true then 1 else 0)
+          "threads" -> if (pa.threads < pb.threads) == true then -1 else (if (pa.threads > pb.threads) == true then 1 else 0)
+          "command" -> if (pa.cmd < pb.cmd) == true then -1 else (if (pa.cmd > pb.cmd) == true then 1 else 0)
+          "container" -> if (pa.container < pb.container) == true then -1 else (if (pa.container > pb.container) == true then 1 else 0)
+          "gpu" -> (Some (if (pa.gpu < pb.gpu) == true then -1 else (if (pa.gpu > pb.gpu) == true then 1 else 0))) ?? 0
+          "vram" -> if (pa.vram < pb.vram) == true then -1 else (if (pa.vram > pb.vram) == true then 1 else 0)
+          "ior" -> (Some (if (pa.io_r < pb.io_r) == true then -1 else (if (pa.io_r > pb.io_r) == true then 1 else 0))) ?? 0
+          "net" -> (Some (if ((self.net_of pa) < (self.net_of pb)) == true then -1 else (if ((self.net_of pa) > (self.net_of pb)) == true then 1 else 0))) ?? 0
+          "iow" -> (Some (if (pa.io_w < pb.io_w) == true then -1 else (if (pa.io_w > pb.io_w) == true then 1 else 0))) ?? 0
+          _ -> (Some (if (pa.cpu < pb.cpu) == true then -1 else (if (pa.cpu > pb.cpu) == true then 1 else 0))) ?? 0
+      mut ord = _mv212
+      mut ord = if (self.sort_desc) == true then ord.reverse else ord
+      _ord213 = ord
+      _tv214 = if (_ord213 != 0) == true then _ord213 else (if (pa.pid < pb.pid) == true then -1 else (if (pa.pid > pb.pid) == true then 1 else 0))
+      _tv214
+    pids.sort_by fn (a, b)
+      mut (pa, pb) = (procs[a], procs[b])
+      _mv212 = do
+        match key
+          "pid" -> if (pa.pid < pb.pid) == true then -1 else (if (pa.pid > pb.pid) == true then 1 else 0)
+          "user" -> if ((self.user pa.uid) < (self.user pb.uid)) == true then -1 else (if ((self.user pa.uid) > (self.user pb.uid)) == true then 1 else 0)
+          "pri" -> if (pa.pri < pb.pri) == true then -1 else (if (pa.pri > pb.pri) == true then 1 else 0)
+          "ni" -> if (pa.ni < pb.ni) == true then -1 else (if (pa.ni > pb.ni) == true then 1 else 0)
+          "virt" -> if (pa.virt < pb.virt) == true then -1 else (if (pa.virt > pb.virt) == true then 1 else 0)
+          "res" -> if (pa.res < pb.res) == true then -1 else (if (pa.res > pb.res) == true then 1 else 0)
+          "mem" -> if (pa.res < pb.res) == true then -1 else (if (pa.res > pb.res) == true then 1 else 0)
+          "shr" -> if (pa.shr < pb.shr) == true then -1 else (if (pa.shr > pb.shr) == true then 1 else 0)
+          "state" -> if (pa.state < pb.state) == true then -1 else (if (pa.state > pb.state) == true then 1 else 0)
+          "time" -> if (pa.ticks < pb.ticks) == true then -1 else (if (pa.ticks > pb.ticks) == true then 1 else 0)
+          "threads" -> if (pa.threads < pb.threads) == true then -1 else (if (pa.threads > pb.threads) == true then 1 else 0)
+          "command" -> if (pa.cmd < pb.cmd) == true then -1 else (if (pa.cmd > pb.cmd) == true then 1 else 0)
+          "container" -> if (pa.container < pb.container) == true then -1 else (if (pa.container > pb.container) == true then 1 else 0)
+          "gpu" -> (Some (if (pa.gpu < pb.gpu) == true then -1 else (if (pa.gpu > pb.gpu) == true then 1 else 0))) ?? 0
+          "vram" -> if (pa.vram < pb.vram) == true then -1 else (if (pa.vram > pb.vram) == true then 1 else 0)
+          "ior" -> (Some (if (pa.io_r < pb.io_r) == true then -1 else (if (pa.io_r > pb.io_r) == true then 1 else 0))) ?? 0
+          "net" -> (Some (if ((self.net_of pa) < (self.net_of pb)) == true then -1 else (if ((self.net_of pa) > (self.net_of pb)) == true then 1 else 0))) ?? 0
+          "iow" -> (Some (if (pa.io_w < pb.io_w) == true then -1 else (if (pa.io_w > pb.io_w) == true then 1 else 0))) ?? 0
+          _ -> (Some (if (pa.cpu < pb.cpu) == true then -1 else (if (pa.cpu > pb.cpu) == true then 1 else 0))) ?? 0
+      mut ord = _mv212
+      mut ord = if (self.sort_desc) == true then ord.reverse else ord
+      _ord213 = ord
+      _tv214 = if (_ord213 != 0) == true then _ord213 else (if (pa.pid < pb.pid) == true then -1 else (if (pa.pid > pb.pid) == true then 1 else 0))
+      _tv214
+
+  def row self p:Proc depth:i64 prefix:String has_children:bool names:Dict[String, containers.Container] -> json.Json
+    mut key = "p:${p.pid}"
+    mut shim = shim_container p
+    mut parent_is_shim = ((self.procs.get p.ppid).and_then shim_container).is_some_and (fn (id) = (Some id) == p.container)
+    mut container_root = shim.is_some or ((p.container.is_some and (not parent_is_shim)) and (((self.procs.get p.ppid).map (fn (pp) = pp.container != p.container)) ?? true))
+    mut badge_id = shim.or_else (fn () = p.container)
+    mut c = badge_id.and_then (fn (id) = names.get id)
+    _tmp219 = fn ()
+      _tmp218 = fn (id)
+        _mn216 = 12
+        _mn217 = id.length
+        "${id[:if (_mn216 < _mn217) == true then _mn216 else _mn217]}"
+      badge_id.map fn (id)
+        _mn216 = 12
+        _mn217 = id.length
+        "${id[:if (_mn216 < _mn217) == true then _mn216 else _mn217]}"
+    _call220 = (c.map (fn (c) = c.name)).or_else fn ()
+      _tmp218 = fn (id)
+        _mn216 = 12
+        _mn217 = id.length
+        "${id[:if (_mn216 < _mn217) == true then _mn216 else _mn217]}"
+      badge_id.map fn (id)
+        _mn216 = 12
+        _mn217 = id.length
+        "${id[:if (_mn216 < _mn217) == true then _mn216 else _mn217]}"
+    _ifv221 = do
+      if p.compute_idle and p.compute_guess
+        " ROCm idle?"
+      elif p.compute_idle
+        " ROCm idle"
+      elif p.compute_queues > 0
+        " ROCm"
+      else
+        ""
+    mut parts: Array[String] = []
+    parts.push "\"key\":${json.quote key}"
+    parts.push "\"pid\":${p.pid}"
+    parts.push "\"ppid\":${p.ppid}"
+    parts.push "\"depth\":$depth"
+    parts.push "\"prefix\":${json.quote prefix}"
+    parts.push "\"hasChildren\":$has_children"
+    parts.push "\"expanded\":${not (self.collapsed.contains key)}"
+    parts.push "\"group\":false"
+    parts.push "\"user\":${json.quote (self.user p.uid)}"
+    parts.push "\"uid\":${p.uid}"
+    parts.push "\"pri\":${p.pri}"
+    parts.push "\"ni\":${p.ni}"
+    parts.push "\"virt\":${(trunc_i64 p.virt) as f64}"
+    parts.push "\"res\":${(trunc_i64 p.res) as f64}"
+    parts.push "\"shr\":${(trunc_i64 p.shr) as f64}"
+    parts.push "\"state\":${json.quote p.state}"
+    parts.push "\"cpu\":${p.cpu}"
+    parts.push "\"mem\":${p.mem}"
+    parts.push "\"time\":${((trunc_i64 p.ticks) as f64) / self.clk_tck}"
+    parts.push "\"threads\":${p.threads}"
+    parts.push "\"container\":${json.quote (_call220 ?? "")}"
+    parts.push "\"engine\":${json.quote p.engine}"
+    parts.push "\"image\":${json.quote ((c.map (fn (c) = c.image)) ?? "")}"
+    parts.push "\"name\":${json.quote p.name}"
+    parts.push "\"exe\":${json.quote p.exe}"
+    parts.push "\"kernel\":${p.kernel}"
+    parts.push "\"count\":1"
+    parts.push "\"containerRoot\":$container_root"
+    parts.push "\"gpu\":${p.gpu}"
+    parts.push "\"vram\":${(trunc_i64 p.vram) as f64}"
+    parts.push "\"gtt\":${(trunc_i64 p.gtt) as f64}"
+    parts.push "\"gpus\":${json.quote p.gpus}"
+    ge = ((p.gpu_engines.map (fn (v) = "${_ben_fmt_float v 0}")).join "/") + _ifv221
+    parts.push "\"gpuEngines\":${json.quote ge}"
+    parts.push "\"computeQueues\":${p.compute_queues}"
+    parts.push "\"ioR\":${p.io_r}"
+    parts.push "\"ioW\":${p.io_w}"
+    parts.push "\"aggCount\":0"
+    nr = self.net_rates p container_root
+    parts.push "\"netRx\":${nr.0}"
+    parts.push "\"netTx\":${nr.1}"
+    parts.push "\"command\":${json.quote p.cmd}"
+    json.Json { raw: "{${parts.join ","}}", found: true, kind: "object" }
+
+  ## Depth-first walk emitting htop-style tree lines.
+  def walk self pid:i32 children:Dict[i32, Array[i32]] keep:Option[Set[i32]] depth:i64 lines:String last:bool inout out:Array[json.Json] names:Dict[String, containers.Container] -> ()
+    _tmp224 = fn (v)
+      _tmp222 = fn (c)
+        (keep.map (fn (k) = k.contains c)) ?? true
+      _call223 = v.filter fn (c)
+        (keep.map (fn (k) = k.contains c)) ?? true
+      _call223
+    _call225 = (children.get pid).map fn (v)
+      _tmp222 = fn (c)
+        (keep.map (fn (k) = k.contains c)) ?? true
+      _call223 = v.filter fn (c)
+        (keep.map (fn (k) = k.contains c)) ?? true
+      _call223
+    mut kids: Array[i32] = _call225 ?? []
+    _ifv228 = do
+      if depth == 0
+        ""
+      else
+        _fmt227 = if (last) == true then "└─ " else "├─ "
+        "$lines$_fmt227"
+    mut prefix = _ifv228
+    mut row = self.row self.procs[pid] depth prefix (not kids.is_empty) names
+    if self.collapsed.contains "p:$pid"
+      if not kids.is_empty
+        self.aggregate_into row pid children keep
+      out.push row
+      return ()
+    out.push row
+    _ifv231 = do
+      if depth == 0
+        ""
+      else
+        _fmt230 = if (last) == true then "   " else "│  "
+        "$lines$_fmt230"
+    mut next_lines = _ifv231
+    for _for232 in kids.enumerate
+      mut i = _for232.0
+      mut k = _for232.1
+      self.walk k children keep (depth + 1) next_lines ((i + 1) == kids.length) out names
+
+  ## Sums the usage of `pid` and every descendant into its row.
+  def aggregate_into self inout row:json.Json pid:i32 children:Dict[i32, Array[i32]] keep:Option[Set[i32]] -> ()
+    mut (cpu, mem, res, gpu, vram) = (0.0, 0.0, 0, 0.0, 0)
+    mut (ior, iow, rx, tx, n) = (0.0, 0.0, 0.0, 0.0, 0)
+    mut (any_io, any_net) = (false, false)
+    mut stack = [pid]
+    while let Some(p) = stack.pop
+      _le233 = self.procs.get p
+      if _le233.is_none
+        continue
+      mut x = (_le233.unwrap)
+      n += 1
+      cpu += x.cpu
+      mem += x.mem
+      res += x.res
+      _mn234 = gpu + x.gpu
+      _mn235 = 100.0
+      gpu = if (_mn234 < _mn235) == true then _mn234 else _mn235
+      vram += x.vram
+      if x.io_r >= 0.0
+        any_io = true
+        ior += x.io_r
+        _mx236 = x.io_w
+        _mx237 = 0.0
+        iow += if (_mx236 > _mx237) == true then _mx236 else _mx237
+      mut (r, t) = self.net_rates x false
+      if r >= 0.0
+        any_net = true
+        rx += r
+        tx += t
+      if let Some(_ifb238) = children.get p
+        mut k = _ifb238
+        _tmp239 = fn (c)
+          (keep.map (fn (s) = s.contains c)) ?? true
+        _call240 = k.filter fn (c)
+          (keep.map (fn (s) = s.contains c)) ?? true
+        stack.extend _call240
+    row["cpu"] = cpu
+    row["mem"] = mem
+    row["res"] = (trunc_i64 res) as f64
+    row["gpu"] = gpu
+    row["vram"] = (trunc_i64 vram) as f64
+    if (any_io and true)
+      row["ioR"] = ior
+      row["ioW"] = iow
+    if (any_net and true)
+      row["netRx"] = rx
+      row["netTx"] = tx
+    row["aggCount"] = n
+
+  ## Builds a forest out of `pids` (parents outside the set make roots).
+  def forest self pids:Array[i32] -> (Array[i32], Dict[i32, Array[i32]])
+    mut set: Set[i32] = pids
+    mut children: Dict[i32, Array[i32]] = Dict {}
+    mut roots = []
+    for pid in pids
+      mut pp = self.procs[pid].ppid
+      if (pp != pid) and (set.contains pp)
+        (children.entry pp).or_default.push pid
+      else
+        roots.push pid
+    for k_pp in children.keys
+      mut v = children[k_pp]
+      self.order_pids v
+      children.insert k_pp v
+    self.order_pids roots
+    (roots, children)
+
+  ## Matching processes plus every ancestor, so a filtered tree keeps its shape.
+  def keep_set self pids:Array[i32] names:Dict[String, containers.Container] -> Option[Set[i32]]
+    if self.filter.is_empty
+      return None
+    _emp_kp: Array[i32] = []
+    mut keep: Set[i32] = _emp_kp
+    for pid in pids
+      if self.matches self.procs[pid] names
+        mut cur = pid
+        while keep.insert cur
+          _m241 = self.procs.get cur
+          mut _mf242 = false
+          if not _mf242
+            if (_m241.is_some)
+              mut p = (_m241.unwrap)
+              if ((p.ppid != cur) and (self.procs.contains_key p.ppid))
+                _mf242 = true
+                cur = p.ppid
+          if not _mf242
+            _mf242 = true
+            break
+    Some keep
+
+  ## The focused process and all its descendants.
+  def subtree self root:i32 -> Set[i32]
+    mut children: Dict[i32, Array[i32]] = Dict {}
+    for p in self.procs.values
+      if p.ppid != p.pid
+        (children.entry p.ppid).or_default.push p.pid
+    _emp_st: Array[i32] = []
+    mut set: Set[i32] = _emp_st
+    mut stack = [root]
+    while let Some(pid) = stack.pop
+      if set.insert pid
+        if let Some(_ifb243) = children.get pid
+          mut c = _ifb243
+          stack.extend c
+    set
+
+  pub def rows self -> Array[json.Json]
+    mut names = self.names.get
+    mut pids: Array[i32] = (self.procs.values.filter (fn (p) = self.visible p)).map (fn (p) = p.pid)
+    if let Some(_ifb244) = self.focus.filter (fn (f) = self.procs.contains_key f)
+      mut f = _ifb244
+      mut keep = self.subtree f
+      pids.retain (fn (p) = keep.contains p)
+    mut out = []
+    _m245 = self.view
+    match _m245
+      View.Flat ->
+        pids.retain (fn (p) = self.matches self.procs[p] names)
+        if self.view == View.Gpu
+          pids.retain (fn (p) = not self.procs[p].gpus.is_empty)
+        self.order_pids pids
+        for pid in pids
+          out.push (self.row self.procs[pid] 0 "" false names)
+      View.Gpu ->
+        pids.retain (fn (p) = self.matches self.procs[p] names)
+        if self.view == View.Gpu
+          pids.retain (fn (p) = not self.procs[p].gpus.is_empty)
+        self.order_pids pids
+        for pid in pids
+          out.push (self.row self.procs[pid] 0 "" false names)
+      View.Tree ->
+        mut keep = self.keep_set pids names
+        mut (roots, children) = self.forest pids
+        _tmp246 = fn (r)
+          (keep.map (fn (k) = k.contains r)) ?? true
+        _call247 = roots.filter fn (r)
+          (keep.map (fn (k) = k.contains r)) ?? true
+        for r in _call247
+          self.walk r children keep 0 "" true out names
+      View.Containers ->
+        mut keep = self.keep_set pids names
+        mut groups: Dict[Option[String], Array[i32]] = Dict {}
+        for pid in pids
+          (groups.entry self.procs[pid].container).or_default.push pid
+        mut order: Array[Option[String]] = groups.keys
+        _tmp249 = fn (g:Option[String])
+          mut _fold248 = (0.0, 0.0, 0)
+          for p in groups[g]
+            mut _cp0 = _fold248
+            mut c = _cp0.0
+            mut m = _cp0.1
+            mut r = _cp0.2
+            mut p = self.procs[p]
+            _fold248 = (c + p.cpu, m + p.mem, r + p.res)
+          _fold248
+        _tmp256 = fn (a, b)
+          _m250 = (a.is_none, b.is_none)
+          mut _mf251 = false
+          if not _mf251
+            if ((_m250.0 == true) and (_m250.1 == false))
+              _mf251 = true
+              return 1
+          if not _mf251
+            if ((_m250.0 == false) and (_m250.1 == true))
+              _mf251 = true
+              return -1
+          if not _mf251
+            _mf251 = true
+            ()
+          _ca253 = do
+            mut g: Option[String] = a
+            mut _fold252 = (0.0, 0.0, 0)
+            for p in groups[g]
+              mut _cp0 = _fold252
+              mut c = _cp0.0
+              mut m = _cp0.1
+              mut r = _cp0.2
+              mut p = self.procs[p]
+              _fold252 = (c + p.cpu, m + p.mem, r + p.res)
+            _fold252
+          mut (ca, ma, _) = _ca253
+          _ca255 = do
+            mut g: Option[String] = b
+            mut _fold254 = (0.0, 0.0, 0)
+            for p in groups[g]
+              mut _cp0 = _fold254
+              mut c = _cp0.0
+              mut m = _cp0.1
+              mut r = _cp0.2
+              mut p = self.procs[p]
+              _fold254 = (c + p.cpu, m + p.mem, r + p.res)
+            _fold254
+          mut (cb, mb, _) = _ca255
+          mut ord = if ((self.sort_key == "mem") or (self.sort_key == "res")) == true then (Some (if (ma < mb) == true then -1 else (if (ma > mb) == true then 1 else 0))) else (Some (if (ca < cb) == true then -1 else (if (ca > cb) == true then 1 else 0)))
+          mut ord = ord ?? 0
+          if self.sort_desc
+            ord.reverse
+          else
+            ord
+        order.sort_by fn (a, b)
+          _m250 = (a.is_none, b.is_none)
+          mut _mf251 = false
+          if not _mf251
+            if ((_m250.0 == true) and (_m250.1 == false))
+              _mf251 = true
+              return 1
+          if not _mf251
+            if ((_m250.0 == false) and (_m250.1 == true))
+              _mf251 = true
+              return -1
+          if not _mf251
+            _mf251 = true
+            ()
+          _ca253 = do
+            mut g: Option[String] = a
+            mut _fold252 = (0.0, 0.0, 0)
+            for p in groups[g]
+              mut _cp0 = _fold252
+              mut c = _cp0.0
+              mut m = _cp0.1
+              mut r = _cp0.2
+              mut p = self.procs[p]
+              _fold252 = (c + p.cpu, m + p.mem, r + p.res)
+            _fold252
+          mut (ca, ma, _) = _ca253
+          _ca255 = do
+            mut g: Option[String] = b
+            mut _fold254 = (0.0, 0.0, 0)
+            for p in groups[g]
+              mut _cp0 = _fold254
+              mut c = _cp0.0
+              mut m = _cp0.1
+              mut r = _cp0.2
+              mut p = self.procs[p]
+              _fold254 = (c + p.cpu, m + p.mem, r + p.res)
+            _fold254
+          mut (cb, mb, _) = _ca255
+          mut ord = if ((self.sort_key == "mem") or (self.sort_key == "res")) == true then (Some (if (ma < mb) == true then -1 else (if (ma > mb) == true then 1 else 0))) else (Some (if (ca < cb) == true then -1 else (if (ca > cb) == true then 1 else 0)))
+          mut ord = ord ?? 0
+          if self.sort_desc
+            ord.reverse
+          else
+            ord
+        for g in order
+          _tmp257 = fn (p)
+            (keep.map (fn (k) = k.contains p)) ?? true
+          _call258 = groups[g].filter fn (p)
+            (keep.map (fn (k) = k.contains p)) ?? true
+          mut members: Array[i32] = _call258
+          if members.is_empty
+            continue
+          _ca260 = do
+            mut g: Option[String] = g
+            mut _fold259 = (0.0, 0.0, 0)
+            for p in groups[g]
+              mut _cp0 = _fold259
+              mut c = _cp0.0
+              mut m = _cp0.1
+              mut r = _cp0.2
+              mut p = self.procs[p]
+              _fold259 = (c + p.cpu, m + p.mem, r + p.res)
+            _fold259
+          mut (cpu, mem, res) = _ca260
+          _fmt261 = g.as_deref ?? "host"
+          mut key = "c:$_fmt261"
+          mut c = g.and_then (fn (id) = names.get id)
+          _mv265 = do
+            _ms262 = (g, c)
+            mut _mf263 = false
+            mut _mres264: Option[String] = None
+            if not _mf263
+              if ((_ms262.0.is_none))
+                _mf263 = true
+                _mres264 = Some ("Host")
+            if not _mf263
+              if ((_ms262.0.is_some) and (_ms262.1.is_some))
+                mut c = (_ms262.1.unwrap)
+                _mf263 = true
+                _mres264 = Some (c.name)
+            if not _mf263
+              if ((_ms262.0.is_some) and (_ms262.1.is_none))
+                mut id = (_ms262.0.unwrap)
+                _mf263 = true
+                _mres264 = Some ("${id[:12]}")
+            _mres264.unwrap
+          mut title = _mv265
+          _tmp266 = fn (_)
+            groups[g].first.map (fn (p) = "${self.procs[p].engine}")
+          _call267 = g.and_then fn (_)
+            groups[g].first.map (fn (p) = "${self.procs[p].engine}")
+          mut engine = _call267
+          _tmp270 = fn (p)
+            _mx268 = self.procs[p].io_r
+            _mx269 = 0.0
+            if (_mx268 > _mx269) == true then _mx268 else _mx269
+          _call271 = members.map fn (p)
+            _mx268 = self.procs[p].io_r
+            _mx269 = 0.0
+            if (_mx268 > _mx269) == true then _mx268 else _mx269
+          _tmp274 = fn (p)
+            _mx272 = self.procs[p].io_w
+            _mx273 = 0.0
+            if (_mx272 > _mx273) == true then _mx272 else _mx273
+          _call275 = members.map fn (p)
+            _mx272 = self.procs[p].io_w
+            _mx273 = 0.0
+            if (_mx272 > _mx273) == true then _mx272 else _mx273
+          out.push (Dict { "key": key, "pid": 0, "ppid": 0, "depth": 0, "prefix": "", "hasChildren": true, "expanded": not (self.collapsed.contains key), "group": true, "user": "", "uid": -1, "pri": 0, "ni": 0, "virt": 0.0, "res": (trunc_i64 res) as f64, "shr": 0.0, "state": "", "cpu": cpu, "mem": mem, "time": 0.0, "threads": 0, "container": title, "engine": engine ?? "", "image": (c.map (fn (c) = c.image)) ?? "", "name": title, "kernel": false, "count": members.length, "exe": "", "containerRoot": false, "gpu": (members.map (fn (p) = self.procs[p].gpu)).fold 0.0 f64.max, "vram": (trunc_i64 (members.map (fn (p) = self.procs[p].vram)).sum) as f64, "gtt": 0.0, "gpus": "", "gpuEngines": "", "ioR": _call271.sum, "ioW": _call275.sum, "netRx": ((g.and_then (fn (id) = self.cnet.get id)).map (fn (v) = v.0)) ?? -1.0, "netTx": ((g.and_then (fn (id) = self.cnet.get id)).map (fn (v) = v.1)) ?? -1.0, "aggCount": 0, "command": (c.map (fn (c) = "${c.image}  ·  ${c.status}")) ?? "processes outside any container" })
+          if self.collapsed.contains key
+            continue
+          mut (roots, children) = self.forest members
+          for _for276 in roots.enumerate
+            mut i = _for276.0
+            mut r = _for276.1
+            self.walk r children keep 1 "" ((i + 1) == roots.length) out names
+    mut ranks = self.prev_rank
+    ranks.clear
+    for _for277 in out.enumerate
+      mut i = _for277.0
+      mut r = _for277.1
+      if let Some(_ifb278) = r["pid"].as_i64.filter (fn (p) = p > 0)
+        mut pid = _ifb278
+        ranks.insert (trunc_i32 pid) i
+    out
+
+  ## The top users of each resource, grouped by program name (so many
+  ## browser processes count as one entry), for the panel widget's
+  ## "who's using it" tooltips.
+  pub def top self -> json.Json
+    _tmp283 = fn (p:Proc, kind:String)
+      match kind
+        "cpu" ->
+          p.cpu
+        "mem" ->
+          (trunc_i64 p.res) as f64
+        "gpu" ->
+          p.gpu
+        "vram" ->
+          (trunc_i64 p.vram) as f64
+        "disk" ->
+          _mx279 = p.io_r
+          _mx280 = 0.0
+          _mx281 = p.io_w
+          _mx282 = 0.0
+          (if (_mx279 > _mx280) == true then _mx279 else _mx280) + (if (_mx281 > _mx282) == true then _mx281 else _mx282)
+        _ ->
+          self.net_of p
+    mut out: json.Json = json.empty_obj
+    for kind in ["cpu", "mem", "gpu", "vram", "disk", "net"]
+      ## Keyed by display name + executable path, so two different programs
+      ## that share a name (the live arbor compositor and a temporary compiler
+      ## binary also called "arbor") are not merged into one row.
+      mut by_name: Dict[String, (f64, i64, String, String)] = Dict {}
+      if kind == "net"
+        mut names = self.names.get
+        _dmap284 = self.cnet
+        for _dk285 in _dmap284.keys
+          mut id = _dk285
+          mut rx = _dmap284[_dk285].0
+          mut tx = _dmap284[_dk285].1
+          if (rx + tx) > 0.0
+            mut n = ((names.get id).map (fn (c) = c.name)) ?? "${id[:12]}"
+            by_name.insert "⬢ $n" (rx + tx, 1, "⬢ $n", "")
+      for p in self.procs.values.filter (fn (p) = not p.kernel)
+        _ifv291 = do
+          if kind == "net"
+            if p.container.is_some
+              0.0
+            else
+              ((self.root.and_then (fn (r) = r.net.get p.pid)).map (fn (v) = v.0 + v.1)) ?? 0.0
+          else
+            _ca290 = do
+              mut p: Proc = p
+              mut kind: String = kind
+              match kind
+                "cpu" ->
+                  p.cpu
+                "mem" ->
+                  (trunc_i64 p.res) as f64
+                "gpu" ->
+                  p.gpu
+                "vram" ->
+                  (trunc_i64 p.vram) as f64
+                "disk" ->
+                  _mx286 = p.io_r
+                  _mx287 = 0.0
+                  _mx288 = p.io_w
+                  _mx289 = 0.0
+                  (if (_mx286 > _mx287) == true then _mx286 else _mx287) + (if (_mx288 > _mx289) == true then _mx288 else _mx289)
+                _ ->
+                  self.net_of p
+            _ca290
+        mut v = _ifv291
+        if v > 0.0
+          _ifv294 = do
+            if (kind == "gpu") and p.compute_idle
+              _fmt293 = if (p.compute_guess) == true then "?" else ""
+              "${display_name p} (idle ROCm queues$_fmt293)"
+            else
+              display_name p
+          mut name = _ifv294
+          mut key = name
+          if not p.exe.is_empty
+            key = "${name}\u{1}${p.exe}"
+          mut e = (by_name.get key) ?? (0.0, 0, name, p.exe)
+          e.0 += v
+          e.1 += 1
+          by_name.insert key e
+      _tmp295 = fn (_cp0)
+        mut n = (_cp0.1).2
+        mut v = (_cp0.1).0
+        mut c = (_cp0.1).1
+        (n, v, c, (_cp0.1).3)
+      _call296 = by_name.map fn (_cp0)
+        mut n = (_cp0.1).2
+        mut v = (_cp0.1).0
+        mut c = (_cp0.1).1
+        (n, v, c, (_cp0.1).3)
+      mut list: Array[(String, f64, i64, String)] = _call296
+      list.sort_by (fn (a, b) = (Some (if (b.1 < a.1) == true then -1 else (if (b.1 > a.1) == true then 1 else 0))) ?? 0)
+      list.truncate 5
+      ## Same display name from different executables: show the path so the
+      ## rows aren't identical (e.g. arbor the compositor vs arbor the
+      ## temporary compiler in /tmp).
+      mut dup_names: Dict[String, bool] = Dict {}
+      for a in list
+        for b in list
+          if (a.0 == b.0) and (a.3 != b.3) and (not a.3.is_empty) and (not b.3.is_empty)
+            dup_names.insert a.0 true
+      mut items_j: Array[json.Json] = list.map (fn (_cp0) = Dict { "name": (if (dup_names.contains_key _cp0.0) and (not _cp0.3.is_empty) then "${_cp0.0} (${_cp0.3})" else _cp0.0), "v": _cp0.1, "n": _cp0.2 })
+      out[kind] = items_j
+    mut compute: Dict[String, (u64, i64, String, String)] = Dict {}
+    for p in self.procs.values.filter (fn (p) = p.compute_queues > 0)
+      dn_c = display_name p
+      mut key_c = dn_c
+      if not p.exe.is_empty
+        key_c = "${dn_c}\u{1}${p.exe}"
+      mut e = (compute.get key_c) ?? (0, 0, dn_c, p.exe)
+      e.0 += p.vram
+      e.1 += 1
+      compute.insert key_c e
+    mut list: Array[(u64, i64, String, String)] = []
+    for ck in compute.keys
+      list.push compute[ck]
+    list.sort_by (fn (a, b) = if (b.0 < a.0) == true then -1 else (if (b.0 > a.0) == true then 1 else 0))
+    mut dup_c: Dict[String, bool] = Dict {}
+    for a in list
+      for b in list
+        if (a.2 == b.2) and (a.3 != b.3) and (not a.3.is_empty) and (not b.3.is_empty)
+          dup_c.insert a.2 true
+    mut _call298: Array[json.Json] = list.map fn (_cp0)
+      mut n = (if (dup_c.contains_key _cp0.2) and (not _cp0.3.is_empty) then "${_cp0.2} (${_cp0.3})" else _cp0.2)
+      mut v = _cp0.0
+      mut c = _cp0.1
+      Dict { "name": n, "v": (trunc_i64 v) as f64, "n": c }
+    out["gpuCompute"] = _call298
+    out
+
+  pub def summary self -> json.Json
+    mut tasks = (self.procs.values.filter (fn (p) = not p.kernel)).length
+    mut kthreads = (self.procs.values.filter (fn (p) = p.kernel)).length
+    mut threads: u64 = (((self.procs.values.filter (fn (p) = not p.kernel)).map (fn (p) = p.threads)).sum) as u64
+    mut running = (self.procs.values.filter (fn (p) = p.state == "R")).length
+    mut containers = self.names.with_lock (fn (_mg299) = _mg299.len)
+    mut gpu_procs = (self.procs.values.filter (fn (p) = not p.gpus.is_empty)).length
+    _tmp300 = fn (p)
+      mut chain = []
+      mut cur = self.procs.get p.ppid
+      while let Some(a) = cur
+        chain.push (Dict { "pid": a.pid, "name": a.name })
+        if (a.ppid == a.pid) or (chain.length > 64)
+          break
+        cur = self.procs.get a.ppid
+      chain.reverse
+      Dict { "pid": p.pid, "name": p.name, "chain": chain, "count": (self.subtree p.pid).length }
+    _call301 = (self.focus.and_then (fn (f) = self.procs.get f)).map fn (p)
+      mut chain = []
+      mut cur = self.procs.get p.ppid
+      while let Some(a) = cur
+        chain.push (Dict { "pid": a.pid, "name": a.name })
+        if (a.ppid == a.pid) or (chain.length > 64)
+          break
+        cur = self.procs.get a.ppid
+      chain.reverse
+      Dict { "pid": p.pid, "name": p.name, "chain": chain, "count": (self.subtree p.pid).length }
+    mut focus = _call301
+    Dict { "tasks": tasks, "threads": threads, "kthreads": kthreads, "running": running, "containers": containers, "gpuProcs": gpu_procs, "focus": focus, "collapsed": self.collapsed.length }
+
+
+@test
+def test_readable_names -> ()
+  _ca302 = do
+    mut name: String = "metroid_gb_worl"
+    mut cmd: String = "/home/b/target/release/metroid_gb_world --x"
+    Proc { pid: 0, ppid: 0, uid: 0, name: name, cmd: cmd, exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
+  assert_eq (display_name _ca302) "metroid_gb_world"
+  _ca303 = do
+    mut name: String = ".plasmashell-wr"
+    mut cmd: String = "/nix/store/abc-plasma/bin/.plasmashell-wrapped"
+    Proc { pid: 0, ppid: 0, uid: 0, name: name, cmd: cmd, exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
+  assert_eq (display_name _ca303) "plasmashell"
+  _ca304 = do
+    mut name: String = "python3"
+    mut cmd: String = "/nix/store/x/bin/python3 -u /srv/whisperlive_server.py --port 9090"
+    Proc { pid: 0, ppid: 0, uid: 0, name: name, cmd: cmd, exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
+  assert_eq (display_name _ca304) "whisperlive_server.py"
+  _ca305 = do
+    mut name: String = "python3"
+    mut cmd: String = "python3 -m http.server"
+    Proc { pid: 0, ppid: 0, uid: 0, name: name, cmd: cmd, exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
+  assert_eq (display_name _ca305) "python3 http.server"
+  _ca306 = do
+    mut name: String = "python"
+    mut cmd: String = "python -u /nix/store/zsd35lbngm1hnknnbwa3nsfhw80sf03w-whisperlive_server.py"
+    Proc { pid: 0, ppid: 0, uid: 0, name: name, cmd: cmd, exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
+  assert_eq (display_name _ca306) "whisperlive_server.py"
+  _ca307 = do
+    mut name: String = "kworker/0:1"
+    mut cmd: String = "[kworker/0:1]"
+    Proc { pid: 0, ppid: 0, uid: 0, name: name, cmd: cmd, exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
+  assert_eq (display_name _ca307) "kworker/0:1"
+
+test "readable_names"
+  test_readable_names
+
+@test
+def test_shim_names_its_container -> ()
+  mut id = "862a21f8fde05ac0b2821943a17b68da2384f31204537d33e35ef260045f5248"
+  mut shim = Proc { pid: 0, ppid: 0, uid: 0, name: "containerd-shim", cmd: "/nix/store/k3rpz-docker-containerd-29.9.2/bin/containerd-shim-runc-v2 -namespace moby -id $id -address /var/run/docker/containerd/containerd.sock", exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
+  assert_eq (shim_container shim).as_deref (Some id)
+  mut other = Proc { pid: 0, ppid: 0, uid: 0, name: "dockerd", cmd: "dockerd -id x", exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
+  assert_eq (shim_container other) None
+
+test "shim_names_its_container"
+  test_shim_names_its_container
+

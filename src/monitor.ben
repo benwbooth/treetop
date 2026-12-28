@@ -1,873 +1,328 @@
-## Direct 1-to-1 port of treetop/src/monitor.rs
-## UI-facing Monitor controller wrapping Engine, Settings, Inspect, Actions,
-## Column layout/reorder/resize, Hold-mode row pinning, Process tagging,
-## Collapsible sections, SystemTray live SVG icon, and Root mode.
-import ui
+## Auto-ported from monitor.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+from json import Json
 import fs
-import string
-import core_engine
-import core_settings
-import core_actions
-import core_inspect
-import core_keys
-import core_processes
-import core_root
+import env
+import path
+import sync
+import command as command
+import layout as layout
+import columns
+import settings
+import keys
 import autostart
+from engine import pid_list
+from engine import Engine
+from layout import Histories
+from sync import AtomicBool
+from sync import Ordering
 
-struct Monitor
-  eng: Engine
-  cfg: Settings
-  snap: Snapshot
-  root_helper: RootHelperClient = RootHelperClient {}
-  filter_text: String = ""
-  filter_focused: bool = false
-  held: bool = false
-  show_help: bool = false
-  show_about: bool = false
-  selected_pid: i64 = 0
-  detail_pid: i64 = 0
-  detail_tab: String = "overview"
-  env_filter: String = ""
-  env_filter_focused: bool = false
-  detail: ProcDetail = ProcDetail { pid: 0 }
-  focus_pid: i64 = 0
-  collapsed_pids: Array[i64] = []
-  tagged_pids: Array[i64] = []
-  collapsed_sections: Array[String] = []
-  open_menu: String = ""
-  status_msg: String = ""
-  should_quit: bool = false
-  start_hidden: bool = false
-  hidden_mode: bool = false
-  persist_cfg: bool = true
-  autostart_on: bool = false
-  tray_icon_path: String = ""
-  tray_widget_in_panel: bool = false
-  col_order: Array[String] = ["pid", "user", "state", "ni", "cpu", "mem", "rss", "time", "io", "cmd"]
-  col_widths: Array[i64] = [66, 78, 18, 34, 60, 60, 74, 68, 86, 0]
-  hidden_cols: Array[String] = ["ni", "time"]
-
-def parse_csv_str csv:String -> Array[String]
-  mut out: Array[String] = []
-  for part in csv.split ","
-    t = part.trim
-    if not t.is_empty
-      out.push t
-  out
-
-def is_known_col order:Array[String] k:String -> bool
-  for c in order
-    if c == k and k != "cmd"
-      return true
-  false
-
-def parse_col_order raw:String default_order:Array[String] -> Array[String]
-  mut cleaned = raw.trim
-  if cleaned.starts_with "[" and cleaned.ends_with "]"
-    cleaned = cleaned[1:(cleaned.length - 1)]
-  mut out: Array[String] = []
-  for part in cleaned.split ","
-    mut t = part.trim
-    if t.starts_with "\"" and t.ends_with "\"" and t.length >= 2
-      t = t[1:(t.length - 1)]
-    if (is_known_col default_order t) or t == "cmd"
-      mut dup = false
-      for x in out
-        if x == t
-          dup = true
-          break
-      if not dup
-        out.push t
-  for d in default_order
-    mut found = false
-    for x in out
-      if x == d
-        found = true
-        break
-    if not found
-      out.push d
-  out
-
-def parse_col_widths raw:String order:Array[String] defaults:Array[i64] -> Array[i64]
-  mut out: Array[i64] = []
-  mut i: i64 = 0
-  while i < order.length
-    mut w: i64 = 66
-    if i < defaults.length
-      w = defaults[i]
-    out.push w
-    i += 1
-  mut cleaned = raw.trim
-  if cleaned.starts_with "{" and cleaned.ends_with "}"
-    cleaned = cleaned[1:(cleaned.length - 1)]
-  for pair in cleaned.split ","
-    colon = str_index_of pair ":"
-    if colon > 0
-      mut k = pair[0:colon].trim
-      if k.starts_with "\"" and k.ends_with "\"" and k.length >= 2
-        k = k[1:(k.length - 1)]
-      v = pair[(colon + 1):].trim.to_i64 ?? 0
-      if v >= 18 and v <= 220
-        mut j: i64 = 0
-        while j < order.length
-          if order[j] == k
-            out[j] = v
-            break
-          j += 1
-  out
-
-def format_col_widths order:Array[String] widths:Array[i64] -> String
-  mut parts: Array[String] = []
-  mut i: i64 = 0
-  while i < order.length and i < widths.length
-    if order[i] != "cmd" and widths[i] > 0
-      parts.push "\"${order[i]}\":${widths[i]}"
-    i += 1
-  "{${parts.join ","}}"
-
-def new -> Monitor
-  cfg = core_settings.load
-  mut eng = core_engine.new_engine
-  eng.load_hidden_gpus cfg.hidden_gpus
-  ## Prime baseline + short delta so first frame has real live CPU%/rate deltas
-  _ = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc cfg.filter_text cfg.show_kernel cfg.store_style 0 [] 4096
-  os_sleep_ms 120
-  snap = eng.sample_all cfg.view cfg.sort_key cfg.sort_desc cfg.filter_text cfg.show_kernel cfg.store_style 0 [] 4096
-  def_order = ["pid", "user", "state", "ni", "cpu", "mem", "rss", "time", "io", "cmd"]
-  def_widths = [66, 78, 18, 34, 60, 60, 74, 68, 86, 0]
-  init_order = parse_col_order cfg.column_order def_order
-  init_widths = parse_col_widths cfg.column_widths init_order def_widths
-  mut init_hidden: Array[String] = []
-  if not cfg.hidden_columns.is_empty
-    for hc in parse_csv_str cfg.hidden_columns
-      if is_known_col init_order hc
-        init_hidden.push hc
-  else
-    init_hidden = ["ni", "time"]
-  mut init_csecs = parse_csv_str cfg.collapsed_sections
-  mut init_sel: i64 = 0
-  if not snap.procs.is_empty
-    init_sel = snap.procs[0].pid
-  mut m = Monitor {
-    eng,
-    cfg,
-    snap,
-    filter_text: cfg.filter_text,
-    selected_pid: init_sel,
-    collapsed_sections: init_csecs,
-    persist_cfg: true,
-    autostart_on: autostart.enabled,
-    col_order: init_order,
-    col_widths: init_widths,
-    hidden_cols: init_hidden
-  }
-  m.tray_widget_in_panel = autostart.tray_widget_present
-  m
-
-def write_tray_svg m:Monitor -> String
-  rt = env.XDG_RUNTIME_DIR ?? ""
-  if rt.is_empty
-    return ""
-  dir = "$rt/treetop"
-  _ = fs.mkdir_p dir
-  p = "$dir/tray-ben.svg"
-  s = m.snap.sys
-  mut g_busy: i64 = 0
-  mut g_vram: i64 = 0
-  if not m.snap.gpus.is_empty
-    g_busy = m.snap.gpus[0].busy_pct
-    g_vram = m.snap.gpus[0].vram_pct
-  mut net_pct: i64 = ((m.snap.net.rx_bps + m.snap.net.tx_bps) * 100) / 10485760
-  if net_pct > 100
-    net_pct = 100
-  vals = [s.cpu_pct, s.mem_pct, g_busy, g_vram, net_pct]
-  cols = ["#43c96b", "#d6b23e", "#c06fd8", "#d070a8", "#4f8fe0"]
-  mut svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\">"
-  mut i: i64 = 0
-  while i < 5
-    x = i * 13
-    mut h = (vals[i] * 64) / 100
-    if h < 4
-      h = 4
-    if h > 64
-      h = 64
-    y = 64 - h
-    svg += "<rect x=\"$x\" y=\"0\" width=\"9\" height=\"64\" rx=\"2\" fill=\"#ffffff\" fill-opacity=\"0.15\"/>"
-    svg += "<rect x=\"$x\" y=\"$y\" width=\"9\" height=\"$h\" rx=\"2\" fill=\"${cols[i]}\"/>"
-    i += 1
-  svg += "</svg>"
-  _ = fs.write_text p svg
-  p
+## The QML-facing `Monitor` object, over `treetop_core::Engine`.
+## 
+## The engine samples on its own thread and hands each update here; it is
+## posted to the GUI thread through `updated(json)`, so the GUI thread never
+## touches /proc and only applies changed rows.
+pub struct Monitor
+  mut inner: MonitorRust
+  mut dirty: bool
+  mut emitted_signals: Array[String]
 
 impl Monitor
-  def save_cfg self -> ()
-    if self.persist_cfg
-      _ = self.cfg.save
+  pub def from_rust inner:MonitorRust -> Monitor
+    Monitor { inner, dirty: false, emitted_signals: [] }
+  pub def rust self -> MonitorRust = self.inner
+  pub def qt_thread self -> Monitor = self
+  pub def queue self cb:(inout Monitor -> ()) -> Result[(), String]
+    mut qtmp = self
+    cb qtmp
+    Ok ()
+  pub def engine self -> Engine = self.inner.engine
+  pub def palette self -> Mutex[Palette] = self.inner.palette
+  pub def latest self -> Mutex[Latest] = self.inner.latest
+  pub def poll_update self -> Option[String] = self.inner.updates.try_recv
+  pub def wait_update self timeout_ms:i64 -> Option[String] = self.inner.updates.recv_timeout timeout_ms
+  pub def poll_inspected self -> Option[Json] = self.inner.inspected_rx.try_recv
+  pub def poll_tray_icon self -> Option[String] = self.inner.tray_icon_rx.try_recv
+  ## A sample: system readings plus a row diff
+  ## `{count, changed: [[index, row], ...]}`.
+  pub def updated inout self json:String -> ()
+    self.emitted_signals.push "updated:${json}"
+    self.dirty = true
+  ## Result of inspect_as_root: {pid, environ, files} or {pid, error}.
+  pub def inspected inout self json:String -> ()
+    self.emitted_signals.push "inspected:${json}"
+    self.dirty = true
+  ## write_tray_icon finished: a file:// URL of the new icon.
+  pub def tray_icon_ready inout self url:String -> ()
+    self.emitted_signals.push "tray_icon_ready:${url}"
+    self.dirty = true
 
-  def refresh inout self -> ()
-    prev_procs = self.snap.procs
-    mut next_snap = self.eng.sample_all self.cfg.view self.cfg.sort_key self.cfg.sort_desc self.filter_text self.cfg.show_kernel self.cfg.store_style self.focus_pid self.collapsed_pids 4096
-    if self.held and (not prev_procs.is_empty)
-      next_snap.procs = core_processes.hold_merge prev_procs next_snap.procs
-    self.snap = next_snap
-    if self.detail_pid > 0
-      mut det = core_inspect.inspect_pid self.detail_pid
-      if self.root_helper.active
-        det = self.root_helper.inspect_pid_merge self.detail_pid det
-      self.detail = det
-    self.tray_icon_path = write_tray_svg self
+## What the update thread needs to turn rows into rich text.
+struct Palette
+  dark: bool
+  text: String
 
-  def section_open self key:String -> bool
-    for s in self.collapsed_sections
-      if s == key
-        return false
-    true
+@derive(Default)
+struct Latest
+  snap: json.Json
+  hist: Histories
 
-  def toggle_section inout self key:String -> ()
-    mut next: Array[String] = []
-    mut found = false
-    for s in self.collapsed_sections
-      if s == key
-        found = true
-      else
-        next.push s
-    if not found
-      next.push key
-    self.collapsed_sections = next
-    self.cfg.collapsed_sections = next.join ","
-    self.save_cfg
+impl Latest
+  pub def default -> Latest
+    Latest
+      snap: json.Json.Null
+      hist: Histories.default_val
+  pub def default_val -> Latest = Latest.default
 
-  def is_tagged self pid:i64 -> bool
-    for tp in self.tagged_pids
-      if tp == pid
-        return true
-    false
+## The QML-facing object: a thin wrapper over the shared `Engine`.
+pub struct MonitorRust
+  engine: Engine
+  palette: Mutex[Palette]
+  latest: Mutex[Latest]
+  updates: Channel[String]
+  inspected_rx: Channel[Json]
+  tray_icon_rx: Channel[String]
 
-  def toggle_tag inout self pid:i64 -> ()
-    if pid <= 0
-      return ()
-    mut next: Array[i64] = []
-    mut found = false
-    for tp in self.tagged_pids
-      if tp == pid
-        found = true
-      else
-        next.push tp
-    if not found
-      next.push pid
-    self.tagged_pids = next
+impl MonitorRust
+  pub def default -> MonitorRust
+    MonitorRust { engine: Engine.new, palette: Mutex.new (Palette { dark: true, text: "#ffffff" }), latest: Mutex.new Latest.default_val, updates: make_chan[String] 64, inspected_rx: make_chan[Json] 16, tray_icon_rx: make_chan[String] 8 }
 
-  def selected_row_idx self -> i64
-    mut i: i64 = 0
-    while i < self.snap.procs.length
-      if self.snap.procs[i].pid == self.selected_pid
-        return i
-      i += 1
-    -1
+  pub def default_val -> MonitorRust = MonitorRust.default
 
-  def move_selection inout self delta:i64 -> ()
-    if self.snap.procs.is_empty
-      return ()
-    cur = self.selected_row_idx
-    mut nxt: i64 = 0
-    if cur < 0
-      if delta < 0
-        nxt = self.snap.procs.length - 1
-      else
-        nxt = 0
+def list s:String -> Array[String]
+  (((s.split ",").map (fn (_s) = _s.trim)).filter (fn (x) = not x.is_empty)).map (fn (_s) = "$_s")
+
+def join_str_arr v:Json -> String
+  mut parts: Array[String] = []
+  for x in v.items
+    parts.push (x.as_str ?? "")
+  parts.join "\u{1}"
+
+## Rows as the QML table takes them: cells and colours as \u{1} -joined
+## strings (one role each, cheap for ListModel), the command as rich text.
+def for_qml_row_raw row:Json p:Palette -> String
+  cells = join_str_arr row["cells"]
+  colors = join_str_arr row["colors"]
+  html = command.html (command.spans_from_json row["cmd"]) p.dark p.text
+  mut parts: Array[String] = []
+  for k in json.object_keys row.raw
+    if k == "cmd"
+      continue
+    elif k == "cells"
+      parts.push "\"cells\":${json.quote cells}"
+    elif k == "colors"
+      parts.push "\"colors\":${json.quote colors}"
     else
-      nxt = cur + delta
-    if nxt < 0
-      nxt = 0
-    if nxt >= self.snap.procs.length
-      nxt = self.snap.procs.length - 1
-    self.selected_pid = self.snap.procs[nxt].pid
+      v = row[k]
+      raw_v = if v.kind == "string" then (json.quote v.raw) else v.raw
+      parts.push "${json.quote k}:$raw_v"
+  parts.push "\"cmdHtml\":${json.quote html}"
+  "{${parts.join ","}}"
 
-  def toggle_collapsed inout self pid:i64 -> ()
-    mut next: Array[i64] = []
-    mut found = false
-    for cp in self.collapsed_pids
-      if cp == pid
-        found = true
-      else
-        next.push cp
-    if not found
-      next.push pid
-    self.collapsed_pids = next
-
-  def set_collapsed inout self pid:i64 want_collapsed:bool -> ()
-    mut next: Array[i64] = []
-    mut found = false
-    for cp in self.collapsed_pids
-      if cp == pid
-        found = true
-        if want_collapsed
-          next.push cp
-      else
-        next.push cp
-    if want_collapsed and (not found)
-      next.push pid
-    self.collapsed_pids = next
-
-  def set_sort inout self key:String -> ()
-    if self.cfg.sort_key == key
-      self.cfg.sort_desc = not self.cfg.sort_desc
+def replace_field_raw obj_raw:String target_key:String new_raw:String -> String
+  mut parts: Array[String] = []
+  mut replaced = false
+  for k in json.object_keys obj_raw
+    if k == target_key
+      parts.push "${json.quote k}:$new_raw"
+      replaced = true
     else
-      self.cfg.sort_key = key
-      self.cfg.sort_desc = true
-    self.save_cfg
-    self.refresh
+      v = (json.Json { raw: obj_raw, found: true, kind: "object" })[k]
+      raw_v = if v.kind == "string" then (json.quote v.raw) else v.raw
+      parts.push "${json.quote k}:$raw_v"
+  if not replaced
+    parts.push "${json.quote target_key}:$new_raw"
+  "{${parts.join ","}}"
 
-  def is_col_hidden self key:String -> bool
-    for hc in self.hidden_cols
-      if hc == key
-        return true
-    false
+impl Monitor
+  pub def initialize inout self -> ()
+    mut latest = self.latest
+    mut palette = self.palette
+    mut updates = self.inner.updates
+    self.engine.start fn (out_in)
+      mut out = out_in
+      (snap, rows_only) = columns.snap_update out
+      if not rows_only
+        mut l = latest.get
+        l.hist.push snap
+        l.snap = snap
+        latest.set l
+      mut out_raw = out.raw
+      rows_v = out["rows"]
+      if not rows_v.is_null
+        changed_v = rows_v["changed"]
+        if not changed_v.is_null
+          p = palette.get
+          mut new_changed: Array[String] = []
+          for pair in changed_v.items
+            ps = pair.items
+            if ps.length >= 2
+              new_changed.push "[${ps[0].raw},${for_qml_row_raw ps[1] p}]"
+          changed_raw = "[${new_changed.join ","}]"
+          rows_raw = replace_field_raw rows_v.raw "changed" changed_raw
+          out_raw = replace_field_raw out_raw "rows" rows_raw
+      _ = updates.try_send out_raw
+      true
 
-  def toggle_col_hidden inout self key:String -> ()
-    if key == "cmd"
+impl Monitor
+  pub def set_palette self dark:bool text:String -> ()
+    mut text = text
+    mut text = if (text.length == 9) == true then "#${text[3:]}" else text
+    mut p = self.palette.get
+    if (p.dark == dark) and (p.text == text)
       return ()
-    mut next: Array[String] = []
-    mut found = false
-    for hc in self.hidden_cols
-      if hc == key
-        found = true
-      else
-        next.push hc
-    if not found
-      next.push key
-    self.hidden_cols = next
-    self.cfg.hidden_columns = next.join ","
-    self.save_cfg
+    self.palette.set (Palette { dark: dark, text: text })
+    self.engine.resend
 
-  def reorder_col inout self key:String delta:i64 -> ()
-    if key == "cmd"
-      return ()
-    mut idx: i64 = -1
-    mut i: i64 = 0
-    while i < self.col_order.length
-      if self.col_order[i] == key
-        idx = i
-        break
-      i += 1
-    if idx < 0
-      return ()
-    nxt = idx + delta
-    if nxt < 0 or nxt >= self.col_order.length - 1
-      return ()
-    tmp_k = self.col_order[nxt]
-    tmp_w = self.col_widths[nxt]
-    self.col_order[nxt] = self.col_order[idx]
-    self.col_widths[nxt] = self.col_widths[idx]
-    self.col_order[idx] = tmp_k
-    self.col_widths[idx] = tmp_w
-    self.cfg.column_order = self.col_order.join ","
-    self.cfg.column_widths = format_col_widths self.col_order self.col_widths
-    self.save_cfg
+  pub def set_store_style self style:String -> ()
+    self.engine.set_store_style style
 
-  def resize_col inout self key:String delta:i64 -> ()
-    mut i: i64 = 0
-    while i < self.col_order.length
-      if self.col_order[i] == key
-        mut w = self.col_widths[i] + delta
-        if w < 18
-          w = 18
-        if w > 220
-          w = 220
-        self.col_widths[i] = w
-        self.cfg.column_widths = format_col_widths self.col_order self.col_widths
-        self.save_cfg
-        return ()
-      i += 1
+  pub def columns self -> String
+    json.stringify columns.table_json
 
-  def find_gpu_pdev self card_or_pdev:String -> String
-    for g in self.snap.gpus
-      if g.card == card_or_pdev or g.pdev == card_or_pdev
-        return g.pdev
-    ""
+  pub def pretty_command self cmd:String exe:String -> String
+    mut p = self.palette.get
+    mut lines = command.pretty cmd exe
+    mut html: Array[String] = lines.map (fn (l) = command.html l p.dark p.text)
+    _fmt11 = html.join "<br>"
+    "<span style='white-space:pre'>$_fmt11</span>"
 
-  def find_gpu_card self card_or_pdev:String -> String
-    for g in self.snap.gpus
-      if g.card == card_or_pdev or g.pdev == card_or_pdev
-        return g.card
-    card_or_pdev
+  pub def gpu_entries self hidden:String pinned:String -> Array[layout.GpuEntry]
+    mut l = self.latest.get
+    layout.gpus l.snap l.hist.gpu (list hidden) (list pinned)
 
-  def dispatch inout self act:String -> ()
-    if act.is_empty
-      return ()
-    if act == "popup:close"
-      self.open_menu = ""
-      return ()
-    if act == "menu:toggle_app"
-      if self.open_menu == "app"
-        self.open_menu = ""
-      else
-        self.open_menu = "app"
-      return ()
-    if act == "menu:toggle_view"
-      if self.open_menu == "view"
-        self.open_menu = ""
-      else
-        self.open_menu = "view"
-      return ()
-    if act == "menu:toggle_columns"
-      if self.open_menu == "columns"
-        self.open_menu = ""
-      else
-        self.open_menu = "columns"
-      return ()
-    if act == "menu:toggle_signal"
-      if self.open_menu == "signal"
-        self.open_menu = ""
-      else
-        self.open_menu = "signal"
-      return ()
-    if act == "menu:toggle_gpus"
-      if self.open_menu == "gpus"
-        self.open_menu = ""
-      else
-        self.open_menu = "gpus"
-      return ()
-    if act == "menu:toggle_interval"
-      if self.open_menu == "interval"
-        self.open_menu = ""
-      else
-        self.open_menu = "interval"
-      return ()
+  pub def gpu_state self hidden:String pinned:String -> String
+    mut v: Array[json.Json] = (self.gpu_entries hidden pinned).map (fn (g) = Dict { "index": g.index, "number": g.number, "pdev": g.pdev, "name": g.name, "idle": g.idle, "shown": g.shown, "reason": g.reason })
+    json.stringify (json.from_array v)
 
-    self.open_menu = ""
-    if act == "window:close" or act == "window:hide"
-      self.should_quit = true
-    elif act == "window:minimize"
-      ui.window_minimize
-    elif act == "window:maximize"
-      ui.window_toggle_maximize
-    elif act == "window:drag"
-      ui.window_start_move
-    elif act == "action:refresh"
-      self.held = false
-      self.refresh
-      self.status_msg = "Refreshed"
-    elif act == "action:hold"
-      self.held = not self.held
-      if self.held
-        self.status_msg = "Held: rows pinned, meters live (Space resumes)"
-      else
-        self.status_msg = "Live"
-        self.refresh
-    elif act == "view:tree"
-      self.cfg.view = "tree"
-      self.save_cfg
-      self.refresh
-    elif act == "view:flat"
-      self.cfg.view = "flat"
-      self.save_cfg
-      self.refresh
-    elif act == "view:containers"
-      self.cfg.view = "containers"
-      self.save_cfg
-      self.refresh
-    elif act == "view:gpu"
-      self.cfg.view = "gpu"
-      self.save_cfg
-      self.refresh
-    elif act == "view:toggle_gpu"
-      if self.cfg.view == "gpu"
-        self.cfg.view = "tree"
-      else
-        self.cfg.view = "gpu"
-      self.save_cfg
-      self.refresh
-    elif act == "view:toggle_tree_flat"
-      if self.cfg.view == "tree"
-        self.cfg.view = "flat"
-      else
-        self.cfg.view = "tree"
-      self.save_cfg
-      self.refresh
-    elif act == "action:toggle_resources"
-      self.cfg.show_resources = not self.cfg.show_resources
-      self.save_cfg
-    elif act == "action:toggle_cards"
-      self.cfg.show_cards = not self.cfg.show_cards
-      self.save_cfg
-    elif act == "action:toggle_meters"
-      self.cfg.show_meters = not self.cfg.show_meters
-      self.save_cfg
-    elif act == "action:toggle_cpu_combined"
-      self.cfg.cpu_combined = not self.cfg.cpu_combined
-      self.save_cfg
-    elif act == "action:toggle_tint"
-      self.cfg.tint_columns = not self.cfg.tint_columns
-      self.save_cfg
-    elif act == "action:toggle_kernel"
-      self.cfg.show_kernel = not self.cfg.show_kernel
-      self.save_cfg
-      self.refresh
-    elif act == "action:toggle_root"
-      if self.root_helper.active
-        self.root_helper.stop
-        self.cfg.root_mode = false
-        self.save_cfg
-        self.status_msg = "Root helper stopped"
-      else
-        self.root_helper = core_root.start_helper true
-        self.cfg.root_mode = self.root_helper.active
-        self.save_cfg
-        if self.root_helper.active
-          self.status_msg = "Root access active (pkexec --root-helper)"
-        else
-          self.status_msg = "Root access not authorized (pkexec cancelled or unavailable)"
-    elif act == "action:expand_all"
-      self.collapsed_pids = []
-      self.refresh
-    elif act == "action:collapse_all"
-      mut cps: Array[i64] = []
-      for p in self.snap.procs
-        if p.has_children and p.depth == 0
-          cps.push p.pid
-      self.collapsed_pids = cps
-      self.refresh
-    elif act == "action:filter_focus"
-      self.filter_focused = true
-      self.env_filter_focused = false
-    elif act == "action:filter_clear"
-      self.filter_text = ""
-      self.cfg.filter_text = ""
-      self.filter_focused = false
-      self.save_cfg
-      self.refresh
-    elif act == "action:zoom_in"
-      if self.cfg.font_delta < 8
-        self.cfg.font_delta += 1
-        self.save_cfg
-        self.status_msg = "Font size +${self.cfg.font_delta}"
-    elif act == "action:zoom_out"
-      if self.cfg.font_delta > -4
-        self.cfg.font_delta -= 1
-        self.save_cfg
-        self.status_msg = "Font size ${self.cfg.font_delta}"
-    elif act == "action:zoom_reset"
-      self.cfg.font_delta = 0
-      self.save_cfg
-      self.status_msg = "Font size reset"
-    elif act.starts_with "interval:"
-      iv = act[9:].to_i64 ?? 1000
-      if iv >= 250 and iv <= 10000
-        self.cfg.interval_ms = iv
-        self.save_cfg
-        self.status_msg = "Update interval: ${iv} ms"
-    elif act.starts_with "section:toggle:"
-      self.toggle_section act[15:]
-    elif act == "sort:cpu"
-      self.set_sort "cpu"
-    elif act == "sort:mem"
-      self.set_sort "mem"
-    elif act == "sort:pid"
-      self.set_sort "pid"
-    elif act == "sort:io"
-      self.set_sort "io"
-    elif act == "sort:time"
-      self.set_sort "time"
-    elif act == "sort:ni"
-      self.set_sort "ni"
-    elif act == "sort:user"
-      self.set_sort "user"
-    elif act == "sort:cmd"
-      self.set_sort "cmd"
-    elif act == "action:autostart"
-      self.status_msg = autostart.set_enabled (not self.autostart_on)
-      self.autostart_on = autostart.enabled
-    elif act == "action:help"
-      self.show_help = not self.show_help
-      self.show_about = false
-    elif act == "action:about"
-      self.show_about = not self.show_about
-      self.show_help = false
-    elif act.starts_with "col:toggle:"
-      self.toggle_col_hidden act[11:]
-    elif act.starts_with "col:left:"
-      self.reorder_col act[9:] -1
-    elif act.starts_with "col:right:"
-      self.reorder_col act[10:] 1
-    elif act.starts_with "col:widen:"
-      self.resize_col act[10:] 12
-    elif act.starts_with "col:narrow:"
-      self.resize_col act[11:] -12
-    elif act.starts_with "gpu:hide:"
-      key = act[9:]
-      card = self.find_gpu_card key
-      pdev = self.find_gpu_pdev key
-      self.eng.set_gpu_shown card pdev false
-      self.cfg.hidden_gpus = self.eng.hidden_gpus_csv
-      self.save_cfg
-      self.refresh
-    elif act.starts_with "gpu:show:"
-      key = act[9:]
-      card = self.find_gpu_card key
-      pdev = self.find_gpu_pdev key
-      self.eng.set_gpu_shown card pdev true
-      self.cfg.hidden_gpus = self.eng.hidden_gpus_csv
-      self.save_cfg
-      self.refresh
-    elif act.starts_with "gpu:toggle:"
-      key = act[11:]
-      card = self.find_gpu_card key
-      pdev = self.find_gpu_pdev key
-      self.eng.toggle_gpu_hidden card pdev
-      self.cfg.hidden_gpus = self.eng.hidden_gpus_csv
-      self.save_cfg
-      self.refresh
-    elif act.starts_with "proc:select:"
-      pid = act[12:].to_i64 ?? 0
-      if pid > 0
-        self.selected_pid = pid
-        self.filter_focused = false
-        self.env_filter_focused = false
-    elif act.starts_with "proc:tag:"
-      pid = act[9:].to_i64 ?? 0
-      if pid > 0
-        self.toggle_tag pid
-        self.status_msg = "${self.tagged_pids.length} process(es) tagged"
-    elif act == "proc:clear_tags"
-      self.tagged_pids = []
-      self.status_msg = "Cleared tags"
-    elif act.starts_with "proc:inspect:"
-      pid = act[13:].to_i64 ?? 0
-      if pid > 0
-        self.selected_pid = pid
-        self.detail_pid = pid
-        self.detail_tab = "overview"
-        self.env_filter = ""
-        self.env_filter_focused = false
-        mut det = core_inspect.inspect_pid pid
-        if self.root_helper.active
-          det = self.root_helper.inspect_pid_merge pid det
-        self.detail = det
-    elif act == "proc:close_detail"
-      self.detail_pid = 0
-      self.env_filter_focused = false
-    elif act == "detail:tab:overview"
-      self.detail_tab = "overview"
-      self.env_filter_focused = false
-    elif act == "detail:tab:env"
-      self.detail_tab = "env"
-    elif act == "detail:tab:files"
-      self.detail_tab = "files"
-      self.env_filter_focused = false
-    elif act == "detail:env_focus"
-      self.env_filter_focused = true
-      self.filter_focused = false
-    elif act == "detail:env_clear"
-      self.env_filter = ""
-      self.env_filter_focused = false
-    elif act.starts_with "proc:toggle:"
-      pid = act[12:].to_i64 ?? 0
-      if pid > 0
-        self.toggle_collapsed pid
-        self.refresh
-    elif act.starts_with "proc:focus:"
-      pid = act[11:].to_i64 ?? 0
-      if self.focus_pid == pid
-        self.focus_pid = 0
-      else
-        self.focus_pid = pid
-      self.refresh
-    elif act == "proc:unfocus"
-      self.focus_pid = 0
-      self.refresh
-    elif act.starts_with "sig:"
-      rest = act[4:]
-      parts = rest.split ":"
-      if parts.length >= 2
-        sig = parts[0].to_i64 ?? 15
-        pid = parts[1].to_i64 ?? 0
-        if not self.tagged_pids.is_empty
-          mut ok_cnt: i64 = 0
-          for tp in self.tagged_pids
-            mut res = core_actions.send_signal tp sig false
-            if (res.contains "permission denied") and self.root_helper.active
-              res = self.root_helper.send_signal tp sig
-            elif res.contains "permission denied"
-              res = core_actions.send_signal tp sig true
-            if not (res.contains "denied") and (not (res.contains "cancelled"))
-              ok_cnt += 1
-          self.status_msg = "Sent signal $sig to $ok_cnt/${self.tagged_pids.length} tagged process(es)"
-          self.tagged_pids = []
-          self.refresh
-        elif pid > 0
-          mut res = core_actions.send_signal pid sig false
-          if (res.contains "permission denied") and self.root_helper.active
-            res = self.root_helper.send_signal pid sig
-          elif res.contains "permission denied"
-            res = core_actions.send_signal pid sig true
-          self.status_msg = res
-          self.refresh
-    elif act.starts_with "nice:up:"
-      pid = act[8:].to_i64 ?? 0
-      if pid > 0
-        cur_n = core_actions.read_nice pid
-        mut tgt = cur_n + 1
-        if tgt > 19
-          tgt = 19
-        mut res = core_actions.renice pid tgt false
-        if (res.contains "permission denied") and self.root_helper.active
-          res = self.root_helper.renice pid tgt
-        elif res.contains "permission denied"
-          res = core_actions.renice pid tgt true
-        self.status_msg = res
-        self.refresh
-    elif act.starts_with "nice:down:"
-      pid = act[10:].to_i64 ?? 0
-      if pid > 0
-        cur_n = core_actions.read_nice pid
-        mut tgt = cur_n - 1
-        if tgt < -20
-          tgt = -20
-        mut res = core_actions.renice pid tgt false
-        if (res.contains "permission denied") and self.root_helper.active
-          res = self.root_helper.renice pid tgt
-        elif res.contains "permission denied"
-          res = core_actions.renice pid tgt true
-        self.status_msg = res
-        self.refresh
+  pub def set_gpu_shown self hidden:String pinned:String pdev:String show:bool -> String
+    mut pdev = pdev
+    mut idle = (self.gpu_entries hidden pinned).any (fn (g) = (g.pdev == pdev) and g.idle)
+    mut (h, p) = layout.set_gpu_shown (list hidden) (list pinned) pdev show idle
+    json.stringify (json.from_entries [("hidden", (json.from_str (h.join ","))), ("pinned", (json.from_str (p.join ",")))])
 
-  def handle_key inout self key_code:i64 ch:String -> ()
-    ## Esc (evdev 1)
-    if key_code == 1
-      if not self.open_menu.is_empty
-        self.open_menu = ""
-      elif self.show_help
-        self.show_help = false
-      elif self.show_about
-        self.show_about = false
-      elif self.env_filter_focused
-        self.env_filter_focused = false
-        self.env_filter = ""
-      elif self.detail_pid > 0
-        self.detail_pid = 0
-      elif self.filter_focused or (not self.filter_text.is_empty)
-        self.filter_text = ""
-        self.cfg.filter_text = ""
-        self.filter_focused = false
-        self.save_cfg
-        self.refresh
-      elif self.focus_pid > 0
-        self.focus_pid = 0
-        self.refresh
-      else
-        self.should_quit = true
-      return ()
+  pub def plan self width:f64 gap:f64 point_size:f64 cpu_combined:bool collapsed:String shown_gpus:i32 -> String
+    mut l = self.latest.get
+    mut collapsed = list collapsed
+    _mx13 = point_size * 0.8
+    _mx14 = 1.0
+    _mx15 = 0
+    mut input = layout.PlanInput { width: width, gap: gap, min_col: 300.0, core_col: 150.0, chars_per_unit: 1.0 / (if (_mx13 > _mx14) == true then _mx13 else _mx14), snap: l.snap, cpu_combined: cpu_combined, collapsed: collapsed, shown_gpus: trunc_i64 (if (shown_gpus > _mx15) == true then shown_gpus else _mx15) }
+    _mv17 = do
+      _m16 = input.plan
+      match _m16
+        Some(p) ->
+          mut p = p
+          Dict { "cols": p.cols, "colW": p.col_w, "coreCols": p.core_cols, "columns": p.columns }
+        None -> json.null_val
+    json.stringify _mv17
 
-    ## Text input when details Environment filter is focused
-    if self.env_filter_focused
-      if key_code == 28
-        self.env_filter_focused = false
-      else
-        self.env_filter = ui.key_edit self.env_filter key_code ch
-      return ()
+  pub def summaries self hidden:String pinned:String -> String
+    mut shown = (self.gpu_entries hidden pinned).filter (fn (g) = g.shown)
+    mut l = self.latest.get
+    mut v: json.Json = Dict { "summary": (layout.summary l.snap shown).join "\n" }
+    for s in ["cpu", "mem", "gpu", "storage", "sensors", "system"]
+      v[s] = layout.section_summary s l.snap shown
+    json.stringify v
 
-    ## Text input when toolbar filter box is focused
-    if self.filter_focused
-      if key_code == 28 or key_code == 108
-        self.filter_focused = false
-        self.cfg.filter_text = self.filter_text
-        self.save_cfg
-        self.refresh
-      else
-        next_f = ui.key_edit self.filter_text key_code ch
-        if next_f != self.filter_text
-          self.filter_text = next_f
-          self.cfg.filter_text = self.filter_text
-          self.refresh
-      return ()
+  pub def mark_alive self visible:bool -> ()
+    settings.mark_alive visible
 
-    ## Process list navigation (Up=103, Down=108, PageUp=104, PageDown=109, Home=102, End=107)
-    if key_code == 103
-      self.move_selection -1
-      return ()
-    elif key_code == 108
-      self.move_selection 1
-      return ()
-    elif key_code == 104
-      self.move_selection -12
-      return ()
-    elif key_code == 109
-      self.move_selection 12
-      return ()
-    elif key_code == 102
-      if not self.snap.procs.is_empty
-        self.selected_pid = self.snap.procs[0].pid
-      return ()
-    elif key_code == 107
-      if not self.snap.procs.is_empty
-        self.selected_pid = self.snap.procs[self.snap.procs.length - 1].pid
-      return ()
-    elif key_code == 105 and self.selected_pid > 0
-      self.set_collapsed self.selected_pid true
-      self.refresh
-      return ()
-    elif key_code == 106 and self.selected_pid > 0
-      self.set_collapsed self.selected_pid false
-      self.refresh
-      return ()
-    elif key_code == 110 and self.selected_pid > 0
-      self.dispatch "proc:tag:${self.selected_pid}"
-      return ()
+  pub def last_alive self -> String
+    json.stringify settings.last_alive
 
-    ## Global single-key htop shortcuts
-    if ch == "/" or key_code == 61
-      self.filter_focused = true
-    elif ch == " " or ch == "Z"
-      self.dispatch "action:hold"
-    elif ch == "t" or key_code == 63
-      self.dispatch "view:toggle_tree_flat"
-    elif ch == "c"
-      if self.cfg.view == "containers"
-        self.dispatch "view:tree"
+  pub def write_tray_icon self svg:String -> ()
+    mut FLIP: sync.AtomicBool = sync.AtomicBool.new false
+    name = if (FLIP.fetch_xor true 0) == true then "tray-a.svg" else "tray-b.svg"
+    svg_ro = svg
+    tray_tx = self.inner.tray_icon_rx
+    spawn fn ()
+      mut dir = (if (((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).is_some) == true then ((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).unwrap else (env.temp_dir ())).join "treetop"
+      mut path = dir.join name
+      if (fs.mkdir_p dir).is_ok and (fs.write_text path svg_ro).is_ok
+        url = "file://${path.display}"
+        _ = tray_tx.try_send url
+        ()
       else
-        self.dispatch "view:containers"
-    elif ch == "g"
-      self.dispatch "view:toggle_gpu"
-    elif ch == "r"
-      self.dispatch "action:toggle_resources"
-    elif ch == "m"
-      self.dispatch "action:toggle_meters"
-    elif ch == "1"
-      self.dispatch "action:toggle_cpu_combined"
-    elif ch == "K" or ch == "k"
-      self.dispatch "action:toggle_kernel"
-    elif ch == "P"
-      self.set_sort "cpu"
-    elif ch == "M"
-      self.set_sort "mem"
-    elif ch == "T"
-      self.set_sort "time"
-    elif ch == "U"
-      self.dispatch "proc:clear_tags"
-    elif ch == "h" or ch == "?" or key_code == 59
-      self.show_help = not self.show_help
-    elif ch == "q" or key_code == 68
-      self.should_quit = true
-    elif key_code == 65 and self.selected_pid > 0
-      self.dispatch "nice:down:${self.selected_pid}"
-    elif key_code == 66 and self.selected_pid > 0
-      self.dispatch "nice:up:${self.selected_pid}"
-    elif key_code == 67 and self.selected_pid > 0
-      self.open_menu = "signal"
-    elif (ch == "f" or ch == "F") and self.selected_pid > 0
-      self.dispatch "proc:focus:${self.selected_pid}"
-    elif key_code == 28 and self.selected_pid > 0
-      self.dispatch "proc:inspect:${self.selected_pid}"
-    elif (ch == "+" or ch == "=" or ch == "-") and self.selected_pid > 0
-      self.dispatch "proc:toggle:${self.selected_pid}"
-    elif ch == "*"
-      self.dispatch "action:expand_all"
-    elif ch == "_"
-      self.dispatch "action:collapse_all"
-    elif ch == "]"
-      self.dispatch "action:zoom_in"
-    elif ch == "["
-      self.dispatch "action:zoom_out"
-    elif ch == "0"
-      self.dispatch "action:zoom_reset"
+        ()
+
+  pub def env_html self name:String value:String -> String
+    mut p = self.palette.get
+    mut lines = command.env_lines name value
+    (lines.map (fn (l) = command.html l p.dark p.text)).join "<br>"
+
+  pub def help_text self -> String
+    keys.help_text keys.Frontend.Window
+
+  pub def set_interval self ms:i32 -> ()
+    self.engine.set_interval ms
+
+  pub def set_rows_enabled self enabled:bool -> ()
+    self.engine.set_rows_enabled enabled
+
+  pub def refresh self -> ()
+    self.engine.refresh
+
+  pub def toggle self key:String -> ()
+    self.engine.toggle key
+
+  pub def set_expanded_all self expanded:bool -> ()
+    self.engine.set_expanded_all expanded
+
+  pub def set_subtree_expanded self key:String expanded:bool -> ()
+    self.engine.set_subtree_expanded key expanded
+
+  pub def set_view self view:String -> ()
+    self.engine.set_view view
+
+  pub def set_sort self key:String descending:bool -> ()
+    self.engine.set_sort key descending
+
+  pub def set_filter self text:String -> ()
+    self.engine.set_filter text
+
+  pub def set_show_kernel self show:bool -> ()
+    self.engine.set_show_kernel show
+
+  pub def set_focus self pid:i32 -> ()
+    self.engine.set_focus pid
+
+  pub def set_frozen self frozen:bool -> ()
+    self.engine.set_frozen frozen
+
+  pub def set_held self held:bool -> ()
+    self.engine.set_held held
+
+  pub def set_root_mode self on:bool -> ()
+    self.engine.set_root_mode on
+
+  pub def inspect_as_root self pid:i32 -> ()
+    mut insp_tx = self.inner.inspected_rx
+    self.engine.inspect_as_root pid fn (v)
+      _ = insp_tx.try_send v
+      ()
+
+  pub def send_signal self pids:String signal:i32 -> String
+    self.engine.send_signal (pid_list pids) signal
+
+  pub def renice self pids:String nice:i32 -> String
+    self.engine.renice (pid_list pids) nice
+
+  pub def tray_widget_present self -> bool
+    autostart.tray_widget_present
+
+  pub def autostart_enabled self -> bool
+    autostart.enabled
+
+  pub def set_autostart self on:bool -> String
+    match autostart.set on
+      Ok(s) -> s
+      Err(e) -> e
+
+  pub def signal_list self -> String
+    json.stringify self.engine.signal_list
+
+  pub def details self pid:i32 -> String
+    json.stringify (self.engine.details pid)
+
+

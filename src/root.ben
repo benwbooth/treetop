@@ -1,0 +1,544 @@
+## Auto-ported from root.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import path
+import libc
+import sync
+import process
+import app_gpu as gpu
+import inspect
+import cooling
+import app_net
+from sync import AtomicUsize
+from sync import Ordering
+from app_net import NetAccounting
+from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
+
+## Privileged readings merged into the normal sample.
+@derive(Default)
+pub struct RootData
+  io: Dict[i32, (u64, u64)]
+  exe: Dict[i32, String]
+  gpu: Dict[i32, Array[gpu.GpuUse]]
+  ## Per-process network rates (rx, tx) in bytes/s, from packet headers.
+  net: Dict[i32, (f64, f64)]
+  ## liquidctl sensors read as root (reaches root-only coolers).
+  cooling: Array[json.Json]
+
+impl RootData
+  pub def default -> RootData
+    RootData
+      io: Dict {}
+      exe: Dict {}
+      gpu: Dict {}
+      net: Dict {}
+      cooling: []
+  pub def default_val -> RootData = RootData.default
+
+impl RootData
+  pub def from_json v:json.Json -> RootData
+    mut d = RootData.default_val
+    if let Some(_ifb0) = v["io"].as_object
+      mut m = _ifb0
+      for _for1 in m
+        mut k = _for1.0
+        mut x = _for1.1
+        _ca2 = do
+          mut k: String = k
+          k.parse[i32].ok
+        _ifl3 = (_ca2, x[0].as_u64, x[1].as_u64)
+        if ((_ifl3.0.is_some) and (_ifl3.1.is_some) and (_ifl3.2.is_some))
+          mut p = (_ifl3.0.unwrap)
+          mut r = (_ifl3.1.unwrap)
+          mut w = (_ifl3.2.unwrap)
+          d.io.insert p (r, w)
+    if let Some(_ifb4) = v["exe"].as_object
+      mut m = _ifb4
+      for _for5 in m
+        mut k = _for5.0
+        mut x = _for5.1
+        _ca6 = do
+          mut k: String = k
+          k.parse[i32].ok
+        _ifl7 = (_ca6, x.as_str)
+        if ((_ifl7.0.is_some) and (_ifl7.1.is_some))
+          mut p = (_ifl7.0.unwrap)
+          mut s = (_ifl7.1.unwrap)
+          d.exe.insert p "$s"
+    d.cooling = v["cooling"].as_array ?? []
+    _mx8 = v["netSecs"].as_f64 ?? 1.0
+    _mx9 = 0.05
+    mut secs = if (_mx8 > _mx9) == true then _mx8 else _mx9
+    if let Some(_ifb10) = v["net"].as_object
+      mut m = _ifb10
+      for _for11 in m
+        mut k = _for11.0
+        mut x = _for11.1
+        _ca12 = do
+          mut k: String = k
+          k.parse[i32].ok
+        _ifl13 = (_ca12, x[0].as_u64, x[1].as_u64)
+        if ((_ifl13.0.is_some) and (_ifl13.1.is_some) and (_ifl13.2.is_some))
+          mut p = (_ifl13.0.unwrap)
+          mut r = (_ifl13.1.unwrap)
+          mut t = (_ifl13.2.unwrap)
+          d.net.insert p (((trunc_i64 r) as f64) / secs, ((trunc_i64 t) as f64) / secs)
+    if let Some(_ifb14) = v["gpu"].as_object
+      mut m = _ifb14
+      for _for15 in m
+        mut k = _for15.0
+        mut list = _for15.1
+        _ca16 = do
+          mut k: String = k
+          k.parse[i32].ok
+        _le17 = _ca16
+        if _le17.is_none
+          continue
+        mut p = (_le17.unwrap)
+        _tmp22 = fn (a)
+          _tmp20 = fn (u)
+            mut engines = [0.0; 5]
+            for _for18 in engines.enumerate
+              mut i = _for18.0
+              mut e = _for18.1
+              e = u["engines"][i].as_f64 ?? 0.0
+            _ts19 = u["pdev"].as_str ?? ""
+            gpu.GpuUse { pdev: "$_ts19", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
+          _call21 = a.map fn (u)
+            mut engines = [0.0; 5]
+            for _for18 in engines.enumerate
+              mut i = _for18.0
+              mut e = _for18.1
+              e = u["engines"][i].as_f64 ?? 0.0
+            _ts19 = u["pdev"].as_str ?? ""
+            gpu.GpuUse { pdev: "$_ts19", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
+          _call21
+        _call23 = list.as_array.map fn (a)
+          _tmp20 = fn (u)
+            mut engines = [0.0; 5]
+            for _for18 in engines.enumerate
+              mut i = _for18.0
+              mut e = _for18.1
+              e = u["engines"][i].as_f64 ?? 0.0
+            _ts19 = u["pdev"].as_str ?? ""
+            gpu.GpuUse { pdev: "$_ts19", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
+          _call21 = a.map fn (u)
+            mut engines = [0.0; 5]
+            for _for18 in engines.enumerate
+              mut i = _for18.0
+              mut e = _for18.1
+              e = u["engines"][i].as_f64 ?? 0.0
+            _ts19 = u["pdev"].as_str ?? ""
+            gpu.GpuUse { pdev: "$_ts19", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
+          _call21
+        mut uses = _call23 ?? ""
+        d.gpu.insert p uses
+    d
+
+
+def pids -> Array[i32]
+  mut out: Array[i32] = []
+  _rd = fs.read_dir "/proc"
+  if _rd.is_ok
+    for e in _rd.unwrap.flatten
+      ns = e.file_name.to_str
+      if ns.is_some
+        po = ns.unwrap.parse[i32].ok
+        if po.is_some
+          out.push po.unwrap
+  out
+
+def sample gpu:gpu.Shared inout net:NetAccounting inout last:i64 -> json.Json
+  mut io: Dict[String, Array[u64]] = Dict {}
+  mut exe: Dict[String, String] = Dict {}
+  for pid in pids
+    if let Ok(_ifb26) = fs.read_text "/proc/$pid/io"
+      mut text = _ifb26
+      mut _ca36: u64 = 0
+      mut _ca41: u64 = 0
+      for l_io in str_lines text
+        if l_io.starts_with "read_bytes:"
+          _ca36 = l_io[11:].trim.parse[u64] ?? 0
+        elif l_io.starts_with "write_bytes:"
+          _ca41 = l_io[12:].trim.parse[u64] ?? 0
+      io.insert "$pid" [_ca36, _ca41]
+    if let Ok(_ifb42) = fs.read_link "/proc/$pid/exe"
+      mut p = _ifb42
+      exe.insert "$pid" "${p.display}"
+  _tmp43 = fn (_cp0)
+    mut pid = _cp0.0
+    mut uses = _cp0.1
+    mut list: Array[json.Json] = uses.map (fn (u) = Dict { "pdev": u.pdev, "vram": u.vram, "gtt": u.gtt, "engines": u.engines })
+    ("$pid", list)
+  _call44 = gpu.get.map fn (_cp0)
+    mut pid = _cp0.0
+    mut uses = _cp0.1
+    mut list: Array[json.Json] = uses.map (fn (u) = Dict { "pdev": u.pdev, "vram": u.vram, "gtt": u.gtt, "engines": u.engines })
+    ("$pid", list)
+  mut gpu: Map[String, json.Json] = _call44
+  mut secs = ((trunc_i64 ((os_monotonic_ms ()) - last)) as f64) / 1000.0
+  last = os_monotonic_ms ()
+  _tmp45 = fn (_cp0)
+    mut p = _cp0.0
+    mut r = (_cp0.1).0
+    mut t = (_cp0.1).1
+    ("$p", [r, t])
+  _call46 = net.take.map fn (_cp0)
+    mut p = _cp0.0
+    mut r = (_cp0.1).0
+    mut t = (_cp0.1).1
+    ("$p", [r, t])
+  mut netmap: Map[String, json.Json] = _call46
+  Dict { "io": io, "exe": exe, "gpu": gpu, "net": netmap, "netSecs": secs }
+
+def act cmd:String rest:Array[String] -> json.Json
+  mut ok = 0
+  mut errors = []
+  _le47 = rest.first.and_then (fn (s) = s.parse[i32].ok)
+  if _le47.is_none
+    return Dict { "ok": 0, "errors": ["bad request"] }
+  mut n = (_le47.unwrap)
+  for p in rest[1:].filter_map (fn (s) = s.parse[i32].ok)
+    if (((p <= 1) and (cmd == "signal")) and (n != libc.SIGSTOP)) and (n != libc.SIGCONT)
+      errors.push "refusing to signal PID $p"
+      continue
+    _ifv48 = do
+      if cmd == "signal"
+        libc.kill p n
+      else
+        libc.setpriority libc.PRIO_PROCESS (trunc_i64 p) n
+    mut r = _ifv48
+    if r == 0
+      ok += 1
+    else
+      errors.push "$p: ${libc.strerror libc.errno}"
+  Dict { "ok": ok, "errors": errors }
+
+## How long the helper waits for treetop to come back after it exits, so a
+## restart or rebuild reconnects without another password prompt.
+const LINGER: i64 = 600 * 1000
+## The helper's socket, in the authorizing user's private runtime directory
+## (only they can reach it; connections are also checked by uid).
+def socket_path uid:u32 -> Path
+  Path "/run/user/$uid/treetop-root.sock"
+
+struct HelperState
+  gpu: gpu.Shared
+  cooling: Shared
+  net: NetAccounting
+  last: i64
+  ## The last sample, shared by every client asking within a moment of
+  ## each other (the network counters can only be taken once).
+  cached: Option[(i64, json.Json)]
+
+## Answers one client's requests until it disconnects. Several clients
+## (the window and terminals) share one helper and one authorization.
+def serve input:String out_in:String st:Mutex[HelperState] -> ()
+  mut out = out_in
+  out += "ready" + "\n"
+  Ok ()
+  for line in str_lines input
+    _le49 = line
+    if _le49.is_err
+      break
+    mut line = (_le49.unwrap)
+    mut parts: Array[String] = line.split_whitespace
+    _mv54 = do
+      _ms50 = parts.first
+      mut _mf51 = false
+      mut _mres52: Option[json.Json] = None
+      if not _mf51
+        if ((_ms50.is_some) and ((_ms50.unwrap) == "sample"))
+          _mf51 = true
+          mut cur_st = st.raw_lock
+          mut fresh = (cur_st.cached.filter (fn (_cp0) = ((os_monotonic_ms ()) - _cp0.0) < 700)).map (fn (_cp0) = _cp0.1)
+          _mv53 = do
+            match fresh
+              Some(v) ->
+                mut v = v
+                v
+              None ->
+                mut s = cur_st
+                mut v = sample s.gpu s.net s.last
+                v["cooling"] = s.cooling.get
+                s.cached = Some (os_monotonic_ms (), v)
+                cur_st = s
+                v
+          st.raw_store cur_st
+          st.unlock
+          _mres52 = Some (_mv53)
+      if not _mf51
+        if ((_ms50.is_some) and ((_ms50.unwrap) == "inspect"))
+          _mf51 = true
+          mut pid = ((parts.get 1).and_then (fn (p) = p.parse[i64].ok)) ?? 0
+          mut rep_insp: json.Json = Dict { "environ": inspect.environ (trunc_i32 pid), "files": inspect.files (trunc_i32 pid) }
+          _mres52 = Some rep_insp
+      if not _mf51
+        if ((_ms50.is_some) and (((_ms50.unwrap) == "signal") or ((_ms50.unwrap) == "renice")))
+          mut cmd = (_ms50.unwrap)
+          _mf51 = true
+          _mres52 = Some (act cmd parts[1:])
+      if not _mf51
+        if ((_ms50.is_some) and ((_ms50.unwrap) == "quit"))
+          _mf51 = true
+          break
+      if not _mf51
+        if (_ms50.is_none)
+          _mf51 = true
+          break
+      if not _mf51
+        if (_ms50.is_some)
+          _mf51 = true
+          mut rep_err: json.Json = Dict { "error": "unknown request" }
+          _mres52 = Some rep_err
+      _mres52.unwrap
+    mut reply = _mv54
+    out += (json.stringify reply) + "\n"
+    if ((Ok ()).and_then (fn (_) = ())).is_err
+      break
+
+## The connecting process's uid (SO_PEERCRED).
+def peer_uid stream:UnixStream -> Option[u32]
+  mut cred: libc.ucred = libc.ucred {}
+  mut len = trunc_i64 64
+  mut r = libc.getsockopt 0 libc.SOL_SOCKET libc.SO_PEERCRED (trunc_i64 0) len
+  _tv55 = if ((r == 0)) == true then Some cred.uid else None
+  _tv55
+
+## Moves the helper into a systemd scope of its own (re-running itself
+## under `systemd-run --scope`, which keeps stdin/stdout and the
+## environment). Otherwise it stays in the cgroup of whatever started
+## treetop, and while it lingers it keeps that unit alive: a user service
+## can't stop a root process, so the app couldn't be launched again until
+## the helper gave up. Without systemd it just carries on where it is.
+def own_scope -> ()
+  mut MARK: String = "TREETOP_HELPER_SCOPED"
+  if (env.get MARK).is_some or (libc.geteuid != 0)
+    return ()
+  if not (Path "/run/systemd/system").is_dir
+    return ()
+  mut candidates = ["/run/current-system/sw/bin/systemd-run", "/usr/bin/systemd-run", "/bin/systemd-run"]
+  _le56 = (candidates.map (fn (_p) = Path _p)).find (fn (p) = p.is_file)
+  if _le56.is_none
+    return ()
+  mut run = (_le56.unwrap)
+  _le57 = env.current_exe
+  if _le57.is_err
+    return ()
+  mut exe = (_le57.unwrap)
+  mut works = (((((process.Command.new run).args ["--scope", "--quiet", "--collect", "--", "/bin/sh", "-c", ":"]).stdin 2).stdout 2).stderr 2).status.is_ok_and (fn (s) = s.success)
+  if not works
+    return ()
+  (((((process.Command.new run).args ["--scope", "--quiet", "--collect", "--description=treetop root helper", "--"]).arg exe).arg "--root-helper").env MARK "1").exec
+
+## `treetop --root-helper`, run as root through pkexec or sudo. Serves the
+## app that started it over stdin/stdout, and at once also listens on a
+## socket only the authorizing user can use: other treetop windows and
+## terminals join without another prompt. Once nobody has been connected
+## for LINGER it exits (a restart or rebuild within that reconnects).
+pub def helper_main -> ()
+  own_scope
+  mut st = Mutex.new (HelperState { gpu: gpu.spawn_poller, cooling: cooling.spawn_poller, net: NetAccounting.start, last: os_monotonic_ms (), cached: None })
+  mut active = sync.AtomicUsize.new 1
+  mut idle_since = Mutex.new (os_monotonic_ms ())
+  _tmp58 = fn (k)
+    (env.get k).ok.and_then (fn (u) = u.parse[u32].ok)
+  _call59 = ["PKEXEC_UID", "SUDO_UID"].find_map fn (k)
+    (env.get k).ok.and_then (fn (u) = u.parse[u32].ok)
+  mut uid = _call59
+  mut path = (uid.map socket_path).filter (fn (p) = (UnixStream.connect p).is_err)
+  mut ours: Option[u64] = None
+  _ifl60 = (uid, path)
+  if ((_ifl60.0.is_some) and (_ifl60.1.is_some))
+    uid_ro = (_ifl60.0.unwrap)
+    mut path = (_ifl60.1.unwrap)
+    fs.remove_file path
+    if let Ok(_ifb61) = UnixListener.bind path
+      listener = _ifb61
+      ours = (fs.metadata path).ok.map (fn (m) = m.ino)
+      if let Ok(_ifb62) = Ok path.as_os_str.as_encoded_bytes
+        mut c = _ifb62
+        libc.chmod c 0o600
+        libc.chown c uid_ro 4294967295
+      (st_ro, active_ro, idle_since_ro) = (st, active, idle_since)
+      spawn fn ()
+        for stream in listener.incoming.flatten
+          if (peer_uid stream) != (Some uid_ro)
+            continue
+          (st_in, active_in, idle_since_in) = (st_ro, active_ro, idle_since_ro)
+          active_in.fetch_add 1 0
+          spawn fn ()
+            if let Ok(_ifb63) = stream.try_clone
+              mut reader = _ifb63
+              serve reader stream st_in
+            if (active_in.fetch_sub 1 0) == 1
+              idle_since_in.set (os_monotonic_ms ())
+              ()
+            else
+              ()
+        ()
+  serve "" "" st
+  if (active.fetch_sub 1 0) == 1
+    idle_since.set (os_monotonic_ms ())
+  if path.is_none
+    return ()
+  while true
+    sync.sleep_ms (1 * 1000)
+    if ((active.load 0) == 0) and ((idle_since.with_lock (fn (_mg64) = _mg64.elapsed)) >= LINGER)
+      break
+  if let Some(_ifb65) = path
+    mut p = _ifb65
+    if ((fs.metadata p).ok.map (fn (m) = m.ino)) == ours
+      fs.remove_file p
+
+## `treetop --inspect <pid>` (one-shot, run through pkexec).
+pub def inspect_main pid:i32 -> ()
+  mut _fmt66: json.Json = Dict { "environ": inspect.environ pid, "files": inspect.files pid }
+  print (json.stringify _fmt66)
+
+## A pkexec command that works from any environment: the setuid wrapper by
+## full path (a dev shell's PATH may hold a non-setuid copy), and no $SHELL
+## (pkexec refuses to run when $SHELL isn't listed in /etc/shells, as with
+## a Nix dev shell's bash).
+pub def pkexec -> Command
+  mut path = (["/run/wrappers/bin/pkexec", "/usr/bin/pkexec", "/bin/pkexec"].find (fn (p) = (Path p).exists)) ?? "pkexec"
+  mut c = process.Command.new path
+  c.env_remove "SHELL"
+  c
+
+## How to become root: polkit (a graphical prompt), or sudo with
+## credentials the terminal UI cached first (`sudo -v` on its terminal).
+@derive(Debug, Eq)
+pub enum Launcher
+  Pkexec
+  Sudo
+
+impl Launcher
+  def command self -> Command
+    match self
+      Launcher.Pkexec ->
+        pkexec
+      Launcher.Sudo ->
+        mut c = process.Command.new which_sudo
+        c.arg "-n"
+        c
+
+  def error self code:Option[i32] stderr:String -> String
+    match self
+      Launcher.Pkexec ->
+        pkexec_error code stderr
+      Launcher.Sudo ->
+        mut msg = (((str_lines stderr).filter (fn (l) = not l.trim.is_empty)).last ?? "").trim
+        if msg.is_empty
+          "Root access failed"
+        else
+          "Root access failed: $msg"
+
+
+## The setuid sudo (NixOS keeps it in /run/wrappers).
+pub def which_sudo -> String
+  (["/run/wrappers/bin/sudo", "/usr/bin/sudo", "/bin/sudo"].find (fn (p) = (Path p).exists)) ?? "sudo"
+
+## pkexec's own explanation, for the status line.
+pub def pkexec_error code:Option[i32] stderr:String -> String
+  _mv70 = do
+    _ms67 = code
+    mut _mf68 = false
+    mut _mres69: Option[String] = None
+    if not _mf68
+      if ((_ms67.is_some) and ((_ms67.unwrap) == 126))
+        _mf68 = true
+        _mres69 = Some ("Root access: authorization was cancelled")
+    if not _mf68
+      if ((_ms67.is_some) and ((_ms67.unwrap) == 127))
+        _mf68 = true
+        _mres69 = Some ("Root access: not authorized")
+    if not _mf68
+      _mf68 = true
+      mut msg = (((str_lines stderr).filter (fn (l) = not l.trim.is_empty)).last ?? "").trim
+      _mres69 = Some (if (msg.is_empty) == true then "Root access failed" else "Root access failed: $msg")
+    _mres69.unwrap
+  _mv70
+
+def self_exe -> Result[String, String]
+  (env.current_exe.map (fn (p) = "${p.display}")).map_err (fn (e) = "$e")
+
+enum Transport
+  Child(_child: process.Child, stdin: process.ChildPipe, out: process.ChildPipe)
+  Socket(stream: UnixStream, out: UnixStream)
+
+## The running helper, as seen from the unprivileged side.
+pub struct Helper
+  t: Transport
+
+impl Helper
+  ## Reconnects to a helper still waiting from a previous run (no prompt),
+  ## else starts one through pkexec (blocks while polkit asks).
+  pub def start -> Result[Helper, String]
+    Helper.start_with Launcher.Pkexec
+
+  pub def start_with launcher:Launcher -> Result[Helper, String]
+    if let Some(_ifb71) = Helper.reconnect
+      mut h = _ifb71
+      return Ok h
+    Helper.spawn launcher
+
+  def reconnect -> Option[Helper]
+    mut path = socket_path libc.getuid
+    mut stream = (UnixStream.connect path).ok?
+    (stream.set_read_timeout (Some (3 * 1000))).ok?
+    mut out = stream.try_clone.ok?
+    mut first = ""
+    (out.read_line first).ok?
+    if first.trim != "ready"
+      return None
+    (stream.set_read_timeout None).ok?
+    Some (Helper { t: Transport.Socket stream out })
+
+  def spawn launcher:Launcher -> Result[Helper, String]
+    mut child = ((((((launcher.command.arg self_exe?).arg "--root-helper").stdin 1).stdout 1).stderr 1).spawn.map_err (fn (e) = "couldn't start the root helper: $e"))?
+    mut stdin = child.stdin.take.unwrap
+    mut out = child.stdout.take.unwrap
+    mut first = ""
+    out.read_line first
+    if first.trim != "ready"
+      mut err = ""
+      _ifl72 = child.stderr.take
+      if (_ifl72.is_some)
+        mut e = (_ifl72.unwrap)
+        e.read_to_string err
+      mut code = child.wait.ok.and_then (fn (s) = s.code)
+      return Err (launcher.error code err)
+    Ok (Helper { t: Transport.Child child stdin out })
+
+  pub def request inout self line:String -> Option[json.Json]
+    mut reply = ""
+    _mv74 = do
+      _m73 = self.t
+      match _m73
+        Transport.Child(_, stdin, out) ->
+          mut stdin = stdin
+          mut out = out
+          (stdin.write_all ("$line" + "\n")).ok?
+          stdin.flush.ok?
+          (out.read_line reply).ok?
+        Transport.Socket(stream, out) ->
+          mut stream = stream
+          mut out = out
+          (stream.write_all ("$line" + "\n")).ok?
+          stream.flush.ok?
+          (out.read_line reply).ok?
+    mut n = _mv74
+    if n == 0
+      return None
+    (json.try_parse reply).ok
+
+
+## One-time privileged read of a process's environment and open files.
+pub def inspect_once pid:i32 -> Result[json.Json, String]
+  mut out = ((((pkexec.arg self_exe?).arg "--inspect").arg "$pid").output.map_err (fn (e) = "couldn't run pkexec: $e"))?
+  if not out.status.success
+    return Err (pkexec_error out.status.code out.stderr)
+  (json.try_parse out.stdout).map_err (fn (e) = "$e")
+

@@ -1,0 +1,961 @@
+## Auto-ported from command.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import string
+import json
+import path
+import format
+from format import Rgb
+
+def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+  digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
+  if val == 0
+    mut z = "0"
+    while z.length < width
+      z = "0$z"
+    return z
+  mut u = val
+  mut out = ""
+  mut steps: i64 = 0
+  while u != 0 and steps < 16
+    nib = u & 15
+    out = digits[nib:(nib + 1)] + out
+    u = (u >> 4) & 0x0fffffffffffffff
+    steps += 1
+  while out.length < width
+    out = "0$out"
+  out
+def _ben_utf8_chars s:String -> Array[String]
+  mut out: Array[String] = []
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    b = str_byte_at s i
+    mut step: i64 = 1
+    if (b & 248) == 240
+      step = 4
+    elif (b & 240) == 224
+      step = 3
+    elif (b & 224) == 192
+      step = 2
+    mut end = i + step
+    if end > n
+      end = n
+    out.push s[i:end]
+    i = end
+  out
+def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+  mut out: Array[String] = []
+  mut i: i64 = 0
+  while i < xs.length and i < k
+    out.push xs[i]
+    i += 1
+  out
+## Command lines: shortening /nix/store paths, and splitting a command into
+## coloured spans (program dir dim, program name bold, then each argument by
+## kind: flags, values, paths, numbers, URLs). Each front end draws the
+## spans its own way (HTML in the Qt app, styled cells in the terminal).
+## How /nix/store/<hash>- paths are shown.
+@derive(Debug, Eq)
+pub enum StoreStyle
+  Full
+  ## /nix/store/abcde…-name
+  Hash
+  ## /n…/s…/abcde…-name
+  Compact
+
+impl StoreStyle
+  pub def parse s:String -> StoreStyle
+    match s
+      "full" ->
+        StoreStyle.Full
+      "hash" ->
+        StoreStyle.Hash
+      _ ->
+        StoreStyle.Compact
+
+  pub def name self -> String
+    match self
+      StoreStyle.Full ->
+        "full"
+      StoreStyle.Hash ->
+        "hash"
+      StoreStyle.Compact ->
+        "compact"
+
+
+def nix32 c:u8 -> bool
+  ((c >= 48) and (c <= 57)) or (((c >= 97) and (c <= 122)) and (not ((c == 101) or (c == 111) or (c == 116) or (c == 117))))
+
+def ben32 c:u8 -> bool
+  ((c >= 48) and (c <= 57)) or ((c >= 97) and (c <= 122))
+
+def _starts_at s:String pos:i64 pat:String -> bool
+  n = s.length
+  if pos < 0 or (pos + pat.length) > n
+    return false
+  mut i: i64 = 0
+  pl = pat.length
+  while i < pl
+    if str_byte_at s (pos + i) != str_byte_at pat i
+      return false
+    i += 1
+  true
+
+def _all_nix32 s:String pos:i64 count:i64 -> bool
+  n = s.length
+  if pos < 0 or (pos + count) > n
+    return false
+  mut i: i64 = 0
+  while i < count
+    if not (nix32 (trunc_u8 (str_byte_at s (pos + i))))
+      return false
+    i += 1
+  true
+
+def _all_ben32 s:String pos:i64 count:i64 -> bool
+  n = s.length
+  if pos < 0 or (pos + count) > n
+    return false
+  mut i: i64 = 0
+  while i < count
+    if not (ben32 (trunc_u8 (str_byte_at s (pos + i))))
+      return false
+    i += 1
+  true
+
+def _find_delim s:String start:i64 -> i64
+  n = s.length
+  mut i = start
+  while i < n
+    c = str_byte_at s i
+    if c == 47 or c == 58 or c == 32
+      return i
+    i += 1
+  n
+
+def _utf8_step b0:u8 rem:i64 -> i64
+  mut clen: i64 = 1
+  if (b0 & 128) == 0
+    clen = 1
+  elif (b0 & 248) == 240
+    clen = 4
+  elif (b0 & 240) == 224
+    clen = 3
+  elif (b0 & 224) == 192
+    clen = 2
+  if clen > rem
+    rem
+  else
+    clen
+
+## Shorten `/nix/store/<32-char hash>-name` -> `/nix/store/<first 5>…-name` (or `/n…/s…/<first 5>…-name`)
+## and `/ben/store/<name>-<32-char hash>` -> `/ben/store/<name>-<first 5>…` (or `/b…/s…/<name>-<first 5>…`).
+pub def tidy s:String style:StoreStyle -> String
+  tidy_limit s style 0
+
+pub def tidy_row s:String style:StoreStyle -> String
+  tidy_limit s style (MAX_ROW_COMMAND + 32)
+
+def tidy_limit s:String style:StoreStyle max_chars:i64 -> String
+  n = s.length
+  if style == StoreStyle.Full
+    if (max_chars > 0) and (n > (max_chars * 4))
+      return s[:max_chars * 4]
+    return s
+  NIX_P = "/nix/store/"
+  BEN_P = "/ben/store/"
+  mut cap = if (max_chars > 0) and (n > (max_chars * 4)) then (max_chars * 4) else n
+  mut out = String.with_capacity cap
+  mut i: i64 = 0
+  mut out_chars: i64 = 0
+  while i < n
+    if (max_chars > 0) and (out_chars >= max_chars)
+      break
+    c0 = str_byte_at s i
+    if c0 == 47 and _starts_at s i NIX_P
+      h = i + NIX_P.length
+      if (((h + 33) <= n) and _all_nix32 s h 32) and (str_byte_at s (h + 32) == 45)
+        out += if (style == StoreStyle.Compact) == true then "/n…/s…/" else NIX_P
+        out += s[h:h + 5]
+        out += "…-"
+        out_chars += if (style == StoreStyle.Compact) == true then 14 else 18
+        i = h + 33
+        continue
+    elif c0 == 47 and _starts_at s i BEN_P
+      start = i + BEN_P.length
+      seg_end = _find_delim s start
+      if ((seg_end >= (start + 34)) and (str_byte_at s (seg_end - 33) == 45)) and _all_ben32 s (seg_end - 32) 32
+        name_end = seg_end - 33
+        h = seg_end - 32
+        out += if (style == StoreStyle.Compact) == true then "/b…/s…/" else BEN_P
+        out += s[start:name_end]
+        out += "-"
+        out += s[h:h + 5]
+        out += "…"
+        out_chars += (if (style == StoreStyle.Compact) == true then 14 else 18) + (name_end - start)
+        i = seg_end
+        continue
+    clen = _utf8_step (trunc_u8 c0) (n - i)
+    out += s[i:i + clen]
+    out_chars += 1
+    i += clen
+  out
+
+@derive(Debug, Eq, Hash)
+pub enum Kind
+  ## The program's directory, kernel-thread names.
+  Dir
+  ## The program name (bold).
+  Prog
+  Flag
+  Eq
+  Value
+  Path
+  ## The last component of a path.
+  Leaf
+  Number
+  Url
+  Plain
+  ## Runs of spaces between tokens.
+  Space
+  ## Line continuations in the pretty layout.
+  Faint
+  ## A /nix/store entry's package name and version, gently picked out.
+  StoreName
+  StoreVersion
+
+impl Kind
+  ## (colour, alpha over the text colour) for dark or light backgrounds;
+  ## None = the normal text colour at that alpha.
+  pub def color self dark:bool -> (Option[String], f64)
+    _mv3 = do
+      _ms0 = (self, dark)
+      mut _mf1 = false
+      mut _mres2: Option[(Option[String], f64)] = None
+      if not _mf1
+        if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((None, 0.45))
+      if not _mf1
+        if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((None, 0.5))
+      if not _mf1
+        if ((_ms0.0 == Kind.Faint))
+          _mf1 = true
+          _mres2 = Some ((None, 0.18))
+      if not _mf1
+        if ((_ms0.0 == Kind.Prog) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#7fe08f", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Prog) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#17803a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Flag) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#56b6e0", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Flag) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#16709a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Value) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#e3c25a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Value) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#8f6a00", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Path) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#7f97c9", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Path) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#3f5d99", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Leaf) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#a9c1f2", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Leaf) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#203f80", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Number) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#c98ae0", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Number) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#86379f", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Url) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#e8995a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.Url) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#a8541a", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.StoreName) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#93c2b0", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.StoreName) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#2f7562", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.StoreVersion) and (_ms0.1 == true))
+          _mf1 = true
+          _mres2 = Some ((Some "#c4ab84", 1.0))
+      if not _mf1
+        if ((_ms0.0 == Kind.StoreVersion) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((Some "#86663a", 1.0))
+      if not _mf1
+        if (((_ms0.0 == Kind.Plain) or (_ms0.0 == Kind.Space)))
+          _mf1 = true
+          _mres2 = Some ((None, 1.0))
+      _mres2.unwrap
+    _mv3
+
+  pub def bold self -> bool
+    self == Kind.Prog
+
+  pub def name self -> String
+    match self
+      Kind.Dir ->
+        "dir"
+      Kind.Prog ->
+        "prog"
+      Kind.Flag ->
+        "flag"
+      Kind.Eq ->
+        "eq"
+      Kind.Value ->
+        "value"
+      Kind.Path ->
+        "path"
+      Kind.Leaf ->
+        "leaf"
+      Kind.Number ->
+        "number"
+      Kind.Url ->
+        "url"
+      Kind.Plain ->
+        "plain"
+      Kind.Space ->
+        "space"
+      Kind.Faint ->
+        "faint"
+      Kind.StoreName ->
+        "storename"
+      Kind.StoreVersion ->
+        "storeversion"
+
+  pub def from_name s:String -> Kind
+    match s
+      "dir" ->
+        Kind.Dir
+      "prog" ->
+        Kind.Prog
+      "flag" ->
+        Kind.Flag
+      "eq" ->
+        Kind.Eq
+      "value" ->
+        Kind.Value
+      "path" ->
+        Kind.Path
+      "leaf" ->
+        Kind.Leaf
+      "number" ->
+        Kind.Number
+      "url" ->
+        Kind.Url
+      "space" ->
+        Kind.Space
+      "faint" ->
+        Kind.Faint
+      "storename" ->
+        Kind.StoreName
+      "storeversion" ->
+        Kind.StoreVersion
+      _ ->
+        Kind.Plain
+
+
+## Spans as JSON: [[kind, text], ...].
+pub def spans_json spans:Spans -> json.Json
+  mut parts: Array[String] = []
+  for sp in spans
+    parts.push "[${json.quote sp.0.name},${json.quote sp.1}]"
+  json.Json { raw: "[${parts.join ","}]", found: true, kind: "array" }
+
+## Decode `[[kind, text], ...]` directly from its JSON text.
+pub def spans_from_raw raw:String -> Spans
+  mut out: Spans = []
+  n = raw.length
+  mut p = json._skip_ws raw 0
+  if p >= n or (str_byte_at raw p) != 91
+    return out
+  p = json._skip_ws raw (p + 1)
+  while p < n
+    if (str_byte_at raw p) == 93
+      break
+    if (str_byte_at raw p) != 91
+      break
+    p = json._skip_ws raw (p + 1)
+    kr = json._read_string raw p
+    if not kr.0
+      break
+    kind_name = kr.1
+    p = json._skip_ws raw kr.2
+    if p >= n or (str_byte_at raw p) != 44
+      break
+    p = json._skip_ws raw (p + 1)
+    tr = json._read_string raw p
+    if not tr.0
+      break
+    out.push (Kind.from_name kind_name, tr.1)
+    p = json._skip_ws raw tr.2
+    if p < n and (str_byte_at raw p) == 93
+      p += 1
+    p = json._skip_ws raw p
+    if p < n and (str_byte_at raw p) == 44
+      p += 1
+    else
+      break
+  out
+
+pub def spans_from_json v:json.Json -> Spans
+  spans_from_raw v.raw
+
+## Spans as Qt rich text, coloured for a dark or light background over
+## the text colour `text` (#rrggbb).
+pub def html spans:Spans dark:bool text:String -> String
+  mut base = Rgb.hex text
+  mut out = ""
+  for _for7 in spans
+    mut k = _for7.0
+    mut t = _for7.1
+    if k == Kind.Space
+      out += t.replace " " "&nbsp;"
+      continue
+    mut esc = ((t.replace "&" "&amp;").replace "<" "&lt;").replace ">" "&gt;"
+    mut (c, a) = k.color dark
+    _mv11 = do
+      _ms8 = c
+      mut _mf9 = false
+      mut _mres10: Option[String] = None
+      if not _mf9
+        if (_ms8.is_some)
+          mut c = (_ms8.unwrap)
+          _mf9 = true
+          _mres10 = Some ("$c")
+      if not _mf9
+        if (_ms8.is_none)
+          if (a >= 1.0)
+            _mf9 = true
+            _mres10 = Some (text)
+      if not _mf9
+        if (_ms8.is_none)
+          _mf9 = true
+          mut (r, g, b) = base.bytes
+          _mres10 = Some ("#${_ben_fmt_hex ((trunc_u8 (math_round (a * 255.0))) as i64) 2 false}${_ben_fmt_hex (r as i64) 2 false}${_ben_fmt_hex (g as i64) 2 false}${_ben_fmt_hex (b as i64) 2 false}")
+      _mres10.unwrap
+    mut color = _mv11
+    mut body = if (k.bold) == true then "<b>$esc</b>" else esc
+    out += "<font color='$color'>$body</font>"
+  out
+
+pub type Spans = Array[(Kind, String)]
+def push inout out:Spans k:Kind t:String -> ()
+  if not t.is_empty
+    out.push (k, t)
+
+## Where each /nix/store or /ben/store entry's "name-version" sits in `s` (byte ranges),
+## for full or shortened (tidy) paths.
+def store_entries s:String -> Array[(i64, i64)]
+  mut found: Array[(i64, i64)] = []
+  n = s.length
+  mut i: i64 = 0
+  NIX_S = "/nix/store/"
+  NIX_T = "/n…/s…/"
+  BEN_S = "/ben/store/"
+  BEN_T = "/b…/s…/"
+  while i < n
+    c0 = str_byte_at s i
+    if c0 == 47 and (_starts_at s i NIX_S or _starts_at s i NIX_T)
+      mut p = NIX_S
+      if _starts_at s i NIX_T
+        p = NIX_T
+      h = i + p.length
+      mut hash_end: Option[i64] = None
+      if (((h + 33) <= n) and _all_nix32 s h 32) and (str_byte_at s (h + 32) == 45)
+        hash_end = Some (h + 33)
+      elif (((h + 5) <= n) and _all_nix32 s h 5) and (_starts_at s (h + 5) "…-")
+        hash_end = Some ((h + 5) + 3)
+      if hash_end.is_some
+        start = hash_end.unwrap
+        r_end = _find_delim s start
+        if r_end > start
+          found.push (start, r_end)
+        i = r_end
+      else
+        i = h
+      continue
+    if c0 == 47 and (_starts_at s i BEN_S or _starts_at s i BEN_T)
+      mut p = BEN_S
+      if _starts_at s i BEN_T
+        p = BEN_T
+      start = i + p.length
+      seg_end = _find_delim s start
+      ell = "…".length
+      mut name_end: Option[i64] = None
+      if ((seg_end >= (start + 34)) and (str_byte_at s (seg_end - 33) == 45)) and _all_ben32 s (seg_end - 32) 32
+        name_end = Some (seg_end - 33)
+      elif (seg_end >= ((start + 7) + ell)) and _starts_at s (seg_end - ell) "…" and (str_byte_at s ((seg_end - ell) - 6) == 45) and _all_ben32 s ((seg_end - ell) - 5) 5
+        name_end = Some ((seg_end - ell) - 6)
+      if name_end.is_some
+        r_end = name_end.unwrap
+        if r_end > start
+          found.push (start, r_end)
+        i = seg_end
+      else
+        i = start
+      continue
+    i += _utf8_step (trunc_u8 c0) (n - i)
+  found
+
+## Spans of `kind`, with any store entry's name and version picked out.
+## The version starts at the first "-" followed by a digit, as Nix has it.
+def store inout out:Spans kind:Kind s:String -> ()
+  mut last = 0
+  for _for17 in store_entries s
+    mut a = _for17.0
+    mut z = _for17.1
+    push out kind s[last:a]
+    mut e = s[a:z]
+    _tmp20 = fn (w)
+      mut _sc19 = (w[0] == 45)
+      if _sc19
+        _asc18 = w[1]
+        _sc19 = ((_asc18 >= 48) and (_asc18 <= 57))
+      _sc19
+    _call21 = (e.bytes.windows 2).position fn (w)
+      mut _sc19 = (w[0] == 45)
+      if _sc19
+        _asc18 = w[1]
+        _sc19 = ((_asc18 >= 48) and (_asc18 <= 57))
+      _sc19
+    mut v = _call21.filter (fn (v) = v > 0)
+    match v
+      Some(v) ->
+        mut v = v
+        push out Kind.StoreName e[:v]
+        push out kind "-"
+        push out Kind.StoreVersion e[v + 1:]
+      None ->
+        push out Kind.StoreName e
+    last = z
+  push out kind s[last:]
+
+def path inout out:Spans tok:String -> ()
+  mut entry_last = (store_entries tok).last.is_some_and (fn (_cp0) = _cp0.1 == tok.length)
+  _rfi22 = str_rfind tok "/"
+  _m23 = if _rfi22 >= 0 then Some _rfi22 else None
+  mut _mf24 = false
+  if not _mf24
+    if (_m23.is_some)
+      mut i = (_m23.unwrap)
+      if (((i + 1) < tok.length) and (not entry_last))
+        _mf24 = true
+        store out Kind.Path tok[:(i + 1)]
+        push out Kind.Leaf tok[i + 1:]
+  if not _mf24
+    _mf24 = true
+    store out Kind.Path tok
+
+## -?[0-9][0-9.,:<extra>]*
+def numeric t:String extra:String -> bool
+  _sp25 = t
+  _pfx26 = "-"
+  mut t = (if (_sp25.starts_with _pfx26) == true then Some _sp25[_pfx26.length:] else None) ?? t
+  mut cs = _ben_utf8_chars t
+  _ms27 = cs.next
+  mut _mr28 = false
+  if (_ms27.is_some)
+    mut c = (_ms27.unwrap)
+    if (c >= 48) and (c <= 57)
+      _mr28 = true
+  mut _sc32 = _mr28
+  if _sc32
+    _tmp30 = fn (c)
+      _asc29 = c
+      ((((if (_asc29.is_empty) == true then -1 else (str_byte_at _asc29 0)) >= 48) and ((if (_asc29.is_empty) == true then -1 else (str_byte_at _asc29 0)) <= 57)) or (".,:".contains c)) or (extra.contains c)
+    _call31 = cs.all fn (c)
+      _asc29 = c
+      ((((if (_asc29.is_empty) == true then -1 else (str_byte_at _asc29 0)) >= 48) and ((if (_asc29.is_empty) == true then -1 else (str_byte_at _asc29 0)) <= 57)) or (".,:".contains c)) or (extra.contains c)
+    _sc32 = _call31
+  _sc32
+
+def value inout out:Spans v:String -> ()
+  _fi33 = str_index_of v "://"
+  if (if _fi33 >= 0 then Some _fi33 else None).is_some_and (fn (i) = i > 0)
+    push out Kind.Url v
+  elif v.contains "/"
+    path out v
+  elif numeric v "xXabcdefABCDEFkKmMgG"
+    push out Kind.Number v
+  else
+    push out Kind.Value v
+
+def is_flag tok:String -> bool
+  mut _sc37 = ((tok.starts_with "-") and (tok.length > 1))
+  if _sc37
+    _tmp35 = fn (c:String)
+      _asc34 = c
+      ((if (_asc34.is_empty) == true then -1 else (str_byte_at _asc34 0)) >= 48) and ((if (_asc34.is_empty) == true then -1 else (str_byte_at _asc34 0)) <= 57)
+    _call36 = tok[1:].starts_with fn (c:String)
+      _asc34 = c
+      ((if (_asc34.is_empty) == true then -1 else (str_byte_at _asc34 0)) >= 48) and ((if (_asc34.is_empty) == true then -1 else (str_byte_at _asc34 0)) <= 57)
+    _sc37 = (not _call36)
+  _sc37
+
+def ident s:String -> bool
+  mut cs = _ben_utf8_chars s
+  _ms38 = cs.next
+  mut _mr39 = false
+  if (_ms38.is_some)
+    mut c = (_ms38.unwrap)
+    if (((c >= 65) and (c <= 90)) or ((c >= 97) and (c <= 122))) or (c == "_")
+      _mr39 = true
+  mut _sc43 = _mr39
+  if _sc43
+    _tmp41 = fn (c)
+      _asc40 = c
+      ((((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 48) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 57)) or (((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 65) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 90)) or (((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 97) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 122))) or ("_.-".contains c)
+    _call42 = cs.all fn (c)
+      _asc40 = c
+      ((((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 48) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 57)) or (((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 65) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 90)) or (((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 97) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 122))) or ("_.-".contains c)
+    _sc43 = _call42
+  _sc43
+
+## One argument's spans.
+pub def arg inout out:Spans tok:String -> ()
+  if is_flag tok
+    _fi44 = str_index_of tok "="
+    _m45 = if _fi44 >= 0 then Some _fi44 else None
+    mut _mf46 = false
+    if not _mf46
+      if (_m45.is_some)
+        mut eq = (_m45.unwrap)
+        if (eq > 0)
+          _mf46 = true
+          push out Kind.Flag tok[:eq]
+          push out Kind.Eq "="
+          value out tok[eq + 1:]
+    if not _mf46
+      _mf46 = true
+      push out Kind.Flag tok
+    return ()
+  _fi47 = str_index_of tok "="
+  _ifl48 = if _fi47 >= 0 then Some _fi47 else None
+  if (_ifl48.is_some)
+    mut eq = (_ifl48.unwrap)
+    if (eq > 0) and (ident tok[:eq])
+      push out Kind.Flag tok[:eq]
+      push out Kind.Eq "="
+      value out tok[eq + 1:]
+      return ()
+  _fi49 = str_index_of tok "://"
+  if (if _fi49 >= 0 then Some _fi49 else None).is_some_and (fn (i) = i > 0)
+    push out Kind.Url tok
+  elif tok.contains "/"
+    path out tok
+  elif numeric tok ""
+    push out Kind.Number tok
+  elif (tok.starts_with "[") and (tok.ends_with "]")
+    push out Kind.Dir tok
+  else
+    push out Kind.Plain tok
+
+## In-row commands are capped (the tooltip has the whole thing).
+pub const MAX_ROW_COMMAND: i64 = 500
+## The row version: shortened store paths, capped length, spaces kept.
+pub def highlight command:String style:StoreStyle -> Spans
+  highlight_tidy (tidy_row command style)
+
+def _cap_chars s:String max_chars:i64 -> String
+  n = s.length
+  mut i: i64 = 0
+  mut chars: i64 = 0
+  while i < n
+    if chars == max_chars
+      return s[:i] + " …"
+    b0 = trunc_u8 (str_byte_at s i)
+    step = _utf8_step b0 (n - i)
+    i += step
+    chars += 1
+  s
+
+def _all_spaces s:String -> bool
+  n = s.length
+  mut i: i64 = 0
+  while i < n
+    if str_byte_at s i != 32
+      return false
+    i += 1
+  true
+
+## `highlight` for a command already shortened and capped by `tidy_row`.
+pub def highlight_tidy cmd_in:String -> Spans
+  mut cmd = _cap_chars cmd_in MAX_ROW_COMMAND
+  mut out = Spans.new
+  mut parts: Array[String] = []
+  n = cmd.length
+  mut start = 0
+  mut in_space = n > 0 and (str_byte_at cmd 0 == 32)
+  mut bi: i64 = 0
+  while bi < n
+    sp = str_byte_at cmd bi == 32
+    if sp != in_space
+      parts.push cmd[start:bi]
+      start = bi
+      in_space = sp
+    bi += 1
+  parts.push cmd[start:]
+  if n > 0 and (str_byte_at cmd 0 == 32)
+    parts.insert 0 ""
+  mut prog = parts.first ?? ""
+  _rfi51 = str_rfind prog "/"
+  mut slash = ((if _rfi51 >= 0 then Some _rfi51 else None).map (fn (i) = i + 1)) ?? 0
+  store out Kind.Dir prog[:slash]
+  push out Kind.Prog prog[slash:]
+  for p in parts.skip 1
+    if _all_spaces p
+      push out Kind.Space p
+    else
+      arg out p
+  out
+
+## The tooltip/details version, unshortened: the executable on the first
+## line (with the name it was run as, when different), then one argument
+## per line, keeping "--flag value" pairs together. `exe` ending in "?" is
+## a guess from PATH.
+pub def pretty command:String exe:String -> Array[Spans]
+  mut toks: Array[String] = (command.split " ").filter (fn (t) = not t.is_empty)
+  if toks.is_empty
+    return []
+  mut guessed = exe.ends_with "?"
+  mut path = if (guessed) == true then exe[:exe.length - 1] else exe
+  mut prog = if (path.is_empty) == true then toks[0] else path
+  _rfi52 = str_rfind prog "/"
+  mut slash = ((if _rfi52 >= 0 then Some _rfi52 else None).map (fn (i) = i + 1)) ?? 0
+  mut first = Spans.new
+  store first Kind.Dir prog[:slash]
+  push first Kind.Prog prog[slash:]
+  if (guessed and true)
+    push first Kind.Dir "  (? found on PATH; the real binary isn't readable without root)"
+  if (not path.is_empty) and (toks[0] != path)
+    push first Kind.Dir "  as ${toks[0]}"
+  mut lines = [first]
+  mut i = 1
+  while i < toks.length
+    mut t = toks[i]
+    mut line: Spans = [(Kind.Space, "    ")]
+    mut flag = (is_flag t) and (not (t.contains "="))
+    if (flag and ((i + 1) < toks.length)) and (not (toks[i + 1].starts_with "-"))
+      arg line t
+      line.push (Kind.Space, " ")
+      arg line toks[i + 1]
+      i += 2
+    else
+      arg line t
+      i += 1
+    lines.push line
+  mut n = lines.length
+  for l in lines.take (n - 1)
+    l.push (Kind.Space, " ")
+    l.push (Kind.Faint, "\\")
+  lines
+
+## An environment variable as lines of spans: NAME=value, with PATH-like
+## lists (a:b:c, not URLs) one entry per line, aligned under the value.
+pub def env_lines name:String val:String -> Array[Spans]
+  mut parts: Array[String] = val.split ":"
+  _fi53 = str_index_of val ":"
+  mut list = (((if _fi53 >= 0 then Some _fi53 else None).is_some_and (fn (i) = i > 0)) and (parts.length > 2)) and (not (val.contains "://"))
+  mut first = Spans.new
+  push first Kind.Flag name
+  push first Kind.Eq "="
+  if not list
+    value first val
+    return [first]
+  value first parts[0]
+  mut lines = [first]
+  mut indent = " ".string.repeat ((_ben_utf8_chars name).length + 1)
+  for p in parts[1:]
+    mut l: Spans = [(Kind.Space, indent)]
+    value l p
+    lines.push l
+  lines
+
+## Plain text of spans.
+pub def text spans:Spans -> String
+  spans.map (fn (_cp0) = _cp0.1)
+
+const H: String = "/nix/store/zsd35lbngm1hnknnbwa3nsfhw80sf03w-whisper.py"
+@test
+def test_store_paths -> ()
+  assert_eq (tidy H StoreStyle.Compact) "/n…/s…/zsd35…-whisper.py"
+  assert_eq (tidy H StoreStyle.Hash) "/nix/store/zsd35…-whisper.py"
+  assert_eq (tidy H StoreStyle.Full) H
+  mut r_not = "/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-x"
+  assert_eq (tidy r_not StoreStyle.Compact) r_not
+
+test "store_paths"
+  test_store_paths
+
+@test
+def test_kinds -> ()
+  mut s = highlight "/usr/bin/python3 -u --port=9090 FOO=bar /srv/x.py 42 http://a [kworker]" StoreStyle.Full
+  mut k: Array[(Kind, String)] = (s.filter (fn (_cp0) = _cp0.0 != Kind.Space)).map (fn (_cp0) = (_cp0.0, _cp0.1))
+  assert_eq k [(Kind.Dir, "/usr/bin/"), (Kind.Prog, "python3"), (Kind.Flag, "-u"), (Kind.Flag, "--port"), (Kind.Eq, "="), (Kind.Number, "9090"), (Kind.Flag, "FOO"), (Kind.Eq, "="), (Kind.Value, "bar"), (Kind.Path, "/srv/"), (Kind.Leaf, "x.py"), (Kind.Number, "42"), (Kind.Url, "http://a"), (Kind.Dir, "[kworker]")]
+  assert_eq (text s) "/usr/bin/python3 -u --port=9090 FOO=bar /srv/x.py 42 http://a [kworker]"
+
+test "kinds"
+  test_kinds
+
+@test
+def test_store_names -> ()
+  _tmp54 = fn (c:String, st)
+    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
+  mut k = _tmp54
+  mut c = "/nix/store/y3fqx697649kqv1a9c0z1jsk4wy2zlqa-systemd-260.5/bin/systemd-run --x /nix/store/zsd35lbngm1hnknnbwa3nsfhw80sf03w-whisper.py"
+  _ca55 = do
+    mut c: String = c
+    mut st = StoreStyle.Compact
+    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
+  _ca56 = do
+    mut k: Kind = Kind.Dir
+    mut t: String = "/n…/s…/y3fqx…-"
+    (k, t)
+  _ca57 = do
+    mut k: Kind = Kind.StoreName
+    mut t: String = "systemd"
+    (k, t)
+  _ca58 = do
+    mut k: Kind = Kind.Dir
+    mut t: String = "-"
+    (k, t)
+  _ca59 = do
+    mut k: Kind = Kind.StoreVersion
+    mut t: String = "260.5"
+    (k, t)
+  _ca60 = do
+    mut k: Kind = Kind.Dir
+    mut t: String = "/bin/"
+    (k, t)
+  _ca61 = do
+    mut k: Kind = Kind.Prog
+    mut t: String = "systemd-run"
+    (k, t)
+  _ca62 = do
+    mut k: Kind = Kind.Flag
+    mut t: String = "--x"
+    (k, t)
+  _ca63 = do
+    mut k: Kind = Kind.Path
+    mut t: String = "/n…/s…/zsd35…-"
+    (k, t)
+  _ca64 = do
+    mut k: Kind = Kind.StoreName
+    mut t: String = "whisper.py"
+    (k, t)
+  assert_eq _ca55 [_ca56, _ca57, _ca58, _ca59, _ca60, _ca61, _ca62, _ca63, _ca64]
+  _ca65 = do
+    mut c: String = c
+    mut st = StoreStyle.Full
+    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
+  mut f = _ca65
+  _ca66 = do
+    mut k: Kind = Kind.StoreName
+    mut t: String = "systemd"
+    (k, t)
+  assert_eq f[1] _ca66
+  _ca67 = do
+    mut k: Kind = Kind.StoreVersion
+    mut t: String = "260.5"
+    (k, t)
+  assert_eq f[3] _ca67
+  _ca68 = do
+    mut c: String = "/usr/lib/foo-1.2/x"
+    mut st = StoreStyle.Full
+    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
+  _ca69 = do
+    mut k: Kind = Kind.Dir
+    mut t: String = "/usr/lib/foo-1.2/"
+    (k, t)
+  assert_eq _ca68[0] _ca69
+  assert_eq (text (highlight c StoreStyle.Hash)) (tidy c StoreStyle.Hash)
+
+test "store_names"
+  test_store_names
+
+@test
+def test_benos_store_paths -> ()
+  mut b = "/ben/store/systemd-260.5-y3fqx697649kqv1a9c0z1jsk4wy2zlqa/bin/systemd-run"
+  assert_eq (tidy b StoreStyle.Compact) "/b…/s…/systemd-260.5-y3fqx…/bin/systemd-run"
+  assert_eq (tidy b StoreStyle.Hash) "/ben/store/systemd-260.5-y3fqx…/bin/systemd-run"
+  assert_eq (tidy b StoreStyle.Full) b
+  _tmp70 = fn (c:String, st)
+    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
+  mut k = _tmp70
+  _ca71 = do
+    mut c: String = b
+    mut st = StoreStyle.Compact
+    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
+  _ca72 = do
+    mut k: Kind = Kind.Dir
+    mut t: String = "/b…/s…/"
+    (k, t)
+  _ca73 = do
+    mut k: Kind = Kind.StoreName
+    mut t: String = "systemd"
+    (k, t)
+  _ca74 = do
+    mut k: Kind = Kind.Dir
+    mut t: String = "-"
+    (k, t)
+  _ca75 = do
+    mut k: Kind = Kind.StoreVersion
+    mut t: String = "260.5"
+    (k, t)
+  _ca76 = do
+    mut k: Kind = Kind.Dir
+    mut t: String = "-y3fqx…/bin/"
+    (k, t)
+  _ca77 = do
+    mut k: Kind = Kind.Prog
+    mut t: String = "systemd-run"
+    (k, t)
+  assert_eq _ca71 [_ca72, _ca73, _ca74, _ca75, _ca76, _ca77]
+  assert_eq (text (highlight b StoreStyle.Hash)) (tidy b StoreStyle.Hash)
+
+test "benos_store_paths"
+  test_benos_store_paths
+
+@test
+def test_pretty_layout -> ()
+  mut l = pretty "python3 -u --model m.gguf -v" "/usr/bin/python3"
+  mut t: Array[String] = l.map text
+  assert_eq t ["/usr/bin/python3  as python3 \\", "    -u \\", "    --model m.gguf \\", "    -v"]
+
+test "pretty_layout"
+  test_pretty_layout
+

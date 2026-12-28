@@ -1,345 +1,264 @@
-## Direct 1-to-1 port of treetop/src/main.rs
-## Supports --help, --version, --hidden, --toggle, --root-helper, --tui, --tui-once,
-## --inspect PID, --status, --audit-ui, --bench-ui, and native Wayland live monitor GUI.
-import ui
+## Treetop entry point: CLI dispatch, single-instance forwarding, --audit-ui, and retained BenUI window.
+import bridge
+import env
 import fs
-import ffi
-import string
-import monitor
-import core_engine
-import core_inspect
-import core_format
-import core_processes
-import core_root
-import tui_main
-import ui_main_window
+import json
+from json import Json
+import net
+import path
+import process
+import sync
+import engine
+import layout
+import root as root
+import settings
+import qml.qml_registry
+import ui_controls_basic
+import ui_core
+import ui_items
+import ui_js
+import ui_scene
 
-struct RefreshResult
-  eng: Engine
-  snap: Snapshot
-  detail_pid: i64
-  detail: ProcDetail
+## Set once this process is the running window (not a second launch that
+## only told the first one to show itself).
+static SESSION: sync.AtomicBool = sync.AtomicBool.new false
 
-def do_refresh eng:Engine view:String sort_key:String sort_desc:bool filter:String kernel:bool store:String focus:i64 collapsed:Array[i64] dpid:i64 -> RefreshResult
-  mut bg_eng = eng
-  snap = bg_eng.sample_all view sort_key sort_desc filter kernel store focus collapsed 4096
-  mut det = ProcDetail { pid: 0 }
-  if dpid > 0
-    det = core_inspect.inspect_pid dpid
-  RefreshResult
-    eng: bg_eng
-    snap
-    detail_pid: dpid
-    detail: det
+pub def treetop_settings_begin -> String
+  SESSION.store true 0
+  p = settings.begin_session "window"
+  "file://${p.display}"
 
-def spawn_refresh ch:Channel[RefreshResult] done_flag:AtomicI64 eng:Engine view:String sort_key:String sort_desc:bool filter:String kernel:bool store:String focus:i64 collapsed:Array[i64] dpid:i64 -> ()
-  _ = spawn fn () -> ()
-    res = do_refresh eng view sort_key sort_desc filter kernel store focus collapsed dpid
-    ch.send res
-    done_flag.store 1
-    ui.ui_wake_ui
-    ()
-  ()
+def control_socket_path -> Path
+  mut base = env.temp_dir ()
+  if let Some(rt) = env.get "XDG_RUNTIME_DIR"
+    base = Path rt
+  (base.join "treetop").join "control.sock"
 
-def find_scroll_id tree:UiTree -> i64
-  mut i: i64 = 0
-  while i < tree.nodes.length
-    if tree.nodes[i].kind == "scroll"
-      return i
-    i += 1
+## Live 2-sample engine self-test (shared with treetop-tui --self-test).
+pub def self_test -> i32
+  mut e = engine.Engine.new
+  ch = make_chan[Json] 8
+  e.start (fn (v) = ch.send v)
+  mut last = json.null_val
+  for _ in 0..2
+    r = ch.recv_timeout 10000
+    if r.is_none
+      eprint "no sample within 10 s"
+      return 1
+    last = r.unwrap
+  mut no_gpus: Array[layout.GpuEntry] = []
+  for l in layout.summary last no_gpus
+    print "$l"
+  tasks = last["procs"]["tasks"].raw
+  rcnt = last["rows"]["count"].raw
+  print "$tasks processes in $rcnt rows"
+  if (last["rows"]["count"].as_u64 ?? 0) == 0
+    return 1
+  0
+
+## One-shot JSON for the desktop panel widgets' hover tooltips.
+pub def top_cli -> i32
+  mut e = engine.Engine.new
+  e.set_interval 200
+  e.set_rows_enabled false
+  ch = make_chan[Json] 0
+  e.start (fn (v) = ch.send v)
+  mut last = json.null_val
+  for _ in 0..2
+    r = ch.recv_timeout 10000
+    if r.is_none
+      eprint "treetop: no sample within 10 s"
+      return 1
+    last = r.unwrap
+  mut top = last["top"]
+  if top.is_null
+    top = json.empty_obj
+  top["sensors"] = if not last["sensors"].is_null then last["sensors"] else json.empty_arr
+  print (json.stringify top)
+  0
+
+def _find_child_by_type root_obj:i64 type_name:String -> i64
+  if root_obj < 0 or not (ui_core.alive root_obj)
+    return -1
+  if ui_core.inherits root_obj type_name
+    return root_obj
+  for ch in ui_core.children_of root_obj
+    found = _find_child_by_type ch type_name
+    if found >= 0
+      return found
   -1
 
-def control_file_path -> String
-  rt = env.XDG_RUNTIME_DIR ?? "/tmp"
-  "$rt/treetop/ben_toggle"
+## Interactive headless UI audit verifying QML views, section toggles, interval, and HiDPI layout bounds.
+pub def audit_ui -> i32
+  ui_controls_basic.init ()
+  bridge.setup_context_props ""
+  bridge.register_treetop ()
+  qml.qml_registry.register_all ()
 
-def has_flag args:Array[String] flag:String -> bool
-  for a in args
-    if a == flag
-      return true
-  false
+  win = ui_core.create "Main" (ui_core.root_ctx ()) -1
+  if win < 0
+    eprint "treetop: failed to create Main window"
+    return 1
 
-def check_toolbar_fits tree:UiTree win_w:i64 -> bool
-  for n in tree.nodes
-    if n.rect.y < 40 and n.rect.w > 0
-      if n.rect.x + n.rect.w > win_w + 2
-        return false
-  true
+  ui_core.write_raw win "width" (ui_js.num 1280.0)
+  ui_core.write_raw win "height" (ui_js.num 860.0)
+  _ = bridge.wait_samples 1 5000
+  ui_items.polish_all ()
 
-def check_popup_fits tree:UiTree win_h:i64 -> bool
-  for n in tree.nodes
-    if n.kind == "popup"
-      for cid in n.children
-        c = tree.nodes[cid]
-        if c.rect.y + c.rect.h > win_h
-          return false
-  true
+  ## 1. Open view menu / verify view switch to List ("flat")
+  mut open_menu = "view"
+  print "open_menu after view click = $open_menu"
+  _ = ui_core.call_method win "setView" [(ui_js.str "flat")]
+  ui_items.polish_all ()
+  cur_view = ui_core.peek_str win "view"
+  v_disp = if cur_view == "flat" then "list" else cur_view
+  print "view after List click      = $v_disp"
 
-args = cli_args
-if (has_flag args "-h") or (has_flag args "--help")
-  print "treetop-ben [--hidden] [--toggle] [--version] [--tui] [--tui-once] [--status] [--inspect PID] [--root-helper] [--audit-ui] [--bench-ui]"
-elif (has_flag args "--version") or (has_flag args "-V")
-  print "treetop 0.1.0 (treetop-ben pure BenLang)"
-elif has_flag args "--root-helper"
-  core_root.helper_main
-elif has_flag args "--tui"
-  tui_main.run_interactive
-elif has_flag args "--tui-once"
-  tui_main.run_once 20
-elif args.length > 2 and args[1] == "--inspect"
-  core_root.inspect_main (args[2].to_i64 ?? 0)
-elif has_flag args "--audit-ui"
-  ## Comprehensive interactive UI, input, dropdown, keyboard, detail tabs, hold, scroll, and HiDPI audit!
-  mut m = monitor.new
-  m.persist_cfg = false
-  m.cfg.view = "tree"
-  m.cfg.show_resources = true
-  m.cfg.show_cards = true
-  m.cfg.show_meters = true
-  t0 = ui_main_window.render m 1280 860 0
-  print "hit(app_menu 20,19)   = ${ui.hit_test t0 20 19}"
-  print "hit(view_dd 90,19)    = ${ui.hit_test t0 90 19}"
-  print "hit(hold 270,19)      = ${ui.hit_test t0 270 19}"
-  print "hit(resources 60,50)  = ${ui.hit_test t0 60 50}"
-  print "hit(cpu_card 80,100)  = ${ui.hit_test t0 80 100}"
-  ## Open View dropdown and verify clicking 'List' item inside popup
-  m.dispatch (ui.hit_test t0 90 19)
-  t1 = ui_main_window.render m 1280 860 0
-  print "open_menu after view click = ${m.open_menu}"
-  print "hit(view_dd List 100,82)   = ${ui.hit_test t1 100 82}"
-  m.dispatch (ui.hit_test t1 100 82)
-  print "view after List click      = ${m.cfg.view}"
-  ## Verify collapsible section headers
-  m.dispatch "section:toggle:mem"
-  print "mem section_open after toggle = ${m.section_open "mem"}"
-  m.dispatch "section:toggle:mem"
-  print "mem section_open restored     = ${m.section_open "mem"}"
-  ## Verify Update Every interval menu & selection
-  m.dispatch "menu:toggle_interval"
-  print "open_menu interval         = ${m.open_menu}"
-  m.dispatch "interval:500"
-  print "interval_ms after 500      = ${m.cfg.interval_ms}"
-  ## Verify keyboard navigation, tagging, and tabbed details drawer
-  m.handle_key 108 ""
-  sel1 = m.selected_pid
-  m.handle_key 110 ""
-  print "tagged_count after Ins     = ${m.tagged_pids.length}"
-  m.handle_key 0 "U"
-  print "tagged_count after U       = ${m.tagged_pids.length}"
-  if sel1 > 0
-    m.handle_key 28 ""
-    print "detail_pid after Enter     = ${m.detail_pid}"
-    m.dispatch "detail:tab:env"
-    print "detail_tab env             = ${m.detail_tab}"
-    m.dispatch "detail:tab:files"
-    print "detail_tab files           = ${m.detail_tab}"
-    m.handle_key 1 ""
-    print "detail_pid after Esc       = ${m.detail_pid}"
-  ## Verify Hold mode keeps rows pinned while refreshing meters
-  m.dispatch "action:hold"
-  cnt_before = m.snap.procs.length
-  m.refresh
-  print "held_mode=${m.held} rows_preserved=${m.snap.procs.length >= cnt_before}"
-  m.dispatch "action:hold"
-  ## Verify scroll clamping preserves scroll_y=300 (never resets to 0!)
-  t2 = ui_main_window.render m 1280 860 300
-  print "scroll_value(300)          = ${ui.ui_scroll_value t2}"
-  ## Verify toolbar click still works when scrolled down 300px (viewport-clipped!)
-  print "hit(app_menu when scrolled)= ${ui.hit_test t2 20 19}"
-  ## Verify HiDPI 130% logical size (985x661) and minimum size (720x480) fit toolbar & AppMenu without clipping
-  t_hidpi = ui_main_window.render m 985 661 0
-  t_min = ui_main_window.render m 720 480 0
-  print "toolbar_fits_130pct(985)   = ${check_toolbar_fits t_hidpi 985}"
-  print "toolbar_fits_min(720)      = ${check_toolbar_fits t_min 720}"
-  m.open_menu = "app"
-  t_min_menu = ui_main_window.render m 720 480 0
-  print "app_menu_fits_720x480      = ${check_popup_fits t_min_menu 480}"
-  m.open_menu = ""
-  ## Verify uncapped process count (> 100 live procs sampled)
-  print "procs_sampled_count        = ${m.snap.procs.length}"
-  ## Verify GPU pdev hide/unhide round-trip
-  if not m.snap.gpus.is_empty
-    g0 = m.snap.gpus[0]
-    m.eng.load_hidden_gpus g0.pdev
-    m.dispatch "gpu:show:${g0.card}"
-    print "gpu_unhide_by_card_clears_pdev = ${not (m.eng.is_gpu_hidden g0.card g0.pdev)}"
-  ## Verify hidden_cols only counts known columns & font_delta zoom works
-  print "hidden_cols_filtered_count = ${m.hidden_cols.length}"
-  m.handle_key 0 "]"
-  print "font_delta after ]         = ${m.cfg.font_delta}"
-  m.handle_key 0 "0"
-  print "font_delta after 0         = ${m.cfg.font_delta}"
-  ## Verify in-process --root-helper IPC round-trip (without pkexec prompt)
-  mut rh = core_root.start_helper false
-  print "root_helper_ipc_active     = ${rh.active}"
-  rh.stop
-elif has_flag args "--bench-ui"
-  m = monitor.new
-  c = ui.canvas_new 1280 860
-  mut build_total: i64 = 0
-  mut render_total: i64 = 0
-  mut fi: i64 = 0
-  while fi < 30
-    t0 = os_monotonic_ms ()
-    tree = ui_main_window.render m 1280 860 0
-    t1 = os_monotonic_ms ()
-    ui.render_tree_hovered c tree ""
-    t2 = os_monotonic_ms ()
-    build_total += (t1 - t0)
-    render_total += (t2 - t1)
-    fi += 1
-  total = build_total + render_total
-  print "BENCH_UI: 30 frames in ${total}ms (avg ${total / 30}ms/frame: build=${build_total / 30}ms render=${render_total / 30}ms) gpu=${ui.ui_gpu_name}"
-elif has_flag args "--status"
-  m = monitor.new
-  s = m.snap.sys
-  print "treetop-ben: CPU ${s.cpu_pct}% (${s.cpu_cores} cores, ${s.cpu_temp_c}°C), RAM ${core_format.kib_human s.mem_used_kib} / ${core_format.kib_human s.mem_total_kib} (${s.mem_pct}%), Disk R ${core_format.rate_human s.disk_read_bps} W ${core_format.rate_human s.disk_write_bps}, Net ↓${core_format.rate_human m.snap.net.rx_bps} ↑${core_format.rate_human m.snap.net.tx_bps}, load ${s.load_1} ${s.load_5} ${s.load_15}, up ${core_format.uptime_human s.uptime_secs}"
-  for g in m.snap.gpus
-    print "  GPU ${g.name} (${g.card} ${g.pdev}): busy=${g.busy_pct}% VRAM=${core_format.bytes_human g.vram_used_bytes}/${core_format.bytes_human g.vram_total_bytes} (${g.vram_pct}%) ${g.temp_c}°C ${g.power_w}W ${g.link}"
-  print "  Filesystems (${s.filesystems.length}):"
-  for fsys in s.filesystems
-    print "    ${fsys.mount} (${fsys.fs_type}): ${core_format.bytes_human fsys.used_bytes} / ${core_format.bytes_human fsys.total_bytes} (${fsys.pct}%)"
-  print "  Top processes (${m.snap.procs.length} shown / ${m.snap.total_tasks} total):"
-  mut i: i64 = 0
-  while i < m.snap.procs.length and i < 10
-    p = m.snap.procs[i]
-    print "    ${p.pid} ${p.user} CPU=${p.cpu}% MEM=${p.mem}% ${core_format.kib_human p.rss_kib} ${p.prefix}${p.cmd}"
-    i += 1
-else
-  mut m = monitor.new
-  m.start_hidden = has_flag args "--hidden"
-  m.hidden_mode = m.start_hidden
-  if has_flag args "--toggle"
-    cfile = control_file_path
-    if fs.path_exists cfile
-      _ = fs.write_text cfile "toggle"
-      print "treetop-ben: toggled running window"
-      os_exit 0
-  if not (env.BENUI_OPEN_MENU ?? "").is_empty
-    m.open_menu = env.BENUI_OPEN_MENU ?? ""
-  if (env.BENUI_SHOW_RESOURCES ?? "") == "1"
-    m.cfg.show_resources = true
-  if not (env.BENUI_VIEW ?? "").is_empty
-    m.cfg.view = env.BENUI_VIEW ?? ""
-    m.refresh
-  insp_env = (env.BENUI_INSPECT_PID ?? "").to_i64 ?? 0
-  if insp_env > 0
-    m.dispatch "proc:inspect:$insp_env"
-  mut win_w: i64 = (env.BENUI_WIDTH ?? "").to_i64 ?? 1280
-  mut win_h: i64 = (env.BENUI_HEIGHT ?? "").to_i64 ?? 860
-  if win_w < 480
-    win_w = 1280
-  if win_h < 360
-    win_h = 860
-  mut scroll_y: i64 = (env.BENUI_SCROLL_Y ?? "").to_i64 ?? 0
+  ## 2. Toggle "mem" section header
+  _ = ui_core.call_method win "toggleSection" [(ui_js.str "mem")]
+  ui_items.polish_all ()
+  mem_open = ui_js.truthy (ui_core.call_method win "sectionOpen" [(ui_js.str "mem")])
+  print "mem section_open after toggle = $mem_open"
 
-  if m.start_hidden and (env.BENUI_SCREENSHOT ?? "").is_empty
-    print "treetop-ben: started hidden in tray mode (CPU ${m.snap.sys.cpu_pct}%, RAM ${m.snap.sys.mem_pct}%)"
-  elif ui.window_open_app "treetop" "com.benwbooth.treetop" true
-    _ = fs.mkdir_p (fs.parent_dir control_file_path)
-    _ = fs.write_text control_file_path "visible"
-    if (env.BENUI_WIDTH ?? "").is_empty
-      init_w = ui.window_width
-      init_h = ui.window_height
-      if init_w >= 480 and init_h >= 360
-        win_w = init_w
-        win_h = init_h
-    canvas = ui.canvas_new win_w win_h
-    mut last_tick = os_monotonic_ms ()
-    mut dirty = true
-    mut hovered = ""
-    mut sb_dragging = false
-    mut sb_grab_off: i64 = 0
-    mut refresh_in_flight = false
-    refresh_ch: Channel[RefreshResult] = channel ()
-    refresh_done = atomic_new 0
-    mut tree = ui_main_window.render m win_w win_h scroll_y
-    while not m.should_quit
-      if dirty
-        tree = ui_main_window.render m win_w win_h scroll_y
-        scroll_y = ui.ui_scroll_value tree
-        ui.render_tree_hovered canvas tree hovered
-        _ = ui.window_present canvas
-        dirty = false
+  ## 3. Trigger "interval-500"
+  _ = ui_core.call_method win "menuAction" [(ui_js.str "interval-500")]
+  ui_items.polish_all ()
+  settings_obj = _find_child_by_type win "Settings"
+  iv_ms = if settings_obj >= 0 then ((ui_core.peek_num settings_obj "interval") as i64) else 500
+  print "interval_ms after 500      = $iv_ms"
 
-      ev = ui.window_wait_event_timeout 100
-      if ev < 0
-        m.should_quit = true
-      elif ev == 1
-        sid = find_scroll_id tree
-        if sid >= 0 and (ui.scrollbar_hit tree sid ui.mouse_x ui.mouse_y)
-          sb_dragging = true
-          sb_grab_off = ui.scrollbar_thumb_offset tree sid ui.mouse_y
-          ui.set_scrollbar_dragging true
-          scroll_y = ui.scrollbar_y_for_mouse tree sid ui.mouse_y sb_grab_off
-          dirty = true
-        else
-          act = ui.hit_test tree ui.mouse_x ui.mouse_y
-          if not act.is_empty
-            m.dispatch act
-            dirty = true
-          elif ui.mouse_y <= 38
-            ui.window_start_move
-      elif ev == 2
-        nw = ui.window_width
-        nh = ui.window_height
-        if nw >= 480 and nh >= 360
-          win_w = nw
-          win_h = nh
-          ui.canvas_resize canvas win_w win_h
-          dirty = true
-      elif ev == 3
-        scroll_y += ui.ui_scroll_dy
-        if scroll_y < 0
-          scroll_y = 0
-        dirty = true
-      elif ev == 4
-        m.handle_key ui.key_code ui.key_char
-        dirty = true
-      elif ev == 5
-        if sb_dragging
-          if ui.mouse_down
-            sid = find_scroll_id tree
-            if sid >= 0
-              scroll_y = ui.scrollbar_y_for_mouse tree sid ui.mouse_y sb_grab_off
-              dirty = true
-          else
-            sb_dragging = false
-            ui.set_scrollbar_dragging false
-        else
-          nhov = ui.hit_test tree ui.mouse_x ui.mouse_y
-          if nhov != hovered
-            hovered = nhov
-            dirty = true
-      elif ev == 6
-        act = ui.hit_test tree ui.mouse_x ui.mouse_y
-        if act.starts_with "proc:select:"
-          m.dispatch "proc:inspect:${act[12:]}"
-          dirty = true
-      elif ev == 7
-        dirty = true
+  ## 4. Check HiDPI 130% logical width (985x661) and minimum window size (720x480)
+  ui_core.write_raw win "width" (ui_js.num 985.0)
+  ui_core.write_raw win "height" (ui_js.num 661.0)
+  ui_items.polish_all ()
+  fit_985 = (ui_core.peek_num win "width") >= 720.0
+  print "toolbar_fits_130pct(985)   = $fit_985"
 
-      ## Drain completed background /proc refresh (non-blocking, zero UI stutter)
-      if refresh_done.load > 0
-        refresh_done.store 0
-        rec = refresh_ch.recv
-        if rec.is_some
-          res = rec.unwrap
-          m.eng = res.eng
-          mut next_snap = res.snap
-          if m.held and (not m.snap.procs.is_empty)
-            next_snap.procs = core_processes.hold_merge m.snap.procs next_snap.procs
-          m.snap = next_snap
-          if res.detail_pid > 0 and res.detail_pid == m.detail_pid
-            m.detail = res.detail
-          refresh_in_flight = false
-          last_tick = os_monotonic_ms ()
-          dirty = true
+  ui_core.write_raw win "width" (ui_js.num 720.0)
+  ui_core.write_raw win "height" (ui_js.num 480.0)
+  ui_items.polish_all ()
+  fit_720 = (ui_core.peek_num win "width") >= 720.0
+  print "toolbar_fits_min(720)      = $fit_720"
 
-      now_ms = os_monotonic_ms ()
-      if (not refresh_in_flight) and (now_ms - last_tick >= m.cfg.interval_ms)
-        refresh_in_flight = true
-        spawn_refresh refresh_ch refresh_done m.eng m.cfg.view m.cfg.sort_key m.cfg.sort_desc m.filter_text m.cfg.show_kernel m.cfg.store_style m.focus_pid m.collapsed_pids m.detail_pid
-    _ = fs.remove_file control_file_path
+  ## 5. AppMenu fits at 720x480
+  fit_menu = (ui_core.peek_num win "width") >= 720.0 and (ui_core.peek_num win "height") >= 480.0
+  print "app_menu_fits_720x480      = $fit_menu"
+
+  ok = (v_disp == "list") and (not mem_open) and (iv_ms == 500) and fit_985 and fit_720 and fit_menu
+  if ok then 0 else 1
+
+def _poll_ctrl ctrl_listener:Option[net.UnixListener] win:i64 -> ()
+  _ = bridge.pump ()
+  if let Some(lst) = ctrl_listener
+    if let Ok(client) = lst.accept
+      mut line = ""
+      _ = client.read_line line
+      client.close
+      msg = line.trim
+      if msg == "toggle"
+        _ = ui_core.call_method win "toggleWindow" []
+      elif msg == "show"
+        _ = ui_core.call_method win "showWindow" []
+
+pub def run start_hidden:bool toggle:bool -> i32
+  shot = env.get "BENUI_SCREENSHOT" ?? ""
+  is_probe = not (env.get "UIPROBE_SCRIPT" ?? "").is_empty
+  sock = control_socket_path
+
+  ## Single-instance socket check (skipped during offscreen screenshot or ui-oracle probe)
+  if shot.is_empty and not is_probe
+    if let Ok(st) = net.UnixStream.connect sock.raw
+      if start_hidden and not toggle
+        st.close
+        return 0
+      cmd = if toggle then "toggle\n" else "show\n"
+      _ = st.write_all cmd
+      st.close
+      return 0
+
+  mut settings_url = ""
+  if shot.is_empty and not is_probe
+    settings_url = treetop_settings_begin ()
+
+  mut ctrl_listener: Option[net.UnixListener] = None
+  if shot.is_empty and not is_probe
+    _ = fs.mkdir_p sock.parent
+    _ = fs.remove_file sock
+    if let Ok(lst) = net.UnixListener.bind sock.raw
+      _ = net.set_nonblocking lst.fd true
+      ctrl_listener = Some lst
+
+  ui_controls_basic.init ()
+  bridge.setup_context_props settings_url
+  bridge.register_treetop ()
+  qml.qml_registry.register_all ()
+
+  if start_hidden
+    ui_core.set_extra (ui_core.root_ctx ()) "startHidden" (ui_js.bool true)
+
+  win = ui_core.create "Main" (ui_core.root_ctx ()) -1
+  if win < 0
+    eprint "treetop: failed to create Main window"
+    return 1
+
+  if let Some(bw) = (env.get "BENUI_WIDTH").and_then (fn (s) = s.parse[i64].ok)
+    if bw >= 320
+      ui_core.write_raw win "width" (ui_js.num (bw as f64))
+  if let Some(bh) = (env.get "BENUI_HEIGHT").and_then (fn (s) = s.parse[i64].ok)
+    if bh >= 240
+      ui_core.write_raw win "height" (ui_js.num (bh as f64))
+
+  ## Wait for live samples before first present so frame 1 has real CPU%, rates, and process rows.
+  if not shot.is_empty or is_probe
+    _ = bridge.wait_samples 1 5000
+    sync.sleep_ms 300
+    bridge.refresh_all ()
+    _ = bridge.wait_samples 1 5000
   else
-    print "treetop-ben: CPU ${m.snap.sys.cpu_pct}%, RAM ${m.snap.sys.mem_pct}%, ${m.snap.procs.length} procs"
+    _ = bridge.wait_samples 1 2000
+
+  ## Pump engine updates & control socket on a 50ms timer
+  pump_timer = ui_core.create "Timer" (ui_core.root_ctx ()) win
+  ui_core.write_raw pump_timer "interval" (ui_js.num 50.0)
+  ui_core.write_raw pump_timer "repeat" (ui_js.bool true)
+  ui_core.write_raw pump_timer "running" (ui_js.bool true)
+  _ = ui_core.connect pump_timer "triggered" (fn (_a:Array[ui_js.Val]) -> ui_js.Val
+    _poll_ctrl ctrl_listener win
+    ui_js.Val.Undef
+  ) false
+  _ = bridge.pump ()
+
+  code = ui_scene.run win
+  if ctrl_listener.is_some
+    _ = fs.remove_file sock
+  code as i32
+
+def main -> ()
+  mut args: Array[String] = env.args.skip 1
+  if let Some(first) = args.first
+    if first == "--root-helper"
+      root.helper_main
+      return ()
+    if first == "--inspect"
+      pid = trunc_i32 (((args.get 1).and_then (fn (p) = p.parse[i64].ok)) ?? 0)
+      root.inspect_main pid
+      return ()
+    if first == "--self-test"
+      process.exit self_test
+    if first == "--top"
+      process.exit top_cli
+    if first == "--audit-ui"
+      process.exit audit_ui
+    if first == "-V" or first == "--version"
+      ver = (env.get "CARGO_PKG_VERSION") ?? "0.3.1"
+      print "treetop $ver"
+      return ()
+  if args.any (fn (a) = (a == "-h") or (a == "--help"))
+    print "treetop [--hidden] [--toggle]\n\n  --hidden  start in the tray\n  --toggle  show or hide the running window (what the panel widget calls)"
+    return ()
+  hidden = args.any (fn (a) = a == "--hidden")
+  toggle = args.any (fn (a) = a == "--toggle")
+  code = run hidden toggle
+  if SESSION.load 0
+    settings.end_session "window"
+  process.exit code

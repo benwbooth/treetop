@@ -1,0 +1,165 @@
+## Auto-ported from cooling.rs via ben-port v3 (AST-based Rust/cxx-qt/Leptos -> BenLang LLVM 21).
+import json
+import fs
+import env
+import path
+import sync
+import datetime
+import process
+
+def _ben_trim_end_matches s:String pat:String -> String
+  if pat.is_empty
+    return s
+  mut cur = s
+  while cur.ends_with pat
+    cur = cur[0:(cur.length - pat.length)]
+  cur
+pub type Shared = Mutex[Array[json.Json]]
+def liquidctl -> Option[String]
+  ((((((env.get "PATH") ?? "").split ":").map (fn (d) = (Path d).join "liquidctl")).chain (["/run/current-system/sw/bin/liquidctl", "/usr/bin/liquidctl", "/usr/local/bin/liquidctl"].map (fn (_x) = Path _x))).find (fn (p) = p.is_file)).map (fn (p) = "${p.display}")
+
+## Runs `liquidctl status --json` (killed after a few seconds if a device
+## hangs) and turns it into sensors.
+pub def query -> Array[json.Json]
+  _le0 = liquidctl
+  if _le0.is_none
+    return []
+  mut bin = (_le0.unwrap)
+  _le1 = ((((process.Command.new bin).args ["status", "--json"]).stdout 1).stderr 2).spawn
+  if _le1.is_err
+    return []
+  mut child = (_le1.unwrap)
+  mut deadline = (os_monotonic_ms ()) + (5 * 1000)
+  while true
+    _m2 = child.try_wait
+    mut _mf3 = false
+    if not _mf3
+      if ((_m2.is_ok) and ((_m2.unwrap).is_some))
+        _mf3 = true
+        break
+    if not _mf3
+      if ((_m2.is_ok) and ((_m2.unwrap).is_none))
+        if ((os_monotonic_ms ()) < deadline)
+          _mf3 = true
+          sync.sleep_ms 50
+    if not _mf3
+      _mf3 = true
+      child.kill
+      child.wait
+      return []
+  mut out = ""
+  _ifl4 = child.stdout.take
+  if (_ifl4.is_some)
+    mut s = (_ifl4.unwrap)
+    s.read_to_string out
+  parse out
+
+pub def parse text:String -> Array[json.Json]
+  _le5 = json.try_parse text
+  if not (((_le5.is_ok) and ((_le5.unwrap).as_array.is_some)))
+    return []
+  mut devices = ((_le5.unwrap).as_array.unwrap)
+  mut out = []
+  for d in devices
+    _ts6 = d["description"].as_str ?? "liquidctl device"
+    mut dev = "$_ts6"
+    for st in d["status"].as_array.flatten
+      mut key = st["key"].as_str ?? ""
+      mut unit = st["unit"].as_str ?? ""
+      _le7 = st["value"].as_f64
+      if _le7.is_none
+        continue
+      mut value = (_le7.unwrap)
+      _mv8 = do
+        match unit
+          "rpm" -> ("fan", _ben_trim_end_matches key " speed")
+          "°C" -> ("temp", _ben_trim_end_matches key " temperature")
+          _ -> continue
+      mut (kind, label) = _mv8
+      if (kind == "fan") and (value <= 0.0)
+        continue
+      out.push (Dict { "dev": dev, "label": label, "kind": kind, "value": value })
+  out
+
+## lights-out (an MSI CORELIQUID controller, since liquidctl no longer
+## accepts that cooler) publishes its fan/pump readings here.
+const LIGHTS_OUT: String = "/run/lights-out/cooler.json"
+## The cooler's fans and pump from lights-out, if it published recently.
+pub def lights_out -> Array[json.Json]
+  _le9 = fs.read_text LIGHTS_OUT
+  if _le9.is_err
+    return []
+  mut text = (_le9.unwrap)
+  mut now = ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = d / 1000)) ?? 0
+  parse_lights_out text now
+
+pub def parse_lights_out text:String now:u64 -> Array[json.Json]
+  _le10 = json.try_parse text
+  if _le10.is_err
+    return []
+  mut v = (_le10.unwrap)
+  _ss11 = v["updated"].as_u64 ?? 0
+  if (if (now > _ss11) == true then (now - _ss11) else 0) > 30
+    return []
+  _ts12 = v["device"].as_str ?? "Cooler"
+  mut dev = "$_ts12"
+  _tmp14 = fn (c)
+    mut duty = (c["duty"].as_u64.map (fn (d) = " $d%")) ?? ""
+    _fmt13 = c["name"].as_str ?? "fan"
+    Dict { "dev": dev, "label": "$_fmt13$duty", "kind": "fan", "value": c["rpm"].as_f64 ?? 0.0 }
+  _call15 = (v["channels"].as_array.flatten.filter (fn (c) = (c["rpm"].as_f64 ?? 0.0) > 0.0)).map fn (c)
+    mut duty = (c["duty"].as_u64.map (fn (d) = " $d%")) ?? ""
+    _fmt13 = c["name"].as_str ?? "fan"
+    Dict { "dev": dev, "label": "$_fmt13$duty", "kind": "fan", "value": c["rpm"].as_f64 ?? 0.0 }
+  _call15
+
+## Polls liquidctl every few seconds on its own thread.
+pub def spawn_poller -> Shared
+  mut shared: Shared = Mutex.new []
+  mut out = shared
+  _tmp16 = fn ()
+    if liquidctl.is_none
+      return ()
+    while true
+      mut v = query
+      out.set v
+      sync.sleep_ms (5 * 1000)
+    ()
+  _call17 = (sync.ThreadBuilder.new.name "treetop-liquidctl").spawn fn ()
+    if liquidctl.is_none
+      return ()
+    while true
+      mut v = query
+      out.set v
+      sync.sleep_ms (5 * 1000)
+    ()
+  _call17.ok
+  shared
+
+@test
+def test_parses_lights_out -> ()
+  mut t = "{\"device\":\"MSI MPG CORELIQUID\",\"mode\":\"quiet\",\"cooling\":\"Quiet\",\"cpu\":63.4,\"updated\":1000,\"channels\":[{\"name\":\"Radiator fan 1\",\"rpm\":1100,\"duty\":40},{\"name\":\"Radiator fan 2\",\"rpm\":0,\"duty\":0},{\"name\":\"Pump\",\"rpm\":2400,\"duty\":60}]}"
+  mut v = parse_lights_out t 1005
+  _tmp19 = fn (x)
+    _ts18 = x["label"].as_str.unwrap
+    ("$_ts18", x["value"].as_f64.unwrap)
+  _call20 = v.map fn (x)
+    _ts18 = x["label"].as_str.unwrap
+    ("$_ts18", x["value"].as_f64.unwrap)
+  mut got: Array[_] = _call20
+  assert_eq got [("Radiator fan 1 40%", 1100.0), ("Pump 60%", 2400.0)]
+  assert (parse_lights_out t 1100).is_empty
+
+test "parses_lights_out"
+  test_parses_lights_out
+
+@test
+def test_parses_liquidctl_status -> ()
+  mut s = "[{\"bus\":\"hid\",\"address\":\"/dev/hidraw1\",\"description\":\"Lian Li Uni AL V2\",\"status\":[\n            {\"key\":\"Fan 1 speed\",\"value\":0,\"unit\":\"rpm\"},{\"key\":\"Fan 2 speed\",\"value\":255,\"unit\":\"rpm\"}]},\n            {\"description\":\"MSI MPG Coreliquid\",\"status\":[{\"key\":\"Pump speed\",\"value\":2400,\"unit\":\"rpm\"},\n            {\"key\":\"Liquid temperature\",\"value\":34.5,\"unit\":\"°C\"},{\"key\":\"Pump duty\",\"value\":60,\"unit\":\"%\"}]}]"
+  mut v = parse s
+  mut labels: Array[_] = v.map (fn (x) = (x["dev"].as_str.unwrap, x["label"].as_str.unwrap, x["kind"].as_str.unwrap))
+  assert_eq labels [("Lian Li Uni AL V2", "Fan 2", "fan"), ("MSI MPG Coreliquid", "Pump", "fan"), ("MSI MPG Coreliquid", "Liquid", "temp")]
+
+test "parses_liquidctl_status"
+  test_parses_liquidctl_status
+
