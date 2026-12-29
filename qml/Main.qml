@@ -37,7 +37,7 @@ ApplicationWindow {
     SystemPalette { id: pal; colorGroup: SystemPalette.Active }
     readonly property bool dark: pal.window.hslLightness < 0.5
     readonly property color textColor: pal.windowText
-    readonly property color dimColor: Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.55)
+    readonly property color dimColor: dark ? pal.placeholderText : "#606870"
     readonly property color trackColor: dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.07)
     readonly property font mono: Qt.font({
         family: typeof systemFixedFont !== "undefined" ? systemFixedFont.family : "monospace",
@@ -557,6 +557,16 @@ ApplicationWindow {
         ToolBar {
             Layout.fillWidth: true
             id: toolbar
+            implicitHeight: 38
+            padding: 0
+            background: Rectangle {
+                color: pal.button
+                Rectangle {
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                    height: 1
+                    color: win.dark ? "#16ffffff" : "#18000000"
+                }
+            }
             // Narrow window: icons only, so nothing falls off the end.
             readonly property bool compact: width < 1000
             // Drag the toolbar to move the window, double-click to maximize,
@@ -564,18 +574,34 @@ ApplicationWindow {
             ChromeTitleArea { anchors.fill: parent; window: win; menuDark: win.dark; menuAccent: pal.highlight }
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: win.macOS ? 72 : 0
-                spacing: 6
+                anchors.leftMargin: win.macOS ? 72 : 6
+                anchors.rightMargin: 6
+                spacing: 4
                 MacMenuButton {
                     id: menuButton
+                    Layout.alignment: Qt.AlignVCenter
                     dark: win.dark
                     fg: pal.windowText
                     menu: appMenu
                 }
-                ToolSeparator {}
+                ToolSeparator {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 9; implicitHeight: 20
+                    topPadding: 1; bottomPadding: 1
+                    contentItem: Rectangle { implicitWidth: 1; implicitHeight: 18; color: win.dark ? "#1fffffff" : "#1f000000" }
+                }
                 // The view, as one drop-down (t, c and g switch too).
                 ToolButton {
                     id: viewButton
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitHeight: 28
+                    leftPadding: 8; rightPadding: 8; topPadding: 0; bottomPadding: 0
+                    icon.width: 16; icon.height: 16
+                    background: Rectangle {
+                        radius: 5
+                        color: viewButton.down ? Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.14)
+                             : (viewButton.hovered ? Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.08) : "transparent")
+                    }
                     readonly property var views: [
                         { t: "Tree", v: "tree", i: "view-list-tree-symbolic", k: "t" },
                         { t: "List", v: "flat", i: "view-list-text-symbolic", k: "F5" },
@@ -608,8 +634,24 @@ ApplicationWindow {
                         onTriggered: id => win.setView(id)
                     }
                 }
-                ToolSeparator { visible: win.view === "tree" || win.view === "containers" }
+                ToolSeparator {
+                    visible: win.view === "tree" || win.view === "containers"
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 9; implicitHeight: 20
+                    topPadding: 1; bottomPadding: 1
+                    contentItem: Rectangle { implicitWidth: 1; implicitHeight: 18; color: win.dark ? "#1fffffff" : "#1f000000" }
+                }
                 ToolButton {
+                    id: collapseBtn
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitHeight: 28
+                    leftPadding: 8; rightPadding: 8; topPadding: 0; bottomPadding: 0
+                    icon.width: 16; icon.height: 16
+                    background: Rectangle {
+                        radius: 5
+                        color: collapseBtn.down ? Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.14)
+                             : (collapseBtn.hovered ? Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.08) : "transparent")
+                    }
                     // One toggle: expands everything if anything is collapsed,
                     // otherwise collapses to the top-level processes.
                     visible: win.view === "tree" || win.view === "containers"
@@ -622,6 +664,19 @@ ApplicationWindow {
                     ToolTip.visible: hovered && tips.armed
                 }
                 ToolButton {
+                    id: holdBtn
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitHeight: 28
+                    leftPadding: 8; rightPadding: 8; topPadding: 0; bottomPadding: 0
+                    icon.width: 16; icon.height: 16
+                    background: Rectangle {
+                        radius: 5
+                        color: holdBtn.checked ? Qt.rgba(pal.highlight.r, pal.highlight.g, pal.highlight.b, 0.28)
+                             : (holdBtn.down ? Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.14)
+                             : (holdBtn.hovered ? Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.08) : "transparent"))
+                        border.width: holdBtn.checked ? 1 : 0
+                        border.color: Qt.rgba(pal.highlight.r, pal.highlight.g, pal.highlight.b, 0.65)
+                    }
                     icon.name: "media-playback-pause-symbolic"
                     text: win.held ? "Held" : "Hold"
                     display: toolbar.compact ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
@@ -634,21 +689,78 @@ ApplicationWindow {
                     ToolTip.visible: hovered && tips.armed
                     ToolTip.delay: 600
                 }
-                ToolSeparator {}
+                ToolSeparator {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: 9; implicitHeight: 20
+                    topPadding: 1; bottomPadding: 1
+                    contentItem: Rectangle { implicitWidth: 1; implicitHeight: 18; color: win.dark ? "#1fffffff" : "#1f000000" }
+                }
                 TextField {
                     id: filterField
-                    Layout.preferredWidth: 400
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredWidth: 380
                     Layout.minimumWidth: 120
                     Layout.maximumWidth: 480
                     Layout.fillWidth: true
+                    implicitHeight: 28
+                    leftPadding: 10; rightPadding: 10; topPadding: 0; bottomPadding: 0
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: pal.text
+                    placeholderTextColor: win.dimColor
+                    background: Rectangle {
+                        radius: 6
+                        color: pal.base
+                        border.width: 1
+                        border.color: filterField.activeFocus ? pal.highlight : (win.dark ? "#22ffffff" : "#22000000")
+                    }
                     placeholderText: "Filter: name, command, user, container, PID  (/)"
                     onTextChanged: { mon.set_filter(text); settings.filterText = text }
                     Keys.onDownPressed: table.forceActiveFocus()
                     Keys.onReturnPressed: table.forceActiveFocus()
                 }
-                CheckBox { visible: !toolbar.compact; text: "Kernel threads"; checked: settings.showKernel; onToggled: { settings.showKernel = checked; mon.set_show_kernel(checked); table.refreshRows() } }
+                CheckBox {
+                    id: kernelCheck
+                    visible: !toolbar.compact
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitHeight: 28
+                    leftPadding: 6; rightPadding: 4; topPadding: 0; bottomPadding: 0
+                    spacing: 6
+                    text: "Kernel threads"
+                    checked: settings.showKernel
+                    indicator: Rectangle {
+                        implicitWidth: 16; implicitHeight: 16
+                        x: kernelCheck.leftPadding
+                        y: (kernelCheck.height - height) / 2
+                        radius: 4
+                        color: kernelCheck.checked ? pal.highlight : pal.base
+                        border.width: 1
+                        border.color: kernelCheck.checked ? pal.highlight : (win.dark ? "#38ffffff" : "#38000000")
+                        Text {
+                            anchors.centerIn: parent
+                            visible: kernelCheck.checked
+                            text: "✓"
+                            color: pal.highlightedText
+                            font.pixelSize: 11
+                            font.bold: true
+                        }
+                    }
+                    onToggled: { settings.showKernel = checked; mon.set_show_kernel(checked); table.refreshRows() }
+                }
                 Item { Layout.fillWidth: true }
                 ToolButton {
+                    id: rootBtn
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitHeight: 28
+                    leftPadding: 6; rightPadding: 6; topPadding: 0; bottomPadding: 0
+                    icon.width: 16; icon.height: 16
+                    background: Rectangle {
+                        radius: 5
+                        color: rootBtn.checked ? Qt.rgba(pal.highlight.r, pal.highlight.g, pal.highlight.b, 0.28)
+                             : (rootBtn.down ? Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.14)
+                             : (rootBtn.hovered ? Qt.rgba(pal.windowText.r, pal.windowText.g, pal.windowText.b, 0.08) : "transparent"))
+                        border.width: rootBtn.checked ? 1 : 0
+                        border.color: Qt.rgba(pal.highlight.r, pal.highlight.g, pal.highlight.b, 0.65)
+                    }
                     // Root mode indicator / switch.
                     icon.name: win.snap.root ? "object-unlocked-symbolic" : "object-locked-symbolic"
                     text: win.snap.root ? "root" : ""
@@ -666,7 +778,7 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     window: win
                     textColor: win.textColor
-                    chromeColor: pal.window
+                    chromeColor: pal.button
                     hoverColor: win.trackColor
                     dividerColor: win.dimColor
                 }
@@ -1061,7 +1173,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         font: win.mono; textColor: win.textColor; trackColor: win.trackColor
                         label: f.mount
-                        labelWidth: 8 * win.mono.pointSize
+                        labelWidth: 10.5 * win.mono.pointSize
                         maximum: f.total || 1
                         segments: [{ value: f.used, color: f.used / f.total > 0.9 ? win.cRed : win.cCyan }]
                         text: Fmt.bytes(f.used) + "/" + Fmt.bytes(f.total)

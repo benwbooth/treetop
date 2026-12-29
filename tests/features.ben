@@ -199,7 +199,7 @@ def list_crash_files crash_dir:String -> Array[String]
       out.push name
   out
 
-def build_isolated_cmd bin:String args:Array[String] td:String timeout_sec:i64 script_path:String out_dir:String -> process.Command
+def build_isolated_cmd bin:String args:Array[String] td:String timeout_sec:i64 script_path:String out_dir:String width:i64=1280 height:i64=860 scale:i64=1 -> process.Command
   for sub in ["cfg", "data", "cache", "state", "crashes"]
     _ = fs.mkdir_p "$td/$sub"
   mut cmd = process.Command.new "/bin/sh"
@@ -217,8 +217,10 @@ def build_isolated_cmd bin:String args:Array[String] td:String timeout_sec:i64 s
   _ = cmd.env "BEN_NO_CRASH_UI" "1"
   _ = cmd.env "BEN_UI_PERF" "1"
   _ = cmd.env "BEN_CRASH_DIR" "$td/crashes"
-  _ = cmd.env "BENUI_WIDTH" "1280"
-  _ = cmd.env "BENUI_HEIGHT" "860"
+  _ = cmd.env "BENUI_WIDTH" "$width"
+  _ = cmd.env "BENUI_HEIGHT" "$height"
+  if scale > 1
+    _ = cmd.env "BENUI_TEST_SCALE" "$scale"
   _ = cmd.env "XDG_CONFIG_HOME" "$td/cfg"
   _ = cmd.env "XDG_DATA_HOME" "$td/data"
   _ = cmd.env "XDG_CACHE_HOME" "$td/cache"
@@ -250,7 +252,7 @@ def run_cli bin:String args:Array[String] timeout_sec:i64=30 -> (CmdResult, Arra
   _ = fs.remove_tree td
   (r, crashes)
 
-def run_probe bin:String run_name:String script_lines:Array[String] timeout_sec:i64=120 -> ProbeResult
+def run_probe_sized bin:String run_name:String script_lines:Array[String] width:i64 height:i64 scale:i64 timeout_sec:i64=120 -> ProbeResult
   td = match fs.mkdtemp "treetop_probe_${run_name}_"
     Ok(d) -> d
     Err(e) ->
@@ -265,7 +267,7 @@ def run_probe bin:String run_name:String script_lines:Array[String] timeout_sec:
   _ = fs.mkdir_p out_dir
   spath = "$td/script.txt"
   _ = fs.write_text spath "${script_lines.string.join "\n"}\n"
-  cmd = build_isolated_cmd bin [] td timeout_sec spath out_dir
+  cmd = build_isolated_cmd bin [] td timeout_sec spath out_dir width height scale
   r = exec_cmd cmd td
   crashes = list_crash_files "$td/crashes"
   js_errs = extract_js_errors r.stdout r.stderr
@@ -276,6 +278,9 @@ def run_probe bin:String run_name:String script_lines:Array[String] timeout_sec:
     js_errors: js_errs,
     tmp_dir: td
   }
+
+def run_probe bin:String run_name:String script_lines:Array[String] timeout_sec:i64=120 -> ProbeResult
+  run_probe_sized bin run_name script_lines 1280 860 1 timeout_sec
 
 def cleanup_probe pr:ProbeResult -> ()
   if not pr.tmp_dir.is_empty
@@ -785,6 +790,73 @@ def main -> ()
     record st "Close" close_ok detail14 t_p4
     cleanup_probe pr4
     cleanup_probe pr2
+
+  ## ── Pass 5: 960x860 2x HiDPI layout (StatCard bounds + unclipped toolbar/close)
+  t_p5 = os_monotonic_ms ()
+  pr5 = run_probe_sized bin "hidpi960" [
+    "wait 1500",
+    "dump d960",
+    "clickables c960",
+    "shot s960",
+    "quit"
+  ] 960 860 2 90
+  health5 = check_probe_health pr5
+  n960 = load_dump_nodes pr5.out_dir "d960"
+  c960 = load_clickables pr5.out_dir "c960"
+  shot960 = is_valid_png "${pr5.out_dir}/s960.png"
+  mut cards_in_bounds: i64 = 0
+  mut cards_total: i64 = 0
+  mut prev_card_r: f64 = -1.0
+  mut card_overlap = false
+  for n in n960
+    if (n.s "t") == "StatCard"
+      cx = n.f "x"
+      cw = n.f "w"
+      cards_total += 1
+      if cx >= 0.0 and (cx + cw) <= 960.5 and cw > 40.0
+        cards_in_bounds += 1
+      if prev_card_r > cx + 0.5
+        card_overlap = true
+      prev_card_r = cx + cw
+  mut close960 = Clickable { found: false, label: "", path: "", x: -1, y: 0 }
+  for c in c960
+    if c.path.contains "WindowControls#wc"
+      if (not close960.found) or c.x > close960.x
+        close960 = c
+  mut filter_h: f64 = 0.0
+  if let Some(ff) = find_node n960 "control" "TextField"
+    filter_h = ff.f "h"
+  close_unclipped = close960.found and close960.x > 800 and (close960.x + 9) <= 960
+  ok15 = health5.is_empty and shot960.0 and cards_total == 8 and cards_in_bounds == 8 and (not card_overlap) and close_unclipped and filter_h > 0.0 and filter_h <= 32.0
+  record st "960x860 2x HiDPI layout (StatCards & unclipped toolbar)" ok15 "cards=$cards_in_bounds/$cards_total, overlap=$card_overlap, close_x=${close960.x}, filter_h=$filter_h, png=${shot960.1}B" t_p5
+  cleanup_probe pr5
+
+  ## ── Pass 6: Tall viewport (>32 process rows) + readable Command colors + tooltips
+  t_p6 = os_monotonic_ms ()
+  pr6 = run_probe_sized bin "tall_tips" [
+    "wait 1800",
+    "dump d_tall",
+    "shot s_base",
+    "move 242 100",
+    "wait 700",
+    "shot s_tip_card",
+    "quit"
+  ] 1280 1400 1 90
+  health6 = check_probe_health pr6
+  n_tall = load_dump_nodes pr6.out_dir "d_tall"
+  mut lv_rows: i64 = 0
+  if let Some(lvt) = find_node n_tall "list" "ListView"
+    for sn in (walk_nodes lvt)
+      if (sn.s "t") == "Rectangle" and (sn.f "h") >= 14.0 and (sn.f "h") <= 30.0 and (sn.f "w") > 400.0
+        lv_rows += 1
+  raw_tall = (fs.read_text "${pr6.out_dir}/d_tall.json") ?? ""
+  has_corrupt_color = (raw_tall.contains "#070808") or (raw_tall.contains "\\u0001")
+  base_bytes = (fs.read_bytes "${pr6.out_dir}/s_base.png").value_or []
+  tip_bytes = (fs.read_bytes "${pr6.out_dir}/s_tip_card.png").value_or []
+  tip_changed = base_bytes.length > 1024 and tip_bytes.length > 1024 and base_bytes.length != tip_bytes.length
+  ok16 = health6.is_empty and lv_rows > 32 and (not has_corrupt_color) and tip_changed
+  record st "Tall viewport (>32 rows), readable Command colors & tooltips" ok16 "visible_rows=$lv_rows (>32), corrupt_color=$has_corrupt_color, tip_png_delta=${tip_bytes.length - base_bytes.length}B" t_p6
+  cleanup_probe pr6
 
   total = st.passed + st.failed
   elapsed = fmt_secs ((os_monotonic_ms ()) - suite_t0)

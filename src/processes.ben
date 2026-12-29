@@ -633,7 +633,7 @@ impl Processes
         match _m114
           Some(old) ->
             mut old = old
-            (old.cpu_avg * 0.5) + (cpu * 0.5)
+            (old.cpu_avg * 0.75) + (cpu * 0.25)
           None -> cpu
       mut cpu_avg = _mv115
       _ca116 = do
@@ -979,13 +979,13 @@ impl Processes
     _mv200 = do
       _m195 = self.sort_key
       match _m195
-        "cpu" -> (p.cpu_avg, 0.5)
+        "cpu" -> (p.cpu_avg, 1.0)
         "mem" -> ((trunc_i64 p.res) as f64, 4.0 * 1048576.0)
         "res" -> ((trunc_i64 p.res) as f64, 4.0 * 1048576.0)
         "virt" -> ((trunc_i64 p.virt) as f64, 16.0 * 1048576.0)
         "shr" -> ((trunc_i64 p.shr) as f64, 4.0 * 1048576.0)
         "time" -> (((trunc_i64 p.ticks) as f64) / self.clk_tck, 1.0)
-        "gpu" -> (p.gpu, 0.5)
+        "gpu" -> (p.gpu, 1.0)
         "vram" -> ((trunc_i64 p.vram) as f64, 4.0 * 1048576.0)
         "ior" ->
           _mx196 = p.io_r
@@ -998,7 +998,7 @@ impl Processes
           (if (_mx198 > _mx199) == true then _mx198 else _mx199, 16.0 * 1024.0)
         _ -> return None
     mut (v, floor) = _mv200
-    Some (if (v < floor) == true then 0 else (1 + ((trunc_i32 ((math_log (v / floor)) / (math_log 1.35))) as i64)))
+    Some (if (v < floor) == true then 0 else (1 + ((trunc_i32 ((math_log (v / floor)) / (math_log 1.8))) as i64)))
 
   ## Orders siblings. Live keys keep the previous on-screen order inside a
   ## bucket (and entirely while frozen); new processes go last.
@@ -1023,7 +1023,7 @@ impl Processes
       "ior" -> p.io_r
       "iow" -> p.io_w
       "net" -> self.net_of p
-      _ -> p.cpu
+      _ -> p.cpu_avg
 
   def sort_str_key self p:Proc key:String -> String
     match key
@@ -1401,7 +1401,7 @@ impl Processes
           stack.extend c
     set
 
-  pub def rows self -> Array[json.Json]
+  pub def rows inout self -> Array[json.Json]
     mut names = self.names.get
     mut pids: Array[i32] = []
     for _rp_kv in self.procs
@@ -1622,6 +1622,7 @@ impl Processes
       if let Some(_ifb278) = r["pid"].as_i64.filter (fn (p) = p > 0)
         mut pid = _ifb278
         ranks.insert (trunc_i32 pid) i
+    self.prev_rank = ranks
     out
 
   ## The top users of each resource, grouped by program name (so many

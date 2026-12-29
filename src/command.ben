@@ -234,15 +234,15 @@ impl Kind
       if not _mf1
         if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == true))
           _mf1 = true
-          _mres2 = Some ((None, 0.45))
+          _mres2 = Some ((None, 0.65))
       if not _mf1
         if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == false))
           _mf1 = true
-          _mres2 = Some ((None, 0.5))
+          _mres2 = Some ((None, 0.58))
       if not _mf1
         if ((_ms0.0 == Kind.Faint))
           _mf1 = true
-          _mres2 = Some ((None, 0.18))
+          _mres2 = Some ((None, 0.40))
       if not _mf1
         if ((_ms0.0 == Kind.Prog) and (_ms0.1 == true))
           _mf1 = true
@@ -437,7 +437,8 @@ pub def spans_from_json v:json.Json -> Spans
 ## Spans as Qt rich text, coloured for a dark or light background over
 ## the text colour `text` (#rrggbb).
 pub def html spans:Spans dark:bool text:String -> String
-  mut base = Rgb.hex text
+  safe_text = if (text.starts_with "#") and (text.length == 7) then text else (if dark then "#fcfcfc" else "#1d1d1f")
+  mut base = Rgb.hex safe_text
   mut out = ""
   for _for7 in spans
     mut k = _for7.0
@@ -460,12 +461,15 @@ pub def html spans:Spans dark:bool text:String -> String
         if (_ms8.is_none)
           if (a >= 1.0)
             _mf9 = true
-            _mres10 = Some (text)
+            _mres10 = Some (safe_text)
       if not _mf9
         if (_ms8.is_none)
           _mf9 = true
-          mut (r, g, b) = base.bytes
-          _mres10 = Some ("#${_ben_fmt_hex ((trunc_u8 (math_round (a * 255.0))) as i64) 2 false}${_ben_fmt_hex (r as i64) 2 false}${_ben_fmt_hex (g as i64) 2 false}${_ben_fmt_hex (b as i64) 2 false}")
+          ## Pre-blend against the view background into an opaque #rrggbb color
+          ## so Vulkan/software compositors never double-darken translucent glyphs.
+          mut bg = if dark then (Rgb.hex "#141618") else (Rgb.hex "#ffffff")
+          mut blended = base.over bg a
+          _mres10 = Some blended.to_hex
       _mres10.unwrap
     mut color = _mv11
     mut body = if (k.bold) == true then "<b>$esc</b>" else esc

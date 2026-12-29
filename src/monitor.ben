@@ -58,9 +58,55 @@ impl Monitor
     self.dirty = true
 
 ## What the update thread needs to turn rows into rich text.
+## Pure scalar fields (no heap String) so Mutex[Palette] get/set never shares/frees a String buffer across threads.
 struct Palette
   dark: bool
-  text: String
+  r: i64
+  g: i64
+  b: i64
+
+def _hex_nib b:i64 -> i64
+  if b >= 48 and b <= 57
+    return b - 48
+  if b >= 97 and b <= 102
+    return (b - 97) + 10
+  if b >= 65 and b <= 70
+    return (b - 65) + 10
+  -1
+
+def _hex_byte s:String off:i64 -> i64
+  if off + 1 >= s.length
+    return -1
+  hi = _hex_nib (str_byte_at s off)
+  lo = _hex_nib (str_byte_at s (off + 1))
+  if hi < 0 or lo < 0
+    return -1
+  (hi * 16) + lo
+
+def _hex2_str v:i64 -> String
+  digits = "0123456789abcdef"
+  cl = if v < 0 then 0 else (if v > 255 then 255 else v)
+  hi = (cl >> 4) & 15
+  lo = cl & 15
+  "${digits[hi:(hi + 1)]}${digits[lo:(lo + 1)]}"
+
+def palette_from_hex dark:bool raw:String -> Palette
+  mut s = raw.trim
+  if s.starts_with "#"
+    s = s[1:]
+  if s.length == 8
+    s = s[2:]
+  r = if s.length == 6 then _hex_byte s 0 else -1
+  g = if s.length == 6 then _hex_byte s 2 else -1
+  b = if s.length == 6 then _hex_byte s 4 else -1
+  if r >= 0 and g >= 0 and b >= 0
+    return Palette { dark: dark, r: r, g: g, b: b }
+  if dark
+    return Palette { dark: true, r: 252, g: 252, b: 252 }
+  Palette { dark: false, r: 29, g: 29, b: 31 }
+
+def palette_hex p:Palette -> String
+  "#${_hex2_str p.r}${_hex2_str p.g}${_hex2_str p.b}"
 
 @derive(Default)
 struct Latest
@@ -86,7 +132,7 @@ pub struct MonitorRust
 
 impl MonitorRust
   pub def default -> MonitorRust
-    MonitorRust { engine: Engine.new, palette: Mutex.new (Palette { dark: true, text: "#ffffff" }), latest: Mutex.new Latest.default_val, updates: make_chan[String] 64, inspected_rx: make_chan[Json] 16, tray_icon_rx: make_chan[String] 8, tray_svg_tx: make_chan[String] 4 }
+    MonitorRust { engine: Engine.new, palette: Mutex.new (Palette { dark: true, r: 252, g: 252, b: 252 }), latest: Mutex.new Latest.default_val, updates: make_chan[String] 64, inspected_rx: make_chan[Json] 16, tray_icon_rx: make_chan[String] 8, tray_svg_tx: make_chan[String] 4 }
 
   pub def default_val -> MonitorRust = MonitorRust.default
 
@@ -187,7 +233,8 @@ static mut QML_ROW_CACHE_PAL: String = ""
 ## Rows as the QML table takes them: cells and colours as \u{1} -joined
 ## strings (one role each, cheap for ListModel), the command as rich text.
 def for_qml_row_raw row:Json p:Palette -> String
-  pal_key = "${p.dark}:${p.text}"
+  p_text = palette_hex p
+  pal_key = "${p.dark}:${p_text}"
   if QML_ROW_CACHE_PAL != pal_key or QML_ROW_CACHE.length > 2000
     QML_ROW_CACHE.clear
     QML_ROW_CACHE_PAL = pal_key
@@ -199,7 +246,7 @@ def for_qml_row_raw row:Json p:Palette -> String
     k = kv.0
     v_raw = kv.1
     if k == "cmd"
-      html = command.html (command.spans_from_json (json.parse v_raw)) p.dark p.text
+      html = command.html (command.spans_from_json (json.parse v_raw)) p.dark p_text
     elif k == "cells"
       cells = join_str_arr (json.parse v_raw)
       parts.push "\"cells\":${json.quote cells}"
@@ -272,12 +319,11 @@ impl Monitor
 
 impl Monitor
   pub def set_palette self dark:bool text:String -> ()
-    mut text = text
-    mut text = if (text.length == 9) == true then "#${text[3:]}" else text
+    np = palette_from_hex dark text
     mut p = self.palette.get
-    if (p.dark == dark) and (p.text == text)
+    if (p.dark == np.dark) and (p.r == np.r) and (p.g == np.g) and (p.b == np.b)
       return ()
-    self.palette.set (Palette { dark: dark, text: text })
+    self.palette.set np
     self.engine.resend
 
   pub def set_store_style self style:String -> ()
@@ -288,8 +334,9 @@ impl Monitor
 
   pub def pretty_command self cmd:String exe:String -> String
     mut p = self.palette.get
+    p_text = palette_hex p
     mut lines = command.pretty cmd exe
-    mut html: Array[String] = lines.map (fn (l) = command.html l p.dark p.text)
+    mut html: Array[String] = lines.map (fn (l) = command.html l p.dark p_text)
     _fmt11 = html.join "<br>"
     "<span style='white-space:pre'>$_fmt11</span>"
 
@@ -342,8 +389,9 @@ impl Monitor
 
   pub def env_html self name:String value:String -> String
     mut p = self.palette.get
+    p_text = palette_hex p
     mut lines = command.env_lines name value
-    (lines.map (fn (l) = command.html l p.dark p.text)).join "<br>"
+    (lines.map (fn (l) = command.html l p.dark p_text)).join "<br>"
 
   pub def help_text self -> String
     keys.help_text keys.Frontend.Window

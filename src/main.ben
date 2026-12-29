@@ -163,10 +163,12 @@ def _poll_ctrl ctrl_listener:Option[net.UnixListener] win:i64 -> ()
 pub def run start_hidden:bool toggle:bool -> i32
   shot = env.get "BENUI_SCREENSHOT" ?? ""
   is_probe = not (env.get "UIPROBE_SCRIPT" ?? "").is_empty
+  is_perf = (env.get "BEN_UI_PERF" ?? "") == "1"
+  isolated = (not shot.is_empty) or is_probe or is_perf
   sock = control_socket_path
 
-  ## Single-instance socket check (skipped during offscreen screenshot or ui-oracle probe)
-  if shot.is_empty and not is_probe
+  ## Single-instance socket check (skipped during offscreen screenshot, ui-oracle probe, or BEN_UI_PERF check)
+  if not isolated
     if let Ok(st) = net.UnixStream.connect sock.raw
       if start_hidden and not toggle
         st.close
@@ -177,11 +179,11 @@ pub def run start_hidden:bool toggle:bool -> i32
       return 0
 
   mut settings_url = ""
-  if shot.is_empty and not is_probe
+  if not isolated
     settings_url = treetop_settings_begin ()
 
   mut ctrl_listener: Option[net.UnixListener] = None
-  if shot.is_empty and not is_probe
+  if not isolated
     _ = fs.mkdir_p sock.parent
     _ = fs.remove_file sock
     if let Ok(lst) = net.UnixListener.bind sock.raw
