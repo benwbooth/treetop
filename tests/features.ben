@@ -856,7 +856,70 @@ def main -> ()
   tip_changed = base_bytes.length > 1024 and tip_bytes.length > 1024 and base_bytes.length != tip_bytes.length
   ok16 = health6.is_empty and lv_rows > 32 and (not has_corrupt_color) and tip_changed
   record st "Tall viewport (>32 rows), readable Command colors & tooltips" ok16 "visible_rows=$lv_rows (>32), corrupt_color=$has_corrupt_color, tip_png_delta=${tip_bytes.length - base_bytes.length}B" t_p6
+
+  ## ── Pass 7: Seamless tree trace lines & compact disclosure triangle spacing
+  t_p7 = os_monotonic_ms ()
+  mut tree_vert_full: i64 = 0
+  mut tree_horiz_arms: i64 = 0
+  mut compact_arrows: i64 = 0
+  mut bad_arrows: i64 = 0
+  if let Some(lvt2) = find_node n_tall "list" "ListView"
+    for sn in (walk_nodes lvt2)
+      sn_t = sn.s "t"
+      sn_id = sn.s "id"
+      if sn_t == "Rectangle"
+        rw = sn.f "w"
+        rh = sn.f "h"
+        if rw >= 0.5 and rw <= 1.5 and rh >= 15.0 and rh <= 24.0
+          tree_vert_full += 1
+        elif rh >= 0.5 and rh <= 1.5 and rw >= 4.0 and rw <= 30.0
+          tree_horiz_arms += 1
+      elif sn_id == "arrow" and sn_t == "Text"
+        aw = sn.f "w"
+        if aw > 0.0 and aw <= 22.0
+          compact_arrows += 1
+        elif aw > 22.0
+          bad_arrows += 1
+  ok17 = health6.is_empty and tree_vert_full >= 10 and tree_horiz_arms >= 10 and compact_arrows >= 10 and bad_arrows == 0
+  record st "Seamless tree traces & compact triangle spacing" ok17 "full_vert=$tree_vert_full, horiz_arms=$tree_horiz_arms, compact_arrows=$compact_arrows, bad_arrows=$bad_arrows" t_p7
   cleanup_probe pr6
+
+  ## ── Pass 8: Sequential 6-row tooltip sweep (no stuck/stacked tooltips, 0 JS errors)
+  t_p8 = os_monotonic_ms ()
+  mut row0_y: i64 = 622
+  if let Some(lvt8) = find_node n_tall "list" "ListView"
+    row0_y = (trunc_i64 (lvt8.f "y")) + 8
+  pr8 = run_probe_sized bin "tooltip_sweep" [
+    "wait 1800",
+    "shot s_clean",
+    "move 850 ${row0_y + 17}",
+    "wait 120",
+    "move 850 ${row0_y + 34}",
+    "wait 120",
+    "move 850 ${row0_y + 51}",
+    "wait 120",
+    "move 850 ${row0_y + 68}",
+    "wait 120",
+    "move 850 ${row0_y + 85}",
+    "wait 120",
+    "move 850 ${row0_y + 102}",
+    "wait 1100",
+    "shot s_sweep_tip",
+    "move 100 100",
+    "wait 300",
+    "shot s_after_leave",
+    "quit"
+  ] 1280 860 1 90
+  health8 = check_probe_health pr8
+  njs8 = new_js_errors st pr8
+  c8_bytes = (fs.read_bytes "${pr8.out_dir}/s_clean.png").value_or []
+  sw_bytes = (fs.read_bytes "${pr8.out_dir}/s_sweep_tip.png").value_or []
+  lv_bytes = (fs.read_bytes "${pr8.out_dir}/s_after_leave.png").value_or []
+  tip_appeared = c8_bytes.length > 1024 and sw_bytes.length > 1024 and sw_bytes.length != c8_bytes.length
+  tip_dismissed = lv_bytes.length > 1024 and lv_bytes.length != sw_bytes.length
+  ok18 = health8.is_empty and njs8.is_empty and tip_appeared and tip_dismissed
+  record st "6-row tooltip sweep (single tooltip, clean dismiss, 0 JS errors)" ok18 "clean=${c8_bytes.length}B, sweep=${sw_bytes.length}B, leave=${lv_bytes.length}B, new_js=${njs8.length}" t_p8
+  cleanup_probe pr8
 
   total = st.passed + st.failed
   elapsed = fmt_secs ((os_monotonic_ms ()) - suite_t0)

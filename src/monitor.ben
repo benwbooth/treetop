@@ -308,9 +308,10 @@ impl Monitor
           p = palette.get
           mut new_changed: Array[String] = []
           for pair in changed_v.items
-            ps = pair.items
-            if ps.length >= 2
-              new_changed.push "[${ps[0].raw},${for_qml_row_raw ps[1] p}]"
+            if pair.length >= 2
+              p0 = pair.at 0
+              p1 = pair.at 1
+              new_changed.push "[${p0.raw},${for_qml_row_raw p1 p}]"
           changed_raw = "[${new_changed.join ","}]"
           rows_raw = replace_field_raw rows_v.raw "changed" changed_raw
           out_raw = replace_field_raw out_raw "rows" rows_raw

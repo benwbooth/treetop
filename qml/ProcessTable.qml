@@ -780,43 +780,65 @@ FocusScope {
                         color: rowItem.group ? "transparent" : rowItem.chip
                     }
                     Item { width: 3; height: 1 }
-                    // Tree lines + ▸/▾: one big click target (the whole indent
-                    // up to the name). Click toggles; Shift+click expands or
-                    // collapses everything underneath.
+                    // Tree lines + ▸/▾: pixel-aligned 1px vector connectors (zero
+                    // vertical breaks across rows) + compact disclosure triangle.
                     Item {
+                        id: treeBox
                         readonly property bool canToggle: rowItem.hasChildren && table.view !== "flat" && table.view !== "gpu"
-                        width: treeLines.implicitWidth + arrow.width
+                        readonly property real levelW: Math.max(14, Math.round(table.cw * 2.2))
+                        readonly property int levels: Math.floor(rowItem.prefix.length / 3)
+                        readonly property real containerPad: (rowItem.depth > 0 && table.view === "containers" && rowItem.prefix === "") ? levelW : 0
+                        readonly property real treeW: containerPad + levels * levelW
+                        readonly property color lineCol: rowItem.current ? table.highlightTextColor : table.dimColor
+                        width: treeW + levelW
                         height: rowItem.height
                         Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 1
+                            x: treeBox.treeW
+                            y: 1
+                            width: treeBox.levelW
+                            height: Math.max(0, parent.height - 2)
                             radius: 3
-                            visible: parent.canToggle && expHover.hovered
-                            color: Qt.rgba(0.34, 0.71, 0.88, 0.18)
+                            visible: treeBox.canToggle && expHover.hovered
+                            color: Qt.rgba(0.34, 0.71, 0.88, 0.22)
                         }
-                        Text {
-                            id: treeLines
-                            // htop's tree lines; container groups indent one level first.
-                            // Box-drawing glyphs fill one text line, and a row is a
-                            // little taller, which left gaps between rows: stretch
-                            // just these to the full row height so they connect.
-                            text: (rowItem.depth > 0 && table.view === "containers" && rowItem.prefix === "" ? "  " : "") + rowItem.prefix
-                            font: table.font
-                            color: rowItem.current ? table.highlightTextColor : table.dimColor
-                            y: 0
-                            transform: Scale { yScale: treeLines.implicitHeight > 0 ? rowItem.height / treeLines.implicitHeight : 1 }
+                        Repeater {
+                            model: treeBox.levels
+                            Item {
+                                readonly property string ch: rowItem.prefix.charAt(index * 3)
+                                readonly property bool isBranch: ch === "├" || ch === "└"
+                                readonly property bool isLast: ch === "└"
+                                readonly property real colX: treeBox.containerPad + index * treeBox.levelW + Math.floor(treeBox.levelW * 0.5)
+                                readonly property real midY: Math.floor(rowItem.height / 2)
+                                readonly property real armEnd: treeBox.canToggle ? (treeBox.treeW + 1) : (treeBox.treeW + Math.floor(treeBox.levelW * 0.72))
+                                width: 0; height: rowItem.height
+                                Rectangle {
+                                    visible: parent.ch === "│" || parent.ch === "├" || parent.ch === "└"
+                                    x: parent.colX
+                                    y: 0
+                                    width: 1
+                                    height: parent.isLast ? (parent.midY + 1) : rowItem.height
+                                    color: treeBox.lineCol
+                                    opacity: rowItem.current ? 0.85 : 0.65
+                                }
+                                Rectangle {
+                                    visible: parent.isBranch
+                                    x: parent.colX
+                                    y: parent.midY
+                                    width: Math.max(4, parent.armEnd - parent.colX)
+                                    height: 1
+                                    color: treeBox.lineCol
+                                    opacity: rowItem.current ? 0.85 : 0.65
+                                }
+                            }
                         }
                         Text {
                             id: arrow
-                            x: treeLines.implicitWidth
-                            width: table.cw * 2
-                            text: parent.canToggle ? (rowItem.expanded ? "▾" : "▸") : ""
+                            x: treeBox.treeW
+                            width: treeBox.levelW
+                            text: treeBox.canToggle ? (rowItem.expanded ? "▾" : "▸") : ""
                             font.family: table.font.family
-                            // A little larger than the text, to be easy to see and hit.
-                            font.pointSize: table.font.pointSize * 1.35
+                            font.pointSize: table.font.pointSize * 1.25
                             horizontalAlignment: Text.AlignHCenter
-                            // Same weight on hover (a bold ▾ may not exist in
-                            // the font, which made it vanish); colour only.
                             color: expHover.hovered ? "#56b6e0" : rowItem.fg
                             anchors.verticalCenter: parent.verticalCenter
                         }
@@ -883,7 +905,8 @@ FocusScope {
                         textFormat: Text.StyledText
                         font: rowItem.rowFont
                         color: rowItem.group ? (rowItem.current ? table.highlightTextColor : table.dimColor) : rowItem.fg
-                        anchors.verticalCenter: parent.verticalCenter
+                        height: rowItem.height
+                        verticalAlignment: Text.AlignVCenter
                         // Hover: the whole command (full paths), one argument per
                         // line, in the monospace font. Created only while hovered.
                         // Hover: the whole command (full paths), one argument
@@ -893,22 +916,17 @@ FocusScope {
                         // so a tall tooltip can't flicker on and off.
                         HoverHandler {
                             id: cmdHover
-                            onHoveredChanged: if (!hovered) tipGrace.restart()
                         }
-                        Timer { id: tipGrace; interval: 350 }
                         Loader {
                             id: tipLoader
-                            // While the row is hovered (plus a short grace).
-                            // Not "while the pointer is on the tooltip": that
-                            // hover state can go stale and leave it stuck.
-                            active: (cmdHover.hovered || tipGrace.running)
+                            active: cmdHover.hovered
                                 && !rowItem.group && rowItem.command.length > 0 && !table.tipsBlocked
                             sourceComponent: ToolTip {
                                 visible: true
-                                delay: 700
+                                delay: 650
                                 timeout: -1
                                 font: table.font
-                                // Beside and below the pointer.
+                                // Beside and below the pointer (clamped to window overlay bounds).
                                 x: cmdHover.point.position.x + 18
                                 y: tipLoader.parent ? tipLoader.parent.height + 6 : 0
                                 contentItem: Text {
