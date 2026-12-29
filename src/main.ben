@@ -13,6 +13,7 @@ import layout
 import root as root
 import settings
 import qml.qml_registry
+import ui_canvas
 import ui_controls_basic
 import ui_core
 import ui_items
@@ -191,6 +192,20 @@ pub def run start_hidden:bool toggle:bool -> i32
       ctrl_listener = Some lst
 
   ui_controls_basic.init ()
+  qt_app = ui_js.get (ui_js.global "Qt") "application"
+  app_ver = (env.get "CARGO_PKG_VERSION") ?? "0.3.1"
+  if ui_js.is_ref qt_app
+    qa_id = ui_js.raw_ref qt_app
+    ui_core.set_value qa_id "version" (ui_js.str app_ver)
+    ui_core.set_value qa_id "name" (ui_js.str "treetop")
+  elif ui_js.is_obj qt_app
+    ui_js.set qt_app "version" (ui_js.str app_ver)
+    ui_js.set qt_app "name" (ui_js.str "treetop")
+  ## Register qrc:// alias for About treetop SVG logo.
+  for svg_cand in ["/home/ben/src/treetop/qml/treetop.svg", "/home/ben/src/treetop/resources/treetop.svg", "qml/treetop.svg", "resources/treetop.svg"]
+    if (path.Path svg_cand).exists
+      ui_canvas.register_image_alias "qrc:/qt/qml/com/benwbooth/treetop/qml/treetop.svg" svg_cand
+      break
   bridge.setup_context_props settings_url
   bridge.register_treetop ()
   qml.qml_registry.register_all ()

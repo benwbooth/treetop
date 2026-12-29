@@ -921,6 +921,173 @@ def main -> ()
   record st "6-row tooltip sweep (single tooltip, clean dismiss, 0 JS errors)" ok18 "clean=${c8_bytes.length}B, sweep=${sw_bytes.length}B, leave=${lv_bytes.length}B, new_js=${njs8.length}" t_p8
   cleanup_probe pr8
 
+  ## ── Pass 9: 2x HiDPI column alignment, cell colors & Nix store command spans
+  t_p9 = os_monotonic_ms ()
+  pr9 = run_probe_sized bin "hidpi_align" [
+    "wait 1800",
+    "dump d_2x_1",
+    "shot s_2x_1",
+    "wait 1200",
+    "dump d_2x_2",
+    "shot s_2x_2",
+    "quit"
+  ] 1280 860 2 90
+  health9 = check_probe_health pr9
+  njs9 = new_js_errors st pr9
+  n2x1 = load_dump_nodes pr9.out_dir "d_2x_1"
+  n2x2 = load_dump_nodes pr9.out_dir "d_2x_2"
+  s2x1 = is_valid_png "${pr9.out_dir}/s_2x_1.png"
+  s2x2 = is_valid_png "${pr9.out_dir}/s_2x_2.png"
+  mut ft_w_min: f64 = 99999.0
+  mut ft_w_max: f64 = 0.0
+  mut ft_rows: i64 = 0
+  mut bad_font_tags: i64 = 0
+  mut good_font_tags: i64 = 0
+  mut store_ok: i64 = 0
+  mut store_bad_space: i64 = 0
+  mut full_path_ok: i64 = 0
+  for nd in n2x2
+    nid = nd.s "id"
+    ntxt = nd.s "text"
+    if nid == "fixedText"
+      fw = nd.f "w"
+      ft_rows += 1
+      if fw < ft_w_min
+        ft_w_min = fw
+      if fw > ft_w_max
+        ft_w_max = fw
+      if ntxt.contains "<font&nbsp;"
+        bad_font_tags += 1
+      if ntxt.contains "<font color="
+        good_font_tags += 1
+    elif not ntxt.is_empty
+      if ntxt.contains "/n…/s…/"
+        if (ntxt.contains "… </font>") or (ntxt.contains "… -") or (ntxt.contains "…&nbsp;-")
+          store_bad_space += 1
+        elif ntxt.contains "…</font><font"
+          store_ok += 1
+      if (ntxt.contains "/run/current-system/") or (ntxt.contains "/home/")
+        full_path_ok += 1
+  ## At 2x HiDPI with px=11 monospace, cw is 6.5 (not stale sc=1 7.0), so fixedWidth <= 680 (< 714) and uniform across all rows.
+  width_aligned = ft_rows >= 8 and ft_w_min > 500.0 and ft_w_max < 700.0 and (ft_w_max - ft_w_min) <= 1.0
+  ok19 = health9.is_empty and njs9.is_empty and s2x1.0 and s2x2.0 and width_aligned and bad_font_tags == 0 and good_font_tags > 0 and store_ok > 0 and store_bad_space == 0 and full_path_ok > 0
+  record st "2x HiDPI column alignment, cell colors & Nix store spans" ok19 "rows=$ft_rows, ft_w=${ft_w_min}..${ft_w_max}, font_tags=$good_font_tags (bad=$bad_font_tags), store=$store_ok (bad_sp=$store_bad_space), full_paths=$full_path_ok, new_js=${njs9.length}" t_p9
+  cleanup_probe pr9
+
+  ## ── Pass 10: Dialogs (InspectDialog tabs/scroll/Close, HelpDialog, AboutDialog 0.3.1)
+  t_p10 = os_monotonic_ms ()
+  pr10 = run_probe_sized bin "dialogs_all" [
+    "wait 600",
+    "paint",
+    "click ${menu_btn.x} ${menu_btn.y}",
+    "wait 150",
+    "move 108 58",
+    "wait 200",
+    "click 300 58",
+    "wait 200",
+    "paint",
+    "dump d_about",
+    "shot s_about",
+    "key Escape",
+    "wait 150",
+    "key F1",
+    "wait 200",
+    "paint",
+    "dump d_help",
+    "shot s_help",
+    "key Escape",
+    "wait 150",
+    "key F5",
+    "wait 150",
+    "click ${filter_box.x} ${filter_box.y}",
+    "wait 100",
+    "type treetop",
+    "wait 400",
+    "paint",
+    "click 300 ${row0_y}",
+    "wait 120",
+    "key Return",
+    "wait 350",
+    "paint",
+    "dump d_insp_ov",
+    "shot s_insp_ov",
+    "click 539 131",
+    "wait 200",
+    "paint",
+    "dump d_insp_env0",
+    "wheel 640 450 -360",
+    "wait 150",
+    "paint",
+    "dump d_insp_env1",
+    "shot s_insp_env1",
+    "click 856 131",
+    "wait 200",
+    "paint",
+    "dump d_insp_files",
+    "click 1104 798",
+    "wait 200",
+    "paint",
+    "dump d_insp_closed",
+    "quit"
+  ] 1280 860 2 90
+  health10 = check_probe_health pr10
+  njs10 = new_js_errors st pr10
+  nd_about = load_dump_nodes pr10.out_dir "d_about"
+  nd_help = load_dump_nodes pr10.out_dir "d_help"
+  nd_ov = load_dump_nodes pr10.out_dir "d_insp_ov"
+  nd_env0 = load_dump_nodes pr10.out_dir "d_insp_env0"
+  nd_env1 = load_dump_nodes pr10.out_dir "d_insp_env1"
+  nd_files = load_dump_nodes pr10.out_dir "d_insp_files"
+  nd_closed = load_dump_nodes pr10.out_dir "d_insp_closed"
+  mut about_ok = false
+  mut about_ver_ok = false
+  for nd in nd_about
+    if (nd.s "t") == "Dialog" and (nd.f "w") >= 380.0 and (nd.f "h") >= 200.0
+      about_ok = true
+    if (nd.s "text").contains "treetop 0.3.1"
+      about_ver_ok = true
+  mut help_ok = false
+  for nd in nd_help
+    if (nd.s "t") == "Dialog" and (nd.f "w") >= 600.0 and (nd.f "h") >= 400.0
+      help_ok = true
+  mut insp_ok = false
+  for nd in nd_ov
+    if (nd.s "t") == "Dialog" and (nd.f "w") >= 800.0 and (nd.f "h") >= 500.0
+      insp_ok = true
+  mut env_y0: f64 = -1.0
+  mut env_rows_n: i64 = 0
+  mut env_overlaps: i64 = 0
+  mut prev_env_bot: f64 = -9999.0
+  for nd in nd_env0
+    if (nd.s "t") == "ListView" and (nd.f "h") >= 300.0 and (nd.f "w") < 1100.0
+      env_y0 = nd.f "contentY"
+    if (nd.s "t") == "TextEdit" and (nd.f "w") > 700.0
+      ey = nd.f "y"
+      eh = nd.f "h"
+      if env_rows_n > 0 and ey >= 0.0 and ey < prev_env_bot - 1.0
+        env_overlaps += 1
+      if ey + eh > prev_env_bot
+        prev_env_bot = ey + eh
+      env_rows_n += 1
+  mut env_y1: f64 = -1.0
+  for nd in nd_env1
+    if (nd.s "t") == "ListView" and (nd.f "h") >= 300.0 and (nd.f "w") < 1100.0
+      env_y1 = nd.f "contentY"
+  mut files_tab_ok = false
+  for nd in nd_files
+    if (nd.s "t") == "TabBar" and (trunc_i64 (nd.f "currentIndex")) == 2
+      files_tab_ok = true
+    if (nd.s "t") == "ListView" and (nd.f "h") >= 500.0 and (nd.f "w") < 1100.0
+      files_tab_ok = true
+  mut closed_dialogs: i64 = 0
+  for nd in nd_closed
+    if (nd.s "t") == "Dialog"
+      closed_dialogs += 1
+  env_scrolled = env_y0 >= 0.0 and env_y1 > env_y0
+  ok20 = health10.is_empty and njs10.is_empty and about_ok and about_ver_ok and help_ok and insp_ok and env_scrolled and env_rows_n >= 10 and env_overlaps == 0 and files_tab_ok and closed_dialogs == 0
+  record st "Dialogs (InspectDialog tabs/scroll/Close, HelpDialog, About 0.3.1)" ok20 "about=$about_ok(ver=$about_ver_ok), help=$help_ok, insp=$insp_ok, env_cy=${env_y0}->${env_y1}(rows=$env_rows_n,ov=$env_overlaps), files=$files_tab_ok, closed=$closed_dialogs, new_js=${njs10.length}" t_p10
+  cleanup_probe pr10
+
   total = st.passed + st.failed
   elapsed = fmt_secs ((os_monotonic_ms ()) - suite_t0)
   print "\nSummary: ${st.passed}/${total} feature tests passed ($elapsed)"

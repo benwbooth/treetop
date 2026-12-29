@@ -2561,7 +2561,7 @@ def _q_comp_247 _q_req:ui_core.BuildReq -> i64
   ui_core.bind _q_o190 "text" (fn () -> ui_js.Val = _q_bind_248 _q_ctx _q_o190)
   ui_core.bind _q_o190 "color" (fn () -> ui_js.Val = _q_bind_249 _q_ctx _q_o190)
   ui_core.bind _q_o191 "text" (fn () -> ui_js.Val = _q_bind_250 _q_ctx _q_o191)
-  ui_core.set_sub _q_o191 "icon" "name" (ui_js.str "dialog-password")
+  ui_core.set_sub _q_o191 "icon" "name" (ui_js.str "object-locked-symbolic")
   ui_core.bind _q_o191 "enabled" (fn () -> ui_js.Val = _q_bind_251 _q_ctx _q_o191)
   ui_core.on _q_o191 "clicked" (fn (_q_args:Array[ui_js.Val]) -> ui_js.Val = _q_hdl_252 _q_ctx _q_o191 _q_args)
   ui_core.set_value _q_o192 "text" (ui_js.str "Or turn on Root access in ☰ Options to see everything without asking again.")

@@ -1478,7 +1478,7 @@ ApplicationWindow {
             Label { text: "The kernel only shows a process's " + what + " to its owner or root."; color: win.dimColor }
             Button {
                 text: details.asking ? "Waiting for authorization…" : "Read as root…"
-                icon.name: "dialog-password"
+                icon.name: "object-locked-symbolic"
                 enabled: !details.asking
                 onClicked: details.askRoot()
             }

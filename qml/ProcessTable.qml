@@ -699,10 +699,11 @@ FocusScope {
                     let out = ""
                     for (const c of table.fixedColumns) {
                         const txt = table.pad(cell(c.key), c)
+                        const esc = Fmt.escape(txt).replace(/ /g, "&nbsp;")
                         const col = cellColor(c.key)
-                        out += col === fg ? Fmt.escape(txt) : "<font color='" + col + "'>" + Fmt.escape(txt) + "</font>"
+                        out += col === fg ? esc : "<font color='" + col + "'>" + esc + "</font>"
                     }
-                    return out.replace(/ /g, "&nbsp;")
+                    return out
                 }
 
                 Repeater {
@@ -781,7 +782,8 @@ FocusScope {
                     }
                     Item { width: 3; height: 1 }
                     // Tree lines + ▸/▾: pixel-aligned 1px vector connectors (zero
-                    // vertical breaks across rows) + compact disclosure triangle.
+                    // vertical breaks across rows, zero Repeater churn during scroll)
+                    // + compact disclosure triangle.
                     Item {
                         id: treeBox
                         readonly property bool canToggle: rowItem.hasChildren && table.view !== "flat" && table.view !== "gpu"
@@ -790,6 +792,17 @@ FocusScope {
                         readonly property real containerPad: (rowItem.depth > 0 && table.view === "containers" && rowItem.prefix === "") ? levelW : 0
                         readonly property real treeW: containerPad + levels * levelW
                         readonly property color lineCol: rowItem.current ? table.highlightTextColor : table.dimColor
+                        readonly property real lineOp: rowItem.current ? 0.85 : 0.65
+                        readonly property real midY: Math.floor(rowItem.height / 2)
+                        readonly property int branchIdx: levels > 0 ? levels - 1 : -1
+                        readonly property string branchCh: branchIdx >= 0 ? rowItem.prefix.charAt(branchIdx * 3) : ""
+                        readonly property bool hasArm: branchCh === "├" || branchCh === "└"
+                        readonly property real armX: containerPad + branchIdx * levelW + Math.floor(levelW * 0.5)
+                        readonly property real armEnd: canToggle ? (treeW + 1) : (treeW + Math.floor(levelW * 0.72))
+                        function lvCh(k) { return k < levels ? rowItem.prefix.charAt(k * 3) : "" }
+                        function hasV(k) { const c = lvCh(k); return c === "│" || c === "├" || c === "└" }
+                        function vH(k) { return lvCh(k) === "└" ? (midY + 1) : rowItem.height }
+                        function vX(k) { return containerPad + k * levelW + Math.floor(levelW * 0.5) }
                         width: treeW + levelW
                         height: rowItem.height
                         Rectangle {
@@ -801,35 +814,26 @@ FocusScope {
                             visible: treeBox.canToggle && expHover.hovered
                             color: Qt.rgba(0.34, 0.71, 0.88, 0.22)
                         }
-                        Repeater {
-                            model: treeBox.levels
-                            Item {
-                                readonly property string ch: rowItem.prefix.charAt(index * 3)
-                                readonly property bool isBranch: ch === "├" || ch === "└"
-                                readonly property bool isLast: ch === "└"
-                                readonly property real colX: treeBox.containerPad + index * treeBox.levelW + Math.floor(treeBox.levelW * 0.5)
-                                readonly property real midY: Math.floor(rowItem.height / 2)
-                                readonly property real armEnd: treeBox.canToggle ? (treeBox.treeW + 1) : (treeBox.treeW + Math.floor(treeBox.levelW * 0.72))
-                                width: 0; height: rowItem.height
-                                Rectangle {
-                                    visible: parent.ch === "│" || parent.ch === "├" || parent.ch === "└"
-                                    x: parent.colX
-                                    y: 0
-                                    width: 1
-                                    height: parent.isLast ? (parent.midY + 1) : rowItem.height
-                                    color: treeBox.lineCol
-                                    opacity: rowItem.current ? 0.85 : 0.65
-                                }
-                                Rectangle {
-                                    visible: parent.isBranch
-                                    x: parent.colX
-                                    y: parent.midY
-                                    width: Math.max(4, parent.armEnd - parent.colX)
-                                    height: 1
-                                    color: treeBox.lineCol
-                                    opacity: rowItem.current ? 0.85 : 0.65
-                                }
-                            }
+                        Rectangle { visible: treeBox.hasV(0); x: treeBox.vX(0); y: 0; width: 1; height: treeBox.vH(0); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(1); x: treeBox.vX(1); y: 0; width: 1; height: treeBox.vH(1); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(2); x: treeBox.vX(2); y: 0; width: 1; height: treeBox.vH(2); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(3); x: treeBox.vX(3); y: 0; width: 1; height: treeBox.vH(3); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(4); x: treeBox.vX(4); y: 0; width: 1; height: treeBox.vH(4); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(5); x: treeBox.vX(5); y: 0; width: 1; height: treeBox.vH(5); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(6); x: treeBox.vX(6); y: 0; width: 1; height: treeBox.vH(6); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(7); x: treeBox.vX(7); y: 0; width: 1; height: treeBox.vH(7); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(8); x: treeBox.vX(8); y: 0; width: 1; height: treeBox.vH(8); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(9); x: treeBox.vX(9); y: 0; width: 1; height: treeBox.vH(9); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(10); x: treeBox.vX(10); y: 0; width: 1; height: treeBox.vH(10); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle { visible: treeBox.hasV(11); x: treeBox.vX(11); y: 0; width: 1; height: treeBox.vH(11); color: treeBox.lineCol; opacity: treeBox.lineOp }
+                        Rectangle {
+                            visible: treeBox.hasArm
+                            x: treeBox.armX
+                            y: treeBox.midY
+                            width: Math.max(4, treeBox.armEnd - treeBox.armX)
+                            height: 1
+                            color: treeBox.lineCol
+                            opacity: treeBox.lineOp
                         }
                         Text {
                             id: arrow
