@@ -55,7 +55,7 @@ Item {
             font: meter.font
             color: meter.textColor
             style: Text.Outline
-            styleColor: Qt.rgba(meter.trackColor.r, meter.trackColor.g, meter.trackColor.b, 0.6)
+            styleColor: meter.textColor.hslLightness > 0.5 ? Qt.rgba(0, 0, 0, 0.7) : Qt.rgba(1, 1, 1, 0.7)
         }
     }
 }
