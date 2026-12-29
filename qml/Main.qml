@@ -461,7 +461,7 @@ ApplicationWindow {
             { separator: true },
             { id: "nice-up", icon: "go-down-symbolic", text: "Nice +1 (Lower Priority)", shortcut: "F8", enabled: table.currentPid > 0 },
             { id: "nice-down", icon: "go-up-symbolic", text: "Nice −1 (Higher Priority)", shortcut: "F7", enabled: table.currentPid > 0 } ] },
-        { title: "Help", icon: "help-contents-symbolic", items: [
+        { title: "Help", icon: "help-about", items: [
             { id: "keys", icon: "input-keyboard-symbolic", text: "treetop Keys", shortcut: "F1" } ] }
     ]
     readonly property var signalList: JSON.parse(mon.signal_list())

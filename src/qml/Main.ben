@@ -3475,7 +3475,7 @@ def _q_bind_328 _q_ctx:i64 _q_scope:i64 -> ui_js.Val
   ui_js.obj_put _q_t288 "items" (ui_js.arr [(ui_js.Val.Obj _q_t289), (ui_js.Val.Obj _q_t290), (ui_js.Val.Obj _q_t293), (ui_js.Val.Obj _q_t294), (ui_js.Val.Obj _q_t295), (ui_js.Val.Obj _q_t296), (ui_js.Val.Obj _q_t297), (ui_js.Val.Obj _q_t298), (ui_js.Val.Obj _q_t301), (ui_js.Val.Obj _q_t302), (ui_js.Val.Obj _q_t303)])
   _q_t304 = ui_js.new_obj ()
   ui_js.obj_put _q_t304 "title" (ui_js.str "Help")
-  ui_js.obj_put _q_t304 "icon" (ui_js.str "help-contents-symbolic")
+  ui_js.obj_put _q_t304 "icon" (ui_js.str "help-about")
   _q_t305 = ui_js.new_obj ()
   ui_js.obj_put _q_t305 "id" (ui_js.str "keys")
   ui_js.obj_put _q_t305 "icon" (ui_js.str "input-keyboard-symbolic")

@@ -82,10 +82,11 @@ pub struct MonitorRust
   updates: Channel[String]
   inspected_rx: Channel[Json]
   tray_icon_rx: Channel[String]
+  tray_svg_tx: Channel[String]
 
 impl MonitorRust
   pub def default -> MonitorRust
-    MonitorRust { engine: Engine.new, palette: Mutex.new (Palette { dark: true, text: "#ffffff" }), latest: Mutex.new Latest.default_val, updates: make_chan[String] 64, inspected_rx: make_chan[Json] 16, tray_icon_rx: make_chan[String] 8 }
+    MonitorRust { engine: Engine.new, palette: Mutex.new (Palette { dark: true, text: "#ffffff" }), latest: Mutex.new Latest.default_val, updates: make_chan[String] 64, inspected_rx: make_chan[Json] 16, tray_icon_rx: make_chan[String] 8, tray_svg_tx: make_chan[String] 4 }
 
   pub def default_val -> MonitorRust = MonitorRust.default
 
@@ -98,38 +99,131 @@ def join_str_arr v:Json -> String
     parts.push (x.as_str ?? "")
   parts.join "\u{1}"
 
+## Single-pass O(N) JSON object top-level field scanner returning (key, raw_value_slice) pairs.
+## Avoids O(K*N) repeated json[k] re-parsing on large row/snapshot payloads.
+def _skip_json_ws s:String pos_in:i64 -> i64
+  mut p = pos_in
+  n = s.length
+  while p < n
+    b = str_byte_at s p
+    if b == 32 or b == 9 or b == 10 or b == 13
+      p += 1
+    else
+      break
+  p
+
+def _skip_json_str s:String pos_in:i64 -> i64
+  n = s.length
+  if pos_in >= n or (str_byte_at s pos_in) != 34
+    return pos_in
+  mut p = pos_in + 1
+  while p < n
+    b = str_byte_at s p
+    if b == 92
+      p += 2
+    elif b == 34
+      return p + 1
+    else
+      p += 1
+  n
+
+def _skip_json_val s:String pos_in:i64 -> i64
+  n = s.length
+  mut p = _skip_json_ws s pos_in
+  if p >= n
+    return n
+  b0 = str_byte_at s p
+  if b0 == 34
+    return _skip_json_str s p
+  if b0 == 123 or b0 == 91
+    mut depth: i64 = 0
+    while p < n
+      b = str_byte_at s p
+      if b == 34
+        p = _skip_json_str s p
+        continue
+      if b == 123 or b == 91
+        depth += 1
+      elif b == 125 or b == 93
+        depth -= 1
+        if depth == 0
+          return p + 1
+      p += 1
+    return n
+  while p < n
+    b = str_byte_at s p
+    if b == 44 or b == 125 or b == 93 or b == 32 or b == 9 or b == 10 or b == 13
+      return p
+    p += 1
+  n
+
+def _scan_obj_fields raw:String -> Array[(String, String)]
+  mut out: Array[(String, String)] = []
+  n = raw.length
+  mut p = _skip_json_ws raw 0
+  if p >= n or (str_byte_at raw p) != 123
+    return out
+  p = _skip_json_ws raw (p + 1)
+  while p < n and (str_byte_at raw p) != 125
+    if (str_byte_at raw p) != 34
+      break
+    k_end = _skip_json_str raw p
+    key = (json.parse raw[p:k_end]).as_str ?? ""
+    p = _skip_json_ws raw k_end
+    if p >= n or (str_byte_at raw p) != 58
+      break
+    p = _skip_json_ws raw (p + 1)
+    v_start = p
+    v_end = _skip_json_val raw v_start
+    out.push (key, raw[v_start:v_end])
+    p = _skip_json_ws raw v_end
+    if p < n and (str_byte_at raw p) == 44
+      p = _skip_json_ws raw (p + 1)
+  out
+
+static mut QML_ROW_CACHE: Dict[String, String] = Dict {}
+static mut QML_ROW_CACHE_PAL: String = ""
+
 ## Rows as the QML table takes them: cells and colours as \u{1} -joined
 ## strings (one role each, cheap for ListModel), the command as rich text.
 def for_qml_row_raw row:Json p:Palette -> String
-  cells = join_str_arr row["cells"]
-  colors = join_str_arr row["colors"]
-  html = command.html (command.spans_from_json row["cmd"]) p.dark p.text
+  pal_key = "${p.dark}:${p.text}"
+  if QML_ROW_CACHE_PAL != pal_key or QML_ROW_CACHE.length > 2000
+    QML_ROW_CACHE.clear
+    QML_ROW_CACHE_PAL = pal_key
+  if let Some(cached) = QML_ROW_CACHE.get row.raw
+    return cached
   mut parts: Array[String] = []
-  for k in json.object_keys row.raw
+  mut html = ""
+  for kv in _scan_obj_fields row.raw
+    k = kv.0
+    v_raw = kv.1
     if k == "cmd"
-      continue
+      html = command.html (command.spans_from_json (json.parse v_raw)) p.dark p.text
     elif k == "cells"
+      cells = join_str_arr (json.parse v_raw)
       parts.push "\"cells\":${json.quote cells}"
     elif k == "colors"
+      colors = join_str_arr (json.parse v_raw)
       parts.push "\"colors\":${json.quote colors}"
     else
-      v = row[k]
-      raw_v = if v.kind == "string" then (json.quote v.raw) else v.raw
-      parts.push "${json.quote k}:$raw_v"
+      parts.push "${json.quote k}:$v_raw"
   parts.push "\"cmdHtml\":${json.quote html}"
-  "{${parts.join ","}}"
+  res = "{${parts.join ","}}"
+  QML_ROW_CACHE[row.raw] = res
+  res
 
 def replace_field_raw obj_raw:String target_key:String new_raw:String -> String
   mut parts: Array[String] = []
   mut replaced = false
-  for k in json.object_keys obj_raw
+  for kv in _scan_obj_fields obj_raw
+    k = kv.0
+    v_raw = kv.1
     if k == target_key
       parts.push "${json.quote k}:$new_raw"
       replaced = true
     else
-      v = (json.Json { raw: obj_raw, found: true, kind: "object" })[k]
-      raw_v = if v.kind == "string" then (json.quote v.raw) else v.raw
-      parts.push "${json.quote k}:$raw_v"
+      parts.push "${json.quote k}:$v_raw"
   if not replaced
     parts.push "${json.quote target_key}:$new_raw"
   "{${parts.join ","}}"
@@ -139,17 +233,29 @@ impl Monitor
     mut latest = self.latest
     mut palette = self.palette
     mut updates = self.inner.updates
+    tray_svg_rx = self.inner.tray_svg_tx
+    tray_out_tx = self.inner.tray_icon_rx
+    _ = (sync.ThreadBuilder.new.name "treetop-tray").spawn fn ()
+      mut flip = false
+      while let Some(svg_ro) = tray_svg_rx.recv
+        flip = not flip
+        name = if flip then "tray-a.svg" else "tray-b.svg"
+        mut dir = (if (((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).is_some) == true then ((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).unwrap else (env.temp_dir ())).join "treetop"
+        mut path = dir.join name
+        if (fs.mkdir_p dir).is_ok and (fs.write_text path svg_ro).is_ok
+          url = "file://${path.display}"
+          _ = tray_out_tx.try_send url
+      ()
     self.engine.start fn (out_in)
       mut out = out_in
-      (snap, rows_only) = columns.snap_update out
-      if not rows_only
-        mut l = latest.get
-        l.hist.push snap
-        l.snap = snap
-        latest.set l
+      upd = columns.split_update out
+      if not upd.rows_only
+        latest.with_lock fn (inout l:Latest)
+          l.hist.push upd.snap
+          l.snap = upd.snap
       mut out_raw = out.raw
-      rows_v = out["rows"]
-      if not rows_v.is_null
+      if upd.has_rows
+        rows_v = upd.rows
         changed_v = rows_v["changed"]
         if not changed_v.is_null
           p = palette.get
@@ -232,19 +338,7 @@ impl Monitor
     json.stringify settings.last_alive
 
   pub def write_tray_icon self svg:String -> ()
-    mut FLIP: sync.AtomicBool = sync.AtomicBool.new false
-    name = if (FLIP.fetch_xor true 0) == true then "tray-a.svg" else "tray-b.svg"
-    svg_ro = svg
-    tray_tx = self.inner.tray_icon_rx
-    spawn fn ()
-      mut dir = (if (((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).is_some) == true then ((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).unwrap else (env.temp_dir ())).join "treetop"
-      mut path = dir.join name
-      if (fs.mkdir_p dir).is_ok and (fs.write_text path svg_ro).is_ok
-        url = "file://${path.display}"
-        _ = tray_tx.try_send url
-        ()
-      else
-        ()
+    _ = self.inner.tray_svg_tx.try_send svg
 
   pub def env_html self name:String value:String -> String
     mut p = self.palette.get

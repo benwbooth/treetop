@@ -319,11 +319,10 @@ pub def kfd -> Dict[i32, Array[Compute]]
       mut id = ((fs.read_to_string (q.path.join "gpuid")) ?? "").trim
       (queues.entry id).or_default += 1
     mut uses = []
-    _dmap105 = gpus
-    for _dk106 in _dmap105.keys
-      mut id = _dk106
-      mut pdev = _dmap105[_dk106].0
-      mut cus = _dmap105[_dk106].1
+    for _gkv in gpus
+      mut id = _gkv.0
+      mut pdev = _gkv.1.0
+      mut cus = _gkv.1.1
       mut vram = ((fs.read_to_string (dir.join "vram_$id")).ok.and_then (fn (v) = v.trim.parse[u64].ok)) ?? 0
       mut q = (queues.get id) ?? 0
       if (vram == 0) and (q == 0)
@@ -428,7 +427,10 @@ pub def spawn_poller -> Shared
           per_gpu.insert pdev entry
           prev.insert key (c.ns, now)
           seen.insert key
-        result.insert pid per_gpu.into_values
+        mut gpu_vals: Array[GpuUse] = []
+        for _gv in per_gpu
+          gpu_vals.push _gv.1
+        result.insert pid gpu_vals
       if (full and true)
         users = new_users
         prev.retain (fn (k, _) = seen.contains k)

@@ -756,9 +756,15 @@ impl Processes
         gpus_s2 += "$gn"
       p.gpus = gpus_s2
       procs.insert pid p
-    if (((os_monotonic_ms ()) - self.users_at) > (30 * 1000)) and (procs.values.any (fn (p) = not (self.users.contains_key p.uid)))
-      self.users = load_users
-      self.users_at = os_monotonic_ms ()
+    if ((os_monotonic_ms ()) - self.users_at) > (30 * 1000)
+      mut missing_u = false
+      for _upk in procs
+        if not (self.users.contains_key _upk.1.uid)
+          missing_u = true
+          break
+      if missing_u
+        self.users = load_users
+        self.users_at = os_monotonic_ms ()
     self.procs = procs
     self.apply_saved_view
 
@@ -800,7 +806,11 @@ impl Processes
         _mx152 = c.cu_pct / 100.0
         if (_mx151 > _mx152) == true then _mx151 else _mx152
       mut weight = _tmp153
-      mut total: f64 = ((self.kfd.values.flatten.filter (fn (c) = c.pdev == pdev)).map weight).sum
+      mut total: f64 = 0.0
+      for _kfd_kv in self.kfd
+        for c_kfd in _kfd_kv.1
+          if c_kfd.pdev == pdev
+            total += weight c_kfd
       if total > 0.0
         mut _call155: Array[(i32, f64)] = []
         for kpid in self.kfd.keys
@@ -901,8 +911,8 @@ impl Processes
   ## Busy % per engine per GPU from timed (fdinfo) work only.
   def drm_engine_totals self -> Array[Array[f64]]
     mut t = [[0.0; 5]; self.gpu_order.length]
-    for uses in self.gpu_uses.values
-      for u in uses
+    for _gu_kv in self.gpu_uses
+      for u in _gu_kv.1
         if let Some(_ifb181) = self.gpu_order.position (fn (d) = d == u.pdev)
           mut i = _ifb181
           for e in 0..5
@@ -936,16 +946,16 @@ impl Processes
   ## Engine busy % per GPU (summed over processes), in gpu_order.
   pub def gpu_engine_totals self -> Array[Array[f64]]
     mut t = [[0.0; 5]; self.gpu_order.length]
-    for uses in self.gpu_uses.values
-      for u in uses
+    for _gu_kv in self.gpu_uses
+      for u in _gu_kv.1
         if let Some(_ifb189) = self.gpu_order.position (fn (d) = d == u.pdev)
           mut i = _ifb189
           for e in 0..5
             _mn190 = t[i][e] + u.engines[e]
             _mn191 = 100.0
             t[i][e] = if (_mn190 < _mn191) == true then _mn190 else _mn191
-    for uses in self.kfd.values
-      for c in uses
+    for _kfd_kv2 in self.kfd
+      for c in _kfd_kv2.1
         if let Some(_ifb192) = self.gpu_order.position (fn (d) = d == c.pdev)
           mut i = _ifb192
           _mn193 = t[i][1] + c.pct
@@ -1377,7 +1387,8 @@ impl Processes
   ## The focused process and all its descendants.
   def subtree self root:i32 -> Set[i32]
     mut children: Dict[i32, Array[i32]] = Dict {}
-    for p in self.procs.values
+    for _sp_kv in self.procs
+      p = _sp_kv.1
       if p.ppid != p.pid
         (children.entry p.ppid).or_default.push p.pid
     _emp_st: Array[i32] = []
@@ -1392,7 +1403,11 @@ impl Processes
 
   pub def rows self -> Array[json.Json]
     mut names = self.names.get
-    mut pids: Array[i32] = (self.procs.values.filter (fn (p) = self.visible p)).map (fn (p) = p.pid)
+    mut pids: Array[i32] = []
+    for _rp_kv in self.procs
+      p = _rp_kv.1
+      if self.visible p
+        pids.push p.pid
     if let Some(_ifb244) = self.focus.filter (fn (f) = self.procs.contains_key f)
       mut f = _ifb244
       mut keep = self.subtree f
@@ -1639,15 +1654,17 @@ impl Processes
       mut by_name: Dict[String, (f64, i64, String, String)] = Dict {}
       if kind == "net"
         mut names = self.names.get
-        _dmap284 = self.cnet
-        for _dk285 in _dmap284.keys
-          mut id = _dk285
-          mut rx = _dmap284[_dk285].0
-          mut tx = _dmap284[_dk285].1
+        for _cn_kv in self.cnet
+          mut id = _cn_kv.0
+          mut rx = _cn_kv.1.0
+          mut tx = _cn_kv.1.1
           if (rx + tx) > 0.0
             mut n = ((names.get id).map (fn (c) = c.name)) ?? "${id[:12]}"
             by_name.insert "⬢ $n" (rx + tx, 1, "⬢ $n", "")
-      for p in self.procs.values.filter (fn (p) = not p.kernel)
+      for _tp_kv in self.procs
+        p = _tp_kv.1
+        if p.kernel
+          continue
         _ifv291 = do
           if kind == "net"
             if p.container.is_some
@@ -1716,7 +1733,10 @@ impl Processes
       mut items_j: Array[json.Json] = list.map (fn (_cp0) = Dict { "name": (if (dup_names.contains_key _cp0.0) and (not _cp0.3.is_empty) then "${_cp0.0} (${_cp0.3})" else _cp0.0), "v": _cp0.1, "n": _cp0.2 })
       out[kind] = items_j
     mut compute: Dict[String, (u64, i64, String, String)] = Dict {}
-    for p in self.procs.values.filter (fn (p) = p.compute_queues > 0)
+    for _cp_kv in self.procs
+      p = _cp_kv.1
+      if p.compute_queues <= 0
+        continue
       dn_c = display_name p
       mut key_c = dn_c
       if not p.exe.is_empty
@@ -1726,8 +1746,8 @@ impl Processes
       e.1 += 1
       compute.insert key_c e
     mut list: Array[(u64, i64, String, String)] = []
-    for ck in compute.keys
-      list.push compute[ck]
+    for _cm_kv in compute
+      list.push _cm_kv.1
     list.sort_by (fn (a, b) = if (b.0 < a.0) == true then -1 else (if (b.0 > a.0) == true then 1 else 0))
     mut dup_c: Dict[String, bool] = Dict {}
     for a in list
@@ -1743,12 +1763,23 @@ impl Processes
     out
 
   pub def summary self -> json.Json
-    mut tasks = (self.procs.values.filter (fn (p) = not p.kernel)).length
-    mut kthreads = (self.procs.values.filter (fn (p) = p.kernel)).length
-    mut threads: u64 = (((self.procs.values.filter (fn (p) = not p.kernel)).map (fn (p) = p.threads)).sum) as u64
-    mut running = (self.procs.values.filter (fn (p) = p.state == "R")).length
+    mut tasks: i64 = 0
+    mut kthreads: i64 = 0
+    mut threads: u64 = 0
+    mut running: i64 = 0
+    mut gpu_procs: i64 = 0
+    for _sum_kv in self.procs
+      p = _sum_kv.1
+      if p.kernel
+        kthreads += 1
+      else
+        tasks += 1
+        threads += p.threads
+      if p.state == "R"
+        running += 1
+      if not p.gpus.is_empty
+        gpu_procs += 1
     mut containers = self.names.with_lock (fn (_mg299) = _mg299.len)
-    mut gpu_procs = (self.procs.values.filter (fn (p) = not p.gpus.is_empty)).length
     _tmp300 = fn (p)
       mut chain = []
       mut cur = self.procs.get p.ppid

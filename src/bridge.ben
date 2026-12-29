@@ -372,7 +372,7 @@ def mon_write_tray_icon r:ui_js.HostReq -> ui_js.Val
   ui_js.Val.Undef
 
 def read_kde_fixed_font -> (String, f64)
-  mut family = "Hack"
+  mut family = "monospace"
   mut pt = 10.0
   home = env.get "HOME" ?? ""
   if home.is_empty

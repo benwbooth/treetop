@@ -7,6 +7,7 @@ import columns
 import cooling
 import command
 import root
+import containers
 import actions
 import inspect
 from actions import Actions
@@ -96,22 +97,55 @@ def _ben_trim_start_matches s:String pat:String -> String
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
+struct ProcDetail
+  name: String
+  cmd: String
+  container: Option[String]
+  gpus: String
+  vram: u64
+  gtt: u64
+  gpu_engines: Array[f64]
+
+struct Control
+  rows_enabled: bool
+  interval: i64
+  relayout: bool
+  resend: bool
+  store_style: StoreStyle
+  view: View
+  view_dirty: bool
+  sort_key: String
+  sort_desc: bool
+  sort_dirty: bool
+  filter: String
+  filter_dirty: bool
+  show_kernel: bool
+  show_kernel_dirty: bool
+  focus: Option[i32]
+  focus_dirty: bool
+  collapsed_ops: Array[String]
+
 struct State
   system: System
-  cooling: Shared
+  cooling: cooling.Shared
   procs: Processes
   ## Rows as the front end currently has them (for diffing).
   shown: Array[json.Json]
+  ## Cache from undecorated row JSON -> decorated row JSON (avoids re-decorating unchanged rows).
+  shown_cache: Dict[String, json.Json]
+  shown_style: StoreStyle
   rows_enabled: bool
   interval: i64
-  ## Set by user actions: re-layout rows now, without a new sample.
-  relayout: bool
   ## How /nix/store paths show in rows.
   store_style: StoreStyle
 
 struct Shared
-  state: Mutex[State]
+  ctrl: Mutex[Control]
+  wake_mu: Mutex[i64]
   wake: Condvar
+  init_procs: Mutex[Option[Processes]]
+  proc_meta: Mutex[Dict[i32, ProcDetail]]
+  proc_names: containers.Names
   ## Pointer over the list: keep the order (atomic so hovering never
   ## waits on the sampler's lock).
   frozen: sync.AtomicBool
@@ -138,13 +172,25 @@ impl Engine
 ## with their numbers updated. A process that exited stays (dimmed) where it
 ## was; new ones join at the bottom. Everything catches up when the hold ends.
 def row_diff inout st:State hold:bool -> json.Json
+  if st.shown_style != st.store_style
+    st.shown_cache.clear
+    st.shown_style = st.store_style
   mut rows = st.procs.rows
   mut dec_rows: Array[json.Json] = []
+  mut next_cache: Dict[String, json.Json] = Dict {}
   mut ri_dec: i64 = 0
   while ri_dec < rows.length
-    dr = columns.decorate_raw rows[ri_dec].raw st.store_style
-    dec_rows.push (json.Json { raw: dr, found: true, kind: "object" })
+    r_raw_in = rows[ri_dec].raw
+    if let Some(cached) = st.shown_cache.get r_raw_in
+      dec_rows.push cached
+      next_cache[r_raw_in] = cached
+    else
+      dr = columns.decorate_raw r_raw_in st.store_style
+      dj = json.Json { raw: dr, found: true, kind: "object" }
+      dec_rows.push dj
+      next_cache[r_raw_in] = dj
     ri_dec += 1
+  st.shown_cache = next_cache
   rows = dec_rows
   if hold and (not st.shown.is_empty)
     mut held: Set[String] = st.shown.filter_map (fn (r) = r["key"].as_str)
@@ -223,8 +269,7 @@ def row_diff inout st:State hold:bool -> json.Json
   ## Build the diff's JSON text directly: the row `Json` values already hold
   ## valid compact object text, and stdlib `from_array` would re-scan and
   ## re-serialize every row (including its command spans) on each sample.
-  mut changed_raw = "["
-  mut first_ch = true
+  mut ch_parts: Array[String] = []
   mut old_len = st.shown.length
   mut ri_out: i64 = 0
   while ri_out < rows.length
@@ -234,12 +279,9 @@ def row_diff inout st:State hold:bool -> json.Json
       if st.shown[ri_out].raw == r_raw
         same = true
     if not same
-      if not first_ch
-        changed_raw += ","
-      first_ch = false
-      changed_raw += "[$ri_out,$r_raw]"
+      ch_parts.push "[$ri_out,$r_raw]"
     ri_out += 1
-  changed_raw += "]"
+  changed_raw = "[${ch_parts.join ","}]"
   mut count = rows.length
   st.shown = rows
   diff_raw = "{\"count\":$count,\"changed\":$changed_raw}"
@@ -249,14 +291,93 @@ def row_diff inout st:State hold:bool -> json.Json
 pub def pid_list s:String -> Array[i32]
   (s.split ",").filter_map (fn (p) = p.trim.parse[i64].ok)
 
+def _apply_collapsed_ops inout p:Processes ops:Array[String] -> ()
+  for op in ops
+    if op == "expand_all"
+      p.collapsed.clear
+    elif op == "collapse_all"
+      mut parents: Array[String] = []
+      for _pk in p.procs
+        x = _pk.1
+        if (p.procs.contains_key x.ppid) and (x.ppid > 1)
+          parents.push "p:${x.ppid}"
+      p.collapsed.extend parents
+    elif op.starts_with "toggle:"
+      key = op[7:]
+      if not (p.collapsed.remove key)
+        p.collapsed.insert key
+        ()
+    elif (op.starts_with "sub_exp:") or (op.starts_with "sub_col:")
+      expanded = op.starts_with "sub_exp:"
+      key = op[8:]
+      _pfx43 = "p:"
+      _le44 = (if (key.starts_with _pfx43) == true then Some key[_pfx43.length:] else None).and_then (fn (k) = k.parse[i32].ok)
+      if _le44.is_none
+        if expanded
+          p.collapsed.remove key
+        else
+          p.collapsed.insert key
+      else
+        mut root = (_le44.unwrap)
+        mut children: Dict[i32, Array[i32]] = Dict {}
+        for _pk2 in p.procs
+          x = _pk2.1
+          (children.entry x.ppid).or_default.push x.pid
+        mut stack = [root]
+        while let Some(pid) = stack.pop
+          mut k = "p:$pid"
+          mut kids = (children.get pid) ?? []
+          if expanded
+            p.collapsed.remove k
+          elif not kids.is_empty
+            p.collapsed.insert k
+          stack.extend kids
+
+def _sync_ctrl shared:Shared inout st:State -> (bool, bool)
+  mut do_relayout = false
+  mut do_resend = false
+  mut ops: Array[String] = []
+  shared.ctrl.with_lock fn (inout c:Control)
+    st.rows_enabled = c.rows_enabled
+    st.interval = c.interval
+    st.store_style = c.store_style
+    if c.view_dirty
+      st.procs.view = c.view
+      c.view_dirty = false
+    if c.sort_dirty
+      st.procs.sort_key = c.sort_key
+      st.procs.sort_desc = c.sort_desc
+      c.sort_dirty = false
+    if c.filter_dirty
+      st.procs.filter = c.filter
+      c.filter_dirty = false
+    if c.show_kernel_dirty
+      st.procs.show_kernel = c.show_kernel
+      c.show_kernel_dirty = false
+    if c.focus_dirty
+      st.procs.focus = c.focus
+      c.focus_dirty = false
+    if not c.collapsed_ops.is_empty
+      ops = c.collapsed_ops
+      c.collapsed_ops = []
+    do_relayout = c.relayout
+    do_resend = c.resend
+    c.resend = false
+  if do_resend
+    st.shown.clear
+    st.shown_cache.clear
+  if not ops.is_empty
+    _apply_collapsed_ops st.procs ops
+  (do_relayout, do_resend)
+
 impl Engine
   pub def new -> Engine
     mut root = Mutex.new None
-    _blk13 = do
-      mut p = Processes.new
-      p.load_view
-      p
-    Engine { shared: Shared { state: Mutex.new (State { system: System.new, cooling: cooling.spawn_poller, procs: _blk13, shown: [], rows_enabled: true, interval: 1000, relayout: false, store_style: StoreStyle.Compact }), wake: Condvar.new, frozen: sync.AtomicBool.new false, held: sync.AtomicBool.new false, root: root, root_starting: sync.AtomicBool.new false }, actions: Actions.new root }
+    mut p = Processes.new
+    p.load_view
+    ctrl = Control { rows_enabled: true, interval: 1000, relayout: false, resend: false, store_style: StoreStyle.Compact, view: p.view, view_dirty: false, sort_key: p.sort_key, sort_desc: p.sort_desc, sort_dirty: false, filter: p.filter, filter_dirty: false, show_kernel: p.show_kernel, show_kernel_dirty: false, focus: p.focus, focus_dirty: false, collapsed_ops: [] }
+    names = p.names
+    Engine { shared: Shared { ctrl: Mutex.new ctrl, wake_mu: Mutex.new 0, wake: Condvar.new, init_procs: Mutex.new (Some p), proc_meta: Mutex.new (Dict {}), proc_names: names, frozen: sync.AtomicBool.new false, held: sync.AtomicBool.new false, root: root, root_starting: sync.AtomicBool.new false }, actions: Actions.new root }
 
   ## Starts the sampler thread. `on_update` gets every update; returning
   ## false stops the thread (the front end is gone).
@@ -265,19 +386,36 @@ impl Engine
     shared = self.shared
     actions = self.actions
     _call36 = (sync.ThreadBuilder.new.name "treetop-sampler").spawn fn ()
+      mut init_p: Option[Processes] = None
+      shared.init_procs.with_lock fn (inout ip:Option[Processes])
+        init_p = ip
+        ip = None
+      mut procs_local = match init_p
+        Some(p) -> p
+        None ->
+          mut p2 = Processes.new
+          p2.load_view
+          p2
+      mut st = State { system: System.new, cooling: cooling.spawn_poller, procs: procs_local, shown: [], shown_cache: Dict {}, shown_style: StoreStyle.Compact, rows_enabled: true, interval: 1000, store_style: StoreStyle.Compact }
       mut next = os_monotonic_ms ()
       while true
-        mut st = shared.state.raw_lock
-        while (not st.relayout) and ((os_monotonic_ms ()) < next)
-          mut wait = if (next > (os_monotonic_ms ())) == true then (next - (os_monotonic_ms ())) else 0
-          shared.state.raw_store st
-          _ = shared.wake.wait_timeout shared.state wait
-          shared.state.unlock
-          st = shared.state.raw_lock
-        mut sampling = st.procs.procs.is_empty or (not (st.relayout and ((os_monotonic_ms ()) < next)))
-        if (sampling and true)
-          shared.state.raw_store st
-          shared.state.unlock
+        while true
+          _ = shared.wake_mu.raw_lock
+          mut wait_ms: i64 = 0
+          mut should_wait = false
+          shared.ctrl.with_lock fn (inout c:Control)
+            now = os_monotonic_ms ()
+            if (not c.relayout) and (now < next)
+              wait_ms = next - now
+              should_wait = true
+          if not should_wait
+            shared.wake_mu.unlock
+            break
+          _ = shared.wake.wait_timeout shared.wake_mu wait_ms
+          shared.wake_mu.unlock
+        (do_relayout, _) = _sync_ctrl shared st
+        mut sampling = st.procs.procs.is_empty or (not (do_relayout and ((os_monotonic_ms ()) < next)))
+        if sampling
           mut rh_opt = shared.root.get
           mut reply: Option[Option[json.Json]] = None
           if rh_opt.is_some
@@ -285,7 +423,6 @@ impl Engine
             rval = rh.request "sample"
             shared.root.set (Some rh)
             reply = Some rval
-          st = shared.state.raw_lock
           if reply.is_some
             inner_rep = reply.unwrap
             if inner_rep.is_some
@@ -297,34 +434,27 @@ impl Engine
           else
             st.procs.root = None
         st.procs.frozen = shared.frozen.load 0
-        mut s = st
         mut out: json.Json = json.null_val
         if not sampling
-          st.relayout = false
-          s = st
-          shared.state.raw_store st
-          shared.state.unlock
+          shared.ctrl.with_lock fn (inout c:Control)
+            c.relayout = false
           out = Dict { "rowsOnly": true }
         else
-          orig_was_restored = st.procs.restored
-          orig_focus = st.procs.focus
           next = (os_monotonic_ms ()) + st.interval
-          shared.state.raw_store st
-          shared.state.unlock
-          s.system.sample
-          _call19 = s.system.snapshot["gpus"].as_array.map fn (a)
+          st.system.sample
+          _call19 = st.system.snapshot["gpus"].as_array.map fn (a)
             a.map fn (g)
               _ts15 = g["pdev"].as_str ?? ""
               "$_ts15"
-          s.procs.gpu_order = _call19 ?? []
-          _call21 = s.system.snapshot["gpus"].as_array.map fn (a)
+          st.procs.gpu_order = _call19 ?? []
+          _call21 = st.system.snapshot["gpus"].as_array.map fn (a)
             a.map (fn (g) = g["busy"].as_f64 ?? 0.0)
-          s.procs.gpu_busy = _call21 ?? []
-          s.procs.sample s.system.interval s.system.mem_total
-          mut snap_out = s.system.snapshot
+          st.procs.gpu_busy = _call21 ?? []
+          st.procs.sample st.system.interval st.system.mem_total
+          mut snap_out = st.system.snapshot
           mut unattributed: f64 = 0.0
           mut gpus_arr = snap_out["gpus"].items
-          for _for22 in s.procs.gpu_engine_totals.enumerate
+          for _for22 in st.procs.gpu_engine_totals.enumerate
             mut i = _for22.0
             mut e = _for22.1
             if i < gpus_arr.length
@@ -338,23 +468,23 @@ impl Engine
               gobj["engines"] = e
               _ts25 = gobj["pdev"].as_str ?? ""
               mut pdev = "$_ts25"
-              raw_set gobj "rocm" (if s.procs.rocm_on pdev then "true" else "false")
+              raw_set gobj "rocm" (if st.procs.rocm_on pdev then "true" else "false")
               gpus_arr[i] = gobj
           raw_set snap_out "gpus" (raw_array gpus_arr)
-          _ms26 = s.procs.root.map (fn (r) = r.cooling)
+          _ms26 = st.procs.root.map (fn (r) = r.cooling)
           mut cool_items: Array[json.Json] = []
           if _ms26.is_some and (not (_ms26.unwrap).is_empty)
             cool_items = _ms26.unwrap
           else
-            cool_items = s.cooling.get
+            cool_items = st.cooling.get
           if let Some(_ifb30) = snap_out["sensors"].as_array_mut
             mut list = _ifb30
             list.extend cool_items
             list.extend cooling.lights_out
             raw_set snap_out "sensors" (raw_array list)
-          mut proc_summary = s.procs.summary
+          mut proc_summary = st.procs.summary
           raw_set snap_out "procs" (raw_value proc_summary)
-          mut top_obj = s.procs.top
+          mut top_obj = st.procs.top
           raw_set top_obj "gpuUnattributed" "$unattributed"
           raw_set top_obj "memTotal" (raw_value (snap_out["mem"]["total"]))
           _call32 = snap_out["gpus"].as_array.map fn (a)
@@ -362,137 +492,83 @@ impl Engine
           mut vram_total: f64 = _call32 ?? 0.0
           raw_set top_obj "vramTotal" "$vram_total"
           raw_set snap_out "top" (raw_value top_obj)
-          mut cur = shared.state.raw_lock
-          s.procs.view = cur.procs.view
-          s.procs.sort_key = cur.procs.sort_key
-          s.procs.sort_desc = cur.procs.sort_desc
-          s.procs.filter = cur.procs.filter
-          s.procs.show_kernel = cur.procs.show_kernel
-          if orig_was_restored
-            s.procs.collapsed = cur.procs.collapsed
-          else
-            s.procs.collapsed.extend cur.procs.collapsed
-          if cur.procs.focus != orig_focus
-            s.procs.focus = cur.procs.focus
-          s.store_style = cur.store_style
-          s.interval = cur.interval
-          s.rows_enabled = cur.rows_enabled
-          s.shown = cur.shown
+          _ = _sync_ctrl shared st
           mut notices = actions.drain
-          if let Some(_ifb33) = s.procs.focus
+          if let Some(_ifb33) = st.procs.focus
             mut f = _ifb33
-            if not (s.procs.procs.contains_key f)
-              s.procs.focus = None
+            if not (st.procs.procs.contains_key f)
+              st.procs.focus = None
               notices.push "PID $f exited; showing everything again"
           raw_set snap_out "notices" (raw_str_array notices)
-          raw_set snap_out "root" (if s.procs.root.is_some then "true" else "false")
+          raw_set snap_out "root" (if st.procs.root.is_some then "true" else "false")
           raw_set snap_out "rootStarting" (if shared.root_starting.load 0 then "true" else "false")
-          cur.relayout = false
-          cur.system = s.system
-          cur.procs = s.procs
-          shared.state.raw_store cur
-          shared.state.unlock
+          shared.ctrl.with_lock fn (inout c:Control)
+            c.relayout = false
+          shared.proc_meta.with_lock fn (inout pm:Dict[i32, ProcDetail])
+            pm.clear
+            for _pk3 in st.procs.procs
+              p = _pk3.1
+              pm[p.pid] = ProcDetail { name: p.name, cmd: p.cmd, container: p.container, gpus: p.gpus, vram: p.vram, gtt: p.gtt, gpu_engines: p.gpu_engines }
           out = snap_out
-        shown_was_nonempty = not s.shown.is_empty
-        s.procs.save_view
-        raw_set out "collapsedCount" "${s.procs.collapsed.length}"
-        if s.rows_enabled
+        st.procs.save_view
+        raw_set out "collapsedCount" "${st.procs.collapsed.length}"
+        if st.rows_enabled
           mut hold = sampling and (shared.held.load 0)
-          mut rows_diff = row_diff s hold
+          mut rows_diff = row_diff st hold
           raw_set out "rows" (raw_value rows_diff)
-        mut fin = shared.state.raw_lock
-        if (not shown_was_nonempty) or (not fin.shown.is_empty)
-          fin.shown = s.shown
-        fin.procs.prev_rank = s.procs.prev_rank
-        fin.procs.saved_view = s.procs.saved_view
-        shared.state.raw_store fin
-        shared.state.unlock
         if not (on_update out)
           break
       ()
     _call36.expect "spawn sampler thread"
 
-  def with_state self f:fn (inout State) -> () -> ()
-    mut st = self.shared.state.raw_lock
-    f st
-    st.relayout = true
-    self.shared.state.raw_store st
-    self.shared.state.unlock
+  def with_ctrl self f:fn (inout Control) -> () -> ()
+    _ = self.shared.wake_mu.raw_lock
+    self.shared.ctrl.with_lock fn (inout c:Control)
+      f c
+      c.relayout = true
     self.shared.wake.notify_one
+    self.shared.wake_mu.unlock
 
   ## How /nix/store paths show: "full", "hash" or "compact".
   pub def set_store_style self style:String -> ()
     mut st = StoreStyle.parse style
-    self.with_state fn (inout s:State)
-      s.store_style = st
+    self.with_ctrl fn (inout c:Control)
+      c.store_style = st
 
   ## Send every row again with the next update (the front end's drawing
   ## of them changed, e.g. its colours).
   pub def resend self -> ()
-    self.with_state fn (inout s:State)
-      s.shown.clear
+    self.with_ctrl fn (inout c:Control)
+      c.resend = true
 
   pub def set_interval self ms:i32 -> ()
-    self.with_state fn (inout s:State)
-      s.interval = trunc_u64 (if (ms < 100) == true then 100 else (if (ms > 60000) == true then 60000 else ms))
+    self.with_ctrl fn (inout c:Control)
+      c.interval = trunc_u64 (if (ms < 100) == true then 100 else (if (ms > 60000) == true then 60000 else ms))
 
   pub def set_rows_enabled self enabled:bool -> ()
-    self.with_state fn (inout s:State)
-      s.rows_enabled = enabled
+    self.with_ctrl fn (inout c:Control)
+      c.rows_enabled = enabled
 
   ## Re-lay out rows now.
   pub def refresh self -> ()
-    self.with_state fn (inout _s:State)
+    self.with_ctrl fn (inout _c:Control)
       ()
 
   pub def toggle self key:String -> ()
-    mut key = key
-    self.with_state fn (inout s:State)
-      if not (s.procs.collapsed.remove key)
-        s.procs.collapsed.insert key
-        ()
-      else
-        ()
+    mut k = "toggle:$key"
+    self.with_ctrl fn (inout c:Control)
+      c.collapsed_ops.push k
 
   pub def set_expanded_all self expanded:bool -> ()
-    self.with_state fn (inout s:State)
-      mut p = s.procs
-      if (expanded and true)
-        p.collapsed.clear
-      else
-        mut parents: Array[String] = (p.procs.values.filter (fn (x) = (p.procs.contains_key x.ppid) and (x.ppid > 1))).map (fn (x) = "p:${x.ppid}")
-        p.collapsed.extend parents
-      s.procs = p
+    mut op = if expanded then "expand_all" else "collapse_all"
+    self.with_ctrl fn (inout c:Control)
+      c.collapsed_ops.push op
 
   ## Expand or collapse a process and everything below it.
   pub def set_subtree_expanded self key:String expanded:bool -> ()
-    mut key = key
-    self.with_state fn (inout s:State)
-      mut p = s.procs
-      _sp42 = key
-      _pfx43 = "p:"
-      _le44 = (if (_sp42.starts_with _pfx43) == true then Some _sp42[_pfx43.length:] else None).and_then (fn (k) = k.parse[i32].ok)
-      if _le44.is_none
-        if (expanded and true)
-          p.collapsed.remove key
-        else
-          p.collapsed.insert key
-        s.procs = p
-        return ()
-      mut root = (_le44.unwrap)
-      mut children: Dict[i32, Array[i32]] = Dict {}
-      for x in p.procs.values
-        (children.entry x.ppid).or_default.push x.pid
-      mut stack = [root]
-      while let Some(pid) = stack.pop
-        mut k = "p:$pid"
-        mut kids = (children.get pid) ?? []
-        if (expanded and true)
-          p.collapsed.remove k
-        elif not kids.is_empty
-          p.collapsed.insert k
-        stack.extend kids
-      s.procs = p
+    mut op = if expanded then "sub_exp:$key" else "sub_col:$key"
+    self.with_ctrl fn (inout c:Control)
+      c.collapsed_ops.push op
 
   pub def set_view self view:String -> ()
     _mv46 = do
@@ -502,28 +578,33 @@ impl Engine
         "gpu" -> View.Gpu
         _ -> View.Tree
     mut v = _mv46
-    self.with_state fn (inout s:State)
-      s.procs.view = v
+    self.with_ctrl fn (inout c:Control)
+      c.view = v
+      c.view_dirty = true
 
   pub def set_sort self key:String descending:bool -> ()
     mut key = key
-    self.with_state fn (inout s:State)
-      s.procs.sort_key = key
-      s.procs.sort_desc = descending
+    self.with_ctrl fn (inout c:Control)
+      c.sort_key = key
+      c.sort_desc = descending
+      c.sort_dirty = true
 
   pub def set_filter self text:String -> ()
     mut t = text
-    self.with_state fn (inout s:State)
-      s.procs.filter = t
+    self.with_ctrl fn (inout c:Control)
+      c.filter = t
+      c.filter_dirty = true
 
   pub def set_show_kernel self show:bool -> ()
-    self.with_state fn (inout s:State)
-      s.procs.show_kernel = show
+    self.with_ctrl fn (inout c:Control)
+      c.show_kernel = show
+      c.show_kernel_dirty = true
 
   ## Show only this process's tree (0 shows everything again).
   pub def set_focus self pid:i32 -> ()
-    self.with_state fn (inout s:State)
-      s.procs.focus = if ((pid > 0)) == true then Some pid else None
+    self.with_ctrl fn (inout c:Control)
+      c.focus = if ((pid > 0)) == true then Some pid else None
+      c.focus_dirty = true
 
   ## Hold the list still (true), or let it catch up (false).
   pub def set_held self held:bool -> ()
@@ -560,11 +641,11 @@ impl Engine
           mut e = e
           actions.notify e
       shared.root_starting.store false 0
-      mut st_r = shared.state.raw_lock
-      st_r.relayout = true
-      shared.state.raw_store st_r
-      shared.state.unlock
+      _ = shared.wake_mu.raw_lock
+      shared.ctrl.with_lock fn (inout c:Control)
+        c.relayout = true
       shared.wake.notify_one
+      shared.wake_mu.unlock
       ()
 
   pub def root_on self -> bool
@@ -648,13 +729,12 @@ impl Engine
           mut v = _ifb69
           environ = environ.or_else (fn () = if ((not v["environ"].is_null)) == true then Some v["environ"] else None)
           files = files.or_else (fn () = if ((not v["files"].is_null)) == true then Some v["files"] else None)
-    mut st = self.shared.state.get
-    mut p = st.procs.procs.get pid
-    mut container = p.and_then (fn (p) = p.container)
-    _tmp71 = fn (id)
-      st.procs.names.with_lock (fn (_mg70) = _mg70.get id)
+    mut p: Option[ProcDetail] = None
+    self.shared.proc_meta.with_lock fn (inout pm:Dict[i32, ProcDetail])
+      p = pm.get pid
+    mut container = p.and_then (fn (x) = x.container)
     _call72 = container.and_then fn (id)
-      st.procs.names.with_lock (fn (_mg70) = _mg70.get id)
+      self.shared.proc_names.with_lock (fn (_mg70) = _mg70.get id)
     mut cinfo = _call72
     _ca77 = do
       mut k: String = "State"
