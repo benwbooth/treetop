@@ -57,8 +57,8 @@ def build_WindowControls _q_req:ui_core.BuildReq -> i64
   _q_ctx = ui_core.ctx_new _q_req.ctx
   _q_o0 = ui_core.begin_root "WindowControls" "ChromeButtons" _q_req
   ui_core.set_ctx_root _q_ctx _q_o0
-  _ = ui_core.declare _q_o0 "textColor" "color" (ui_js.color 0)
-  _ = ui_core.declare _q_o0 "chromeColor" "color" (ui_js.color 0)
+  _ = ui_core.declare_required _q_o0 "textColor" "color" (ui_js.color 0)
+  _ = ui_core.declare_required _q_o0 "chromeColor" "color" (ui_js.color 0)
   _ = ui_core.declare _q_o0 "hoverColor" "color" (ui_js.color 0)
   _ = ui_core.declare _q_o0 "dividerColor" "color" (ui_js.color 0)
   ui_core.defer_bindings_begin ()

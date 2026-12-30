@@ -2869,7 +2869,7 @@ def _q_comp_283 _q_req:ui_core.BuildReq -> i64
   _q_ctx = ui_core.ctx_new _q_req.ctx
   _q_o223 = ui_core.create "TextEdit" _q_ctx _q_req.parent
   ui_core.set_ctx_root _q_ctx _q_o223
-  _ = ui_core.declare _q_o223 "modelData" "var" (ui_js.Val.Undef)
+  _ = ui_core.declare_required _q_o223 "modelData" "var" (ui_js.Val.Undef)
   ui_core.defer_bindings_begin ()
   ui_items.mark_explicit_w _q_o223
   ui_core.bind _q_o223 "width" (fn () -> ui_js.Val = _q_bind_284 _q_ctx _q_o223)
@@ -2944,7 +2944,7 @@ def _q_comp_290 _q_req:ui_core.BuildReq -> i64
   _q_ctx = ui_core.ctx_new _q_req.ctx
   _q_o231 = ui_core.create "Row" _q_ctx _q_req.parent
   ui_core.set_ctx_root _q_ctx _q_o231
-  _ = ui_core.declare _q_o231 "modelData" "var" (ui_js.Val.Undef)
+  _ = ui_core.declare_required _q_o231 "modelData" "var" (ui_js.Val.Undef)
   _q_o232 = ui_core.child "Text" _q_ctx _q_o231
   _q_o233 = ui_core.child "Text" _q_ctx _q_o231
   _q_o234 = ui_core.child "TextEdit" _q_ctx _q_o231
