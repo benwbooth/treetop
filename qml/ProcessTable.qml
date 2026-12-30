@@ -392,6 +392,16 @@ FocusScope {
 
     function applyDiff(d, immediate) {
         if (!immediate && userScrolling && restored) {
+            // Keep rowByKey in sync with monitor.ben's RowDiffCache even if a
+            // subsequent deferred diff replaces pendingDiff before flush.
+            const byKey = rowByKey
+            for (let ci = 0; ci < d.changed.length; ci++) {
+                const rawRow = d.changed[ci][1]
+                if (rawRow && typeof rawRow !== "string" && rawRow.key !== undefined) {
+                    if (byKey[rawRow.key] === undefined) rowByKeySize++
+                    byKey[rawRow.key] = rawRow
+                }
+            }
             pendingDiff = d
             flushDiffTimer.restart()
             return

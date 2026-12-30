@@ -964,7 +964,7 @@ def main -> ()
       if ntxt.contains "/n…/s…/"
         if (ntxt.contains "… </font>") or (ntxt.contains "… -") or (ntxt.contains "…&nbsp;-")
           store_bad_space += 1
-        elif ntxt.contains "…</font><font"
+        elif ntxt.contains "…-</font><font"
           store_ok += 1
       if (ntxt.contains "/run/current-system/") or (ntxt.contains "/home/")
         full_path_ok += 1

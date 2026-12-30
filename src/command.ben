@@ -247,9 +247,13 @@ impl Kind
           _mf1 = true
           _mres2 = Some ((None, 0.58))
       if not _mf1
-        if ((_ms0.0 == Kind.Faint))
+        if ((_ms0.0 == Kind.Faint) and (_ms0.1 == true))
           _mf1 = true
-          _mres2 = Some ((None, 0.40))
+          _mres2 = Some ((None, 0.24))
+      if not _mf1
+        if ((_ms0.0 == Kind.Faint) and (_ms0.1 == false))
+          _mf1 = true
+          _mres2 = Some ((None, 0.28))
       if not _mf1
         if ((_ms0.0 == Kind.Prog) and (_ms0.1 == true))
           _mf1 = true
@@ -509,7 +513,7 @@ def store_entries s:String -> Array[(i64, i64)]
       if (((h + 33) <= n) and _all_nix32 s h 32) and (str_byte_at s (h + 32) == 45)
         hash_end = Some (h + 33)
       elif (((h + 5) <= n) and _all_nix32 s h 5) and (_starts_at s (h + 5) "…-")
-        hash_end = Some ((h + 5) + 3)
+        hash_end = Some ((h + 5) + "…-".length)
       if hash_end.is_some
         start = hash_end.unwrap
         r_end = _find_delim s start
@@ -789,10 +793,11 @@ pub def pretty command:String exe:String -> Array[Spans]
       arg line t
       i += 1
     lines.push line
-  mut n = lines.length
-  for l in lines.take (n - 1)
-    l.push (Kind.Space, " ")
-    l.push (Kind.Faint, "\\")
+  mut li: i64 = 0
+  while (li + 1) < lines.length
+    lines[li].push (Kind.Space, " ")
+    lines[li].push (Kind.Faint, "\\")
+    li += 1
   lines
 
 ## An environment variable as lines of spans: NAME=value, with PATH-like
@@ -966,6 +971,10 @@ def test_pretty_layout -> ()
   mut l = pretty "python3 -u --model m.gguf -v" "/usr/bin/python3"
   mut t: Array[String] = l.map text
   assert_eq t ["/usr/bin/python3  as python3 \\", "    -u \\", "    --model m.gguf \\", "    -v"]
+  mut h0 = html l[0] true "#fcfcfc"
+  assert (h0.ends_with "&nbsp;<font color='#4c4d4f'>\\</font>")
+  mut h_last = html l[3] true "#fcfcfc"
+  assert (not (h_last.contains "\\"))
 
 test "pretty_layout"
   test_pretty_layout
