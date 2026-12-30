@@ -344,56 +344,90 @@ def load_users -> Dict[u32, String]
     (m.entry uid).or_insert name
   m
 
+def _varlink_slice_bytes buf:Array[u8] start:i64 end_idx:i64 -> Array[u8]
+  mut seg: Array[u8] = []
+  mut i = start
+  while i < end_idx
+    seg.push buf[i]
+    i += 1
+  seg
+
+def _varlink_last_frame_continues buf:Array[u8] -> bool
+  n = buf.length
+  if n <= 1 or (buf[n - 1] as i64) != 0
+    return true
+  mut start = n - 2
+  while start >= 0 and (buf[start] as i64) != 0
+    start -= 1
+  start += 1
+  if start >= n - 1
+    return false
+  frame = libc.bytes_to_string (_varlink_slice_bytes buf start (n - 1))
+  match json.try_parse frame
+    Ok(v) -> v["continues"].as_bool ?? false
+    Err(_) -> false
+
+pub def parse_dynamic_users_varlink buf:Array[u8] -> Array[(u32, String)]
+  mut out: Array[(u32, String)] = []
+  n = buf.length
+  mut start: i64 = 0
+  mut i: i64 = 0
+  while i <= n
+    if i == n or (buf[i] as i64) == 0
+      if i > start
+        msg = libc.bytes_to_string (_varlink_slice_bytes buf start i)
+        if let Ok(v) = json.try_parse msg
+          mut r = v["parameters"]["record"]
+          uid_opt = r["uid"].as_u64
+          name_opt = r["userName"].as_str
+          if uid_opt.is_some and name_opt.is_some
+            out.push (trunc_u32 uid_opt.unwrap, "${name_opt.unwrap}")
+      start = i + 1
+    i += 1
+  out
+
 ## Users systemd allocates for DynamicUser= units, from its userdb varlink
 ## socket (readable by anyone).
-def dynamic_users -> Array[(u32, String)]
-  mut out = []
-  _le43 = UnixStream.connect "/run/systemd/userdb/io.systemd.DynamicUser"
+def dynamic_users_from_path path:String -> Array[(u32, String)]
+  mut out: Array[(u32, String)] = []
+  _le43 = UnixStream.connect path
   if _le43.is_err
     return out
   mut s = (_le43.unwrap)
-  s.set_read_timeout (Some 300)
-  mut req = [123, 34, 109, 101, 116, 104, 111, 100, 34, 58, 34, 105, 111, 46, 115, 121, 115, 116, 101, 109, 100, 46, 85, 115, 101, 114, 68, 97, 116, 97, 98, 97, 115, 101, 46, 71, 101, 116, 85, 115, 101, 114, 82, 101, 99, 111, 114, 100, 34, 44, 34, 112, 97, 114, 97, 109, 101, 116, 101, 114, 115, 34, 58, 123, 34, 115, 101, 114, 118, 105, 99, 101, 34, 58, 34, 105, 111, 46, 115, 121, 115, 116, 101, 109, 100, 46, 68, 121, 110, 97, 109, 105, 99, 85, 115, 101, 114, 34, 125, 44, 34, 109, 111, 114, 101, 34, 58, 116, 114, 117, 101, 125]
-  if ((s.write_all req).and_then (fn (_) = s.write_all [0])).is_err
+  _ = s.set_read_timeout (Some 300)
+  mut req_bytes = libc.string_to_bytes "{\"method\":\"io.systemd.UserDatabase.GetUserRecord\",\"parameters\":{\"service\":\"io.systemd.DynamicUser\"},\"more\":true}"
+  req_bytes.push (trunc_u8 0)
+  if (s.write_bytes req_bytes).is_err
+    s.close
     return out
-  mut buf = []
-  mut chunk = [0; 16384]
+  mut buf: Array[u8] = []
+  mut chunk: Array[u8] = []
+  mut ci: i64 = 0
+  while ci < 16384
+    chunk.push (trunc_u8 0)
+    ci += 1
   while true
     _m44 = s.read chunk
-    mut _mf45 = false
-    if not _mf45
-      if ((_m44.is_ok) and ((_m44.unwrap) == 0))
-        _mf45 = true
-        break
-    if not _mf45
-      match _m44
-        Err(_) ->
-          _mf45 = true
+    match _m44
+      Ok(n) ->
+        if n <= 0
           break
-        _ -> ()
-    if not _mf45
-      if (_m44.is_ok)
-        mut n = (_m44.unwrap)
-        _mf45 = true
-        buf.extend_from_slice chunk[:n]
-    if buf.last == (Some 0)
-      mut last = (buf[:buf.length - 1].rsplit (fn (b) = b == 0)).next ?? []
-      if ((json.try_parse last).map (fn (v) = v["continues"] != true)) ?? true
+        mut bi: i64 = 0
+        while bi < n
+          buf.push chunk[bi]
+          bi += 1
+      Err(_) ->
+        break
+    if buf.length > 0 and (buf[buf.length - 1] as i64) == 0
+      if not (_varlink_last_frame_continues buf)
         break
     if buf.length > (1 << 20)
       break
-  for msg in (buf.split (fn (b) = b == 0)).filter (fn (m) = not m.is_empty)
-    _le46 = json.try_parse msg
-    if _le46.is_err
-      continue
-    mut v = (_le46.unwrap)
-    mut r = v["parameters"]["record"]
-    _ifl47 = (r["uid"].as_u64, r["userName"].as_str)
-    if ((_ifl47.0.is_some) and (_ifl47.1.is_some))
-      mut uid = (_ifl47.0.unwrap)
-      mut name = (_ifl47.1.unwrap)
-      out.push (trunc_u32 uid, "$name")
-  out
+  s.close
+  parse_dynamic_users_varlink buf
+
+def dynamic_users -> Array[(u32, String)]
+  dynamic_users_from_path "/run/systemd/userdb/io.systemd.DynamicUser"
 
 impl Processes
   pub def new -> Processes
@@ -1851,4 +1885,52 @@ def test_shim_names_its_container -> ()
 
 test "shim_names_its_container"
   test_shim_names_its_container
+
+@test
+def test_dynamic_users_varlink -> ()
+  mut payload: Array[u8] = libc.string_to_bytes "{\"parameters\":{\"record\":{\"uid\":61234,\"userName\":\"dyn-alpha\"}},\"continues\":true}"
+  payload.push (trunc_u8 0)
+  assert (_varlink_last_frame_continues payload)
+  for b in libc.string_to_bytes "{\"parameters\":{\"record\":{\"uid\":65432,\"userName\":\"dyn-beta\"}}}"
+    payload.push b
+  payload.push (trunc_u8 0)
+  assert (not (_varlink_last_frame_continues payload))
+  parsed = parse_dynamic_users_varlink payload
+  assert_eq parsed.length 2
+  assert_eq parsed[0].0 (trunc_u32 61234)
+  assert_eq parsed[0].1 "dyn-alpha"
+  assert_eq parsed[1].0 (trunc_u32 65432)
+  assert_eq parsed[1].1 "dyn-beta"
+
+  ## End-to-end over a local AF_UNIX socket: verifies heap buffer read, NUL-framed
+  ## request/response, and that the client socket FD is closed (zero leak).
+  sock_path = "/tmp/treetop-test-varlink-${libc.getpid}.sock"
+  _ = fs.remove_file sock_path
+  payload_ro = payload
+  lst = (UnixListener.bind sock_path).unwrap
+  spawn fn ()
+    if let Ok(srv) = lst.accept
+      mut tmp: Array[u8] = []
+      mut ti: i64 = 0
+      while ti < 4096
+        tmp.push (trunc_u8 0)
+        ti += 1
+      _ = srv.read tmp
+      _ = srv.write_bytes payload_ro
+      srv.close
+    ()
+  fds_before = ((fs.read_dir "/proc/self/fd").map (fn (d) = d.length)) ?? 0
+  got = dynamic_users_from_path sock_path
+  fds_after = ((fs.read_dir "/proc/self/fd").map (fn (d) = d.length)) ?? 0
+  lst.close
+  _ = fs.remove_file sock_path
+  assert_eq got.length 2
+  assert_eq got[0].0 (trunc_u32 61234)
+  assert_eq got[0].1 "dyn-alpha"
+  assert_eq got[1].0 (trunc_u32 65432)
+  assert_eq got[1].1 "dyn-beta"
+  assert_eq fds_after fds_before
+
+test "dynamic_users_varlink"
+  test_dynamic_users_varlink
 

@@ -120,11 +120,22 @@ impl Latest
       hist: Histories.default_val
   pub def default_val -> Latest = Latest.default
 
+struct RowDiffCache
+  prev_rows: Array[String]
+  prev_keys: Array[String]
+  prev_by_raw: Dict[String, String]
+  pal_key: String
+
+impl RowDiffCache
+  pub def default -> RowDiffCache
+    RowDiffCache { prev_rows: [], prev_keys: [], prev_by_raw: Dict {}, pal_key: "" }
+
 ## The QML-facing object: a thin wrapper over the shared `Engine`.
 pub struct MonitorRust
   engine: Engine
   palette: Mutex[Palette]
   latest: Mutex[Latest]
+  diff_cache: Mutex[RowDiffCache]
   updates: Channel[String]
   inspected_rx: Channel[Json]
   tray_icon_rx: Channel[String]
@@ -132,7 +143,7 @@ pub struct MonitorRust
 
 impl MonitorRust
   pub def default -> MonitorRust
-    MonitorRust { engine: Engine.new, palette: Mutex.new (Palette { dark: true, r: 252, g: 252, b: 252 }), latest: Mutex.new Latest.default_val, updates: make_chan[String] 64, inspected_rx: make_chan[Json] 16, tray_icon_rx: make_chan[String] 8, tray_svg_tx: make_chan[String] 4 }
+    MonitorRust { engine: Engine.new, palette: Mutex.new (Palette { dark: true, r: 252, g: 252, b: 252 }), latest: Mutex.new Latest.default_val, diff_cache: Mutex.new RowDiffCache.default, updates: make_chan[String] 64, inspected_rx: make_chan[Json] 16, tray_icon_rx: make_chan[String] 8, tray_svg_tx: make_chan[String] 4 }
 
   pub def default_val -> MonitorRust = MonitorRust.default
 
@@ -227,26 +238,30 @@ def _scan_obj_fields raw:String -> Array[(String, String)]
       p = _skip_json_ws raw (p + 1)
   out
 
-static mut QML_ROW_CACHE: Dict[String, String] = Dict {}
-static mut QML_ROW_CACHE_PAL: String = ""
+static mut QML_CMD_HTML_CACHE: Dict[String, String] = Dict {}
+static mut QML_CMD_HTML_CACHE_PAL: String = ""
 
 ## Rows as the QML table takes them: cells and colours as \u{1} -joined
 ## strings (one role each, cheap for ListModel), the command as rich text.
 def for_qml_row_raw row:Json p:Palette -> String
   p_text = palette_hex p
   pal_key = "${p.dark}:${p_text}"
-  if QML_ROW_CACHE_PAL != pal_key or QML_ROW_CACHE.length > 2000
-    QML_ROW_CACHE.clear
-    QML_ROW_CACHE_PAL = pal_key
-  if let Some(cached) = QML_ROW_CACHE.get row.raw
-    return cached
+  if QML_CMD_HTML_CACHE_PAL != pal_key or QML_CMD_HTML_CACHE.length > 2000
+    QML_CMD_HTML_CACHE.clear
+    QML_CMD_HTML_CACHE_PAL = pal_key
   mut parts: Array[String] = []
-  mut html = ""
+  mut cmd_html_raw = "\"\""
   for kv in _scan_obj_fields row.raw
     k = kv.0
     v_raw = kv.1
     if k == "cmd"
-      html = command.html (command.spans_from_json (json.parse v_raw)) p.dark p_text
+      if let Some(cached) = QML_CMD_HTML_CACHE.get v_raw
+        cmd_html_raw = cached
+      else
+        html = command.html (command.spans_from_json (json.parse v_raw)) p.dark p_text
+        quoted_html = json.quote html
+        QML_CMD_HTML_CACHE[v_raw] = quoted_html
+        cmd_html_raw = quoted_html
     elif k == "cells"
       cells = join_str_arr (json.parse v_raw)
       parts.push "\"cells\":${json.quote cells}"
@@ -255,10 +270,8 @@ def for_qml_row_raw row:Json p:Palette -> String
       parts.push "\"colors\":${json.quote colors}"
     else
       parts.push "${json.quote k}:$v_raw"
-  parts.push "\"cmdHtml\":${json.quote html}"
-  res = "{${parts.join ","}}"
-  QML_ROW_CACHE[row.raw] = res
-  res
+  parts.push "\"cmdHtml\":$cmd_html_raw"
+  "{${parts.join ","}}"
 
 def replace_field_raw obj_raw:String target_key:String new_raw:String -> String
   mut parts: Array[String] = []
@@ -279,6 +292,7 @@ impl Monitor
   pub def initialize inout self -> ()
     mut latest = self.latest
     mut palette = self.palette
+    mut diff_cache = self.inner.diff_cache
     mut updates = self.inner.updates
     tray_svg_rx = self.inner.tray_svg_tx
     tray_out_tx = self.inner.tray_icon_rx
@@ -303,15 +317,56 @@ impl Monitor
       mut out_raw = out.raw
       if upd.has_rows
         rows_v = upd.rows
+        row_cnt = rows_v["count"].as_i64 ?? 0
         changed_v = rows_v["changed"]
         if not changed_v.is_null
           p = palette.get
+          pal_key = "${p.dark}:${palette_hex p}"
           mut new_changed: Array[String] = []
-          for pair in changed_v.items
-            if pair.length >= 2
-              p0 = pair.at 0
-              p1 = pair.at 1
-              new_changed.push "[${p0.raw},${for_qml_row_raw p1 p}]"
+          diff_cache.with_lock fn (inout dc:RowDiffCache)
+            if pal_key != dc.pal_key
+              dc.prev_rows = []
+              dc.prev_keys = []
+              dc.prev_by_raw.clear
+              dc.pal_key = pal_key
+            mut next_rows: Array[String] = []
+            mut next_keys: Array[String] = []
+            mut r_i: i64 = 0
+            while r_i < row_cnt
+              if r_i < dc.prev_rows.length
+                next_rows.push dc.prev_rows[r_i]
+                next_keys.push dc.prev_keys[r_i]
+              else
+                next_rows.push ""
+                next_keys.push ""
+              r_i += 1
+            for pair in changed_v.items
+              if pair.length >= 2
+                p0 = pair.at 0
+                p1 = pair.at 1
+                idx_i = p0.as_i64 ?? -1
+                r_raw = p1.raw
+                if let Some(old_k) = dc.prev_by_raw.get r_raw
+                  if idx_i >= 0 and idx_i < next_rows.length
+                    next_rows[idx_i] = r_raw
+                    next_keys[idx_i] = old_k
+                  new_changed.push "[${p0.raw},${json.quote old_k}]"
+                else
+                  rk = p1["key"].as_str ?? ""
+                  if idx_i >= 0 and idx_i < next_rows.length
+                    next_rows[idx_i] = r_raw
+                    next_keys[idx_i] = rk
+                  new_changed.push "[${p0.raw},${for_qml_row_raw p1 p}]"
+            dc.prev_rows = next_rows
+            dc.prev_keys = next_keys
+            dc.prev_by_raw.clear
+            mut bi: i64 = 0
+            while bi < dc.prev_rows.length
+              pr = dc.prev_rows[bi]
+              pk = dc.prev_keys[bi]
+              if not pr.is_empty and not pk.is_empty and not (dc.prev_by_raw.contains_key pr)
+                dc.prev_by_raw[pr] = pk
+              bi += 1
           changed_raw = "[${new_changed.join ","}]"
           rows_raw = replace_field_raw rows_v.raw "changed" changed_raw
           out_raw = replace_field_raw out_raw "rows" rows_raw

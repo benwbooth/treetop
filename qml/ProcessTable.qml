@@ -218,20 +218,32 @@ FocusScope {
     function computeAutoWidths(resetAll) {
         if (rows.count === 0) return
         const heatCols = { cpu: true, mem: true, gpu: true }
+        const fcols = fixedColumns
+        const ciMap = cellIndex
+        const specs = []
         const w = {}
-        for (const c of fixedColumns) {
+        for (let ci = 0; ci < fcols.length; ci++) {
+            const c = fcols[ci]
+            const cIdx = ciMap[c.key]
             // Header length + 1 gives room for the sort arrow (▾/▴) without eliding.
             const minW = Math.max(2, c.title.length + 1)
             const prev = (!resetAll && autoWidths[c.key]) ? autoWidths[c.key] : minW
             w[c.key] = Math.max(minW, prev)
+            if (cIdx !== undefined) {
+                specs.push({ key: c.key, idx: cIdx, extra: heatCols[c.key] ? 1 : 0, cap: autoFitCap(c.key) })
+            }
         }
-        for (let i = 0; i < rows.count; i++) {
+        const nSpec = specs.length
+        const nRows = rows.count
+        for (let i = 0; i < nRows; i++) {
             const r = rows.get(i)
-            for (const c of fixedColumns) {
-                const raw = String(cellFor(r, c.key))
-                if (raw.length === 0) continue
-                const need = raw.length + (heatCols[c.key] ? 1 : 0)
-                if (need > w[c.key]) w[c.key] = need
+            const arr = String(r.cells || "").split("\u0001")
+            for (let si = 0; si < nSpec; si++) {
+                const sp = specs[si]
+                const raw = arr[sp.idx]
+                if (!raw || raw.length === 0) continue
+                const need = raw.length + sp.extra
+                if (need > w[sp.key]) w[sp.key] = need
             }
         }
         const next = resetAll ? {} : Object.assign({}, autoWidths)
@@ -245,6 +257,52 @@ FocusScope {
         }
         autoFitDone = true
         if (changed) autoWidths = next
+    }
+    // Incremental expand-only width update: inspects only genuinely modified
+    // row objects from the current diff (skipping unchanged & moved rows).
+    function expandAutoWidthsFromDiff(changedPairs) {
+        if (!changedPairs || changedPairs.length === 0) return
+        const heatCols = { cpu: true, mem: true, gpu: true }
+        const fcols = fixedColumns
+        const ciMap = cellIndex
+        const curW = autoWidths
+        const specs = []
+        for (let ci = 0; ci < fcols.length; ci++) {
+            const c = fcols[ci]
+            const cIdx = ciMap[c.key]
+            if (cIdx === undefined) continue
+            const cap = autoFitCap(c.key)
+            const minW = Math.max(2, c.title.length + 1)
+            const prev = Math.max(minW, curW[c.key] || minW)
+            if (prev < cap) {
+                specs.push({ key: c.key, idx: cIdx, extra: heatCols[c.key] ? 1 : 0, cap: cap, cur: prev, max: prev })
+            }
+        }
+        if (specs.length === 0) return
+        const nSpec = specs.length
+        let grew = false
+        for (let pi = 0; pi < changedPairs.length; pi++) {
+            const row = changedPairs[pi][1]
+            if (typeof row === "string" || typeof row === "number" || !row) continue
+            const arr = String(row.cells || "").split("\u0001")
+            for (let si = 0; si < nSpec; si++) {
+                const sp = specs[si]
+                const raw = arr[sp.idx]
+                if (!raw || raw.length === 0) continue
+                const need = raw.length + sp.extra
+                if (need > sp.max) {
+                    sp.max = need > sp.cap ? sp.cap : need
+                    if (sp.max > sp.cur) grew = true
+                }
+            }
+        }
+        if (!grew) return
+        const next = Object.assign({}, curW)
+        for (let si = 0; si < nSpec; si++) {
+            const sp = specs[si]
+            if (sp.max > sp.cur) next[sp.key] = sp.max
+        }
+        autoWidths = next
     }
     // Auto-fit: clear manual width overrides and fit every fixed column tightly.
     function autoFitColumns() {
@@ -289,6 +347,8 @@ FocusScope {
 
     ListModel { id: rows }
     property var keys: []   // mirror of rows' keys, for fast lookup
+    property var rowByKey: ({}) // key -> last row object, for O(1) move-diff lookup
+    property int rowByKeySize: 0
     // Longest command line seen (in characters): how far rows scroll sideways.
     property int maxLineChars: 0
     onShortenStorePathsChanged: maxLineChars = 0
@@ -342,7 +402,10 @@ FocusScope {
     }
     function applyDiffNow(d) {
         applyDiffAnchored(d)
-        if (d.count > 0) computeAutoWidths(!autoFitDone)
+        if (d.count > 0) {
+            if (!autoFitDone) computeAutoWidths(true)
+            else expandAutoWidthsFromDiff(d.changed)
+        }
         if (!restored && d.count > 0) {
             // First rows: put back the selection and scroll from last time.
             const i = keys.indexOf(restoreKey)
@@ -370,16 +433,36 @@ FocusScope {
         const oldSel = keys.indexOf(currentKey)
 
         const k = keys
+        const byKey = rowByKey
         let longest = maxLineChars
-        for (const [i, row] of d.changed) {
+        for (let ci = 0; ci < d.changed.length; ci++) {
+            const pair = d.changed[ci]
+            const i = pair[0]
+            const rawRow = pair[1]
+            const isMove = typeof rawRow === "string"
+            const row = isMove ? byKey[rawRow] : rawRow
+            if (!row) continue
             if (i < rows.count) rows.set(i, row); else rows.append(row)
             k[i] = row.key
-            const n = row.prefix.length + 2 + Math.min(maxRowCommand + 2, (row.cmdText || "").length) + (row.container ? row.container.length + 6 : 0)
-            if (n > longest) longest = n
+            if (!isMove) {
+                if (byKey[row.key] === undefined) rowByKeySize++
+                byKey[row.key] = row
+                const n = row.prefix.length + 2 + Math.min(maxRowCommand + 2, (row.cmdText || "").length) + (row.container ? row.container.length + 6 : 0)
+                if (n > longest) longest = n
+            }
         }
         if (longest !== maxLineChars) maxLineChars = longest
         if (rows.count > d.count) rows.remove(d.count, rows.count - d.count)
         k.length = d.count
+        if (rowByKeySize > d.count + 32) {
+            const pruned = {}
+            for (let pi = 0; pi < k.length; pi++) {
+                const pk = k[pi]
+                if (byKey[pk] !== undefined) pruned[pk] = byKey[pk]
+            }
+            rowByKey = pruned
+            rowByKeySize = k.length
+        }
 
         if (d.count > 0 && (currentKey === "" || k.indexOf(currentKey) < 0)) {
             // Nothing selected yet, or the selected process exited: take the
@@ -771,12 +854,22 @@ FocusScope {
                 }
 
                 function fixedHtml() {
+                    const cols = table.fixedColumns
+                    const ciMap = table.cellIndex
+                    const ca = cellArr
+                    const coa = colorArr
+                    const isCur = current
+                    const hiCol = table.highlightTextColor
+                    const baseFg = fg
                     let out = ""
-                    for (const c of table.fixedColumns) {
-                        const txt = table.pad(cell(c.key), c)
+                    for (let ci = 0; ci < cols.length; ci++) {
+                        const c = cols[ci]
+                        const idx = ciMap[c.key]
+                        const raw = idx !== undefined ? (ca[idx] || "") : ""
+                        const txt = table.pad(raw, c)
                         const esc = Fmt.escape(txt).replace(/ /g, "&nbsp;")
-                        const col = cellColor(c.key)
-                        out += col === fg ? esc : "<font color='" + col + "'>" + esc + "</font>"
+                        const col = isCur ? hiCol : ((idx !== undefined && coa[idx]) ? coa[idx] : baseFg)
+                        out += col === baseFg ? esc : "<font color='" + col + "'>" + esc + "</font>"
                     }
                     return out
                 }

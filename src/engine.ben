@@ -421,14 +421,22 @@ impl Engine
           if rh_opt.is_some
             mut rh = rh_opt.unwrap
             rval = rh.request "sample"
-            shared.root.set (Some rh)
+            if rval.is_some
+              shared.root.set (Some rh)
+            else
+              mut prev_r: Option[Helper] = None
+              shared.root.with_lock fn (inout cur:Option[Helper])
+                prev_r = cur
+                cur = None
+              if let Some(old_h) = prev_r
+                mut oh = old_h
+                oh.close
             reply = Some rval
           if reply.is_some
             inner_rep = reply.unwrap
             if inner_rep.is_some
               st.procs.root = Some (RootData.from_json inner_rep.unwrap)
             else
-              shared.root.set None
               st.procs.root = None
               actions.notify "Root access ended"
           else
@@ -622,7 +630,13 @@ impl Engine
 
   pub def set_root_mode_with self on:bool launcher:Launcher -> ()
     if not on
-      self.shared.root.set None
+      mut prev: Option[Helper] = None
+      self.shared.root.with_lock fn (inout cur:Option[Helper])
+        prev = cur
+        cur = None
+      if let Some(old_h) = prev
+        mut oh = old_h
+        oh.close
       self.actions.notify "Root access off"
       self.refresh
       return ()
@@ -635,7 +649,13 @@ impl Engine
       match _m53
         Ok(h) ->
           mut h = h
-          shared.root.set (Some h)
+          mut prev: Option[Helper] = None
+          shared.root.with_lock fn (inout cur:Option[Helper])
+            prev = cur
+            cur = Some h
+          if let Some(old_h) = prev
+            mut oh = old_h
+            oh.close
           actions.notify "Root access on: showing every process's I/O, GPU, paths and files"
         Err(e) ->
           mut e = e

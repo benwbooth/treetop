@@ -65,9 +65,16 @@ ApplicationWindow {
     readonly property var pinnedGpus: settings.pinnedGpus.split(",").filter(x => x.length > 0)
     // Which GPUs are shown (hidden by you, or idle for a minute and not
     // driving a display) comes from the shared core.
-    readonly property var gpuState: { snap; return JSON.parse(mon.gpu_state(settings.hiddenGpus, settings.pinnedGpus)) }
-    readonly property var allGpus: gpuState.map(e => Object.assign({}, snap.gpus[e.index] || {}, e))
+    readonly property var allGpus: {
+        const sgs = snap.gpus || []
+        const gs = JSON.parse(mon.gpu_state(settings.hiddenGpus, settings.pinnedGpus))
+        return gs.map(e => Object.assign({}, sgs[e.index] || {}, e))
+    }
     readonly property var gpus: allGpus.filter(g => g.shown)
+    readonly property int shownGpuCount: gpus.length
+    readonly property bool rootActive: !!(win.snap && win.snap.root)
+    readonly property bool rootStarting: !!(win.snap && win.snap.rootStarting)
+    readonly property string gpuMenuKey: JSON.stringify(allGpus.map(g => ({ pdev: g.pdev || "", name: g.name || "", shown: !!g.shown, idle: !!g.idle })))
     readonly property var collapsed: settings.collapsedSections.split(",").filter(x => x.length > 0)
     function sectionOpen(key) { return collapsed.indexOf(key) < 0 }
     function toggleSection(key) {
@@ -80,10 +87,10 @@ ApplicationWindow {
     function updatePlan() {
         const w = meterArea.width
         if (w <= 0) return
-        const plan = JSON.parse(mon.plan(w, meterArea.gap, mono.pointSize, settings.cpuCombined, settings.collapsedSections, gpus.length))
+        const plan = JSON.parse(mon.plan(w, meterArea.gap, mono.pointSize, settings.cpuCombined, settings.collapsedSections, shownGpuCount))
         if (plan && JSON.stringify(plan) !== JSON.stringify(meterArea.plan)) meterArea.plan = plan
     }
-    onGpusChanged: Qt.callLater(updatePlan)
+    onShownGpuCountChanged: Qt.callLater(updatePlan)
     Connections {
         target: settings
         function onCpuCombinedChanged() { Qt.callLater(win.updatePlan) }
@@ -93,6 +100,7 @@ ApplicationWindow {
     // Temperatures and fans cleanly grouped and normalized for scannable display:
     // [{dev, rawDev, order, items: [{label, rawLabel, kind, value}]}].
     readonly property var sensorGroups: {
+        if (!sectionOpen("sensors")) return []
         const byKey = {}
         const list = []
         function cleanDev(raw) {
@@ -389,7 +397,7 @@ ApplicationWindow {
     }
 
     // The Resources line and each section's header summary (shared core).
-    readonly property var summaries: { snap; gpus; return JSON.parse(mon.summaries(settings.hiddenGpus, settings.pinnedGpus)) }
+    readonly property var summaries: { allGpus; return JSON.parse(mon.summaries(settings.hiddenGpus, settings.pinnedGpus)) }
     readonly property string summary: summaries.summary
 
     // The treetop widget in the Plasma tray replaces the app's own icon.
@@ -467,71 +475,74 @@ ApplicationWindow {
     // the process list's htop keys) do the work.
     readonly property bool hasProcess: table.currentPid > 0 || Object.keys(table.tagged).length > 0
     readonly property bool treeView: win.view === "tree" || win.view === "containers"
-    readonly property var menuModel: [
-        { title: "treetop", icon: "utilities-system-monitor", items: [
-            { id: "about", icon: "help-about", text: "About treetop" },
-            { separator: true },
-            { id: "autostart", icon: "system-run-symbolic", text: "Start at Login (in the Tray)", checkable: true, checked: win.autostart },
-            { id: "own-tray", icon: "preferences-desktop-notification-symbolic", text: "Separate Tray Icon (besides the tray widget)", checkable: true,
-              checked: settings.ownTrayIcon, enabled: win.widgetInTray },
-            { id: "root", icon: win.snap.root ? "object-unlocked-symbolic" : "object-locked-symbolic", text: win.snap.rootStarting ? "Root Access (waiting for polkit…)" : "Root Access (polkit)",
-              checkable: true, checked: !!win.snap.root, enabled: !win.snap.rootStarting },
-            { id: "interval", icon: "chronometer-symbolic", text: "Update Every", items: [250, 500, 1000, 2000, 5000].map(v => (
-                { id: "interval-" + v, icon: win.intervalIcons[v], text: (v / 1000) + " s", checkable: true, checked: settings.interval === v })) },
-            { separator: true },
-            { id: "hide", icon: "view-hidden-symbolic", text: "Hide treetop", shortcut: "F10" },
-            { id: "quit", icon: "application-exit-symbolic", text: "Quit treetop", shortcut: "Ctrl+Q" } ] },
-        { title: "Edit", icon: "document-edit-symbolic", items: [
-            { id: "find", icon: "edit-find-symbolic", text: "Find…", shortcut: "Ctrl+F" },
-            { id: "clear-filter", icon: "edit-clear-symbolic", text: "Clear Filter", shortcut: "Esc", enabled: filterField.text !== "" },
-            { separator: true },
-            { id: "tag", icon: "tag-symbolic", text: "Tag Process", shortcut: "Ins", enabled: table.currentPid > 0 },
-            { id: "clear-tags", icon: "edit-clear-all-symbolic", text: "Clear Tags", shortcut: "U", enabled: Object.keys(table.tagged).length > 0 } ] },
-        { title: "View", icon: "view-visible-symbolic", items: [
-            { id: "view-tree", icon: "view-list-tree-symbolic", text: "Process Tree", shortcut: "T", checkable: true, checked: win.view === "tree" },
-            { id: "view-flat", icon: "view-list-text-symbolic", text: "List", shortcut: "F5", checkable: true, checked: win.view === "flat" },
-            { id: "view-containers", icon: "class-or-package-symbolic", text: "Containers", shortcut: "C", checkable: true, checked: win.view === "containers" },
-            { id: "view-gpu", icon: "graphics-symbolic", text: "GPU", shortcut: "G", checkable: true, checked: win.view === "gpu" },
-            { separator: true },
-            { id: "hold", icon: "media-playback-pause-symbolic", text: "Hold List", shortcut: "Space", checkable: true, checked: win.held },
-            { id: "expand-all", icon: "expand-all", text: "Expand All", shortcut: "*", enabled: win.treeView },
-            { id: "collapse-all", icon: "collapse-all", text: "Collapse All", shortcut: "_", enabled: win.treeView },
-            { id: "sort", icon: "view-sort-descending-symbolic", text: "Sort By", items: [
-                { id: "sort-cpu", icon: "cpu", text: "CPU", shortcut: "Shift+P", checkable: true, checked: table.sortKey === "cpu" },
-                { id: "sort-mem", icon: "memory", text: "Memory", shortcut: "Shift+M", checkable: true, checked: table.sortKey === "mem" },
-                { id: "sort-time", icon: "player-time-symbolic", text: "Time", shortcut: "Shift+T", checkable: true, checked: table.sortKey === "time" } ] },
-            { separator: true },
-            { id: "resources", icon: "office-chart-line-symbolic", text: "Show Resources", shortcut: "R", checkable: true, checked: settings.showResources },
-            { id: "cards", icon: "office-chart-area-symbolic", text: "Graphs", checkable: true, checked: settings.showCards },
-            { id: "meters", icon: "view-statistics-symbolic", text: "Meters", checkable: true, checked: settings.showMeters },
-            { id: "combine", icon: "merge-symbolic", text: "Combine CPU Cores", shortcut: "1", checkable: true, checked: settings.cpuCombined },
-            { id: "tint", icon: "color-fill-symbolic", text: "Tint Resource Columns", checkable: true, checked: settings.tintColumns },
-            { id: "kernel", icon: "preferences-system-symbolic", text: "Kernel Threads", shortcut: "Shift+K", checkable: true, checked: settings.showKernel },
-            { id: "gpus", icon: "show-gpu-effects-symbolic", text: "GPUs", enabled: win.allGpus.length > 0, items: win.allGpus.length > 0
-                ? win.allGpus.map((g, i) => ({ id: "gpu-" + i, icon: g.idle ? "video-card-inactive-symbolic" : "graphics-symbolic", text: "GPU" + (i + 1) + " — " + (g.name || "") + (g.idle ? "  (idle)" : ""),
-                                                checkable: true, checked: !!g.shown }))
-                : [{ id: "gpu-none", icon: "video-card-inactive-symbolic", text: "No GPUs", enabled: false }] },
-            { separator: true },
-            { id: "zoom-in", icon: "zoom-in-symbolic", text: "Bigger Text", shortcut: "Ctrl+=" },
-            { id: "zoom-out", icon: "zoom-out-symbolic", text: "Smaller Text", shortcut: "Ctrl+-" },
-            { id: "zoom-reset", icon: "zoom-original-symbolic", text: "Actual Size", shortcut: "Ctrl+0" } ] },
-        { title: "Process", icon: "system-run-symbolic", items: [
-            { id: "details", icon: "documentinfo", text: "Details…", shortcut: "Return", enabled: table.currentPid > 0 },
-            { id: "focus", icon: "zoom-select", text: table.focusPid > 0 && table.focusPid === table.currentPid ? "Show All Processes" : "Focus on This Process Tree",
-              shortcut: "F", enabled: table.currentPid > 0 },
-            { separator: true },
-            { id: "sig-15", icon: "process-stop", text: "Terminate (SIGTERM)", enabled: win.hasProcess },
-            { id: "sig-9", icon: "edit-delete", text: "Kill (SIGKILL)", enabled: win.hasProcess },
-            { id: "sig-19", icon: "media-playback-pause", text: "Stop (SIGSTOP)", enabled: win.hasProcess },
-            { id: "sig-18", icon: "media-playback-start", text: "Continue (SIGCONT)", enabled: win.hasProcess },
-            { id: "signal", icon: "send-to-symbolic", text: "Send Signal", enabled: win.hasProcess, items: win.signalList.map(g => (
-                { id: "signal-" + g.value, icon: win.signalIcons[g.name] || "send-to-symbolic", text: "SIG" + g.name + "  (" + g.value + ")" })) },
-            { separator: true },
-            { id: "nice-up", icon: "go-down-symbolic", text: "Nice +1 (Lower Priority)", shortcut: "F8", enabled: table.currentPid > 0 },
-            { id: "nice-down", icon: "go-up-symbolic", text: "Nice −1 (Higher Priority)", shortcut: "F7", enabled: table.currentPid > 0 } ] },
-        { title: "Help", icon: "help-about", items: [
-            { id: "keys", icon: "input-keyboard-symbolic", text: "treetop Keys", shortcut: "F1" } ] }
-    ]
+    readonly property var menuModel: {
+        const gpus = JSON.parse(win.gpuMenuKey || "[]")
+        return [
+            { title: "treetop", icon: "utilities-system-monitor", items: [
+                { id: "about", icon: "help-about", text: "About treetop" },
+                { separator: true },
+                { id: "autostart", icon: "system-run-symbolic", text: "Start at Login (in the Tray)", checkable: true, checked: win.autostart },
+                { id: "own-tray", icon: "preferences-desktop-notification-symbolic", text: "Separate Tray Icon (besides the tray widget)", checkable: true,
+                  checked: settings.ownTrayIcon, enabled: win.widgetInTray },
+                { id: "root", icon: win.rootActive ? "object-unlocked-symbolic" : "object-locked-symbolic", text: win.rootStarting ? "Root Access (waiting for polkit…)" : "Root Access (polkit)",
+                  checkable: true, checked: win.rootActive, enabled: !win.rootStarting },
+                { id: "interval", icon: "chronometer-symbolic", text: "Update Every", items: [250, 500, 1000, 2000, 5000].map(v => (
+                    { id: "interval-" + v, icon: win.intervalIcons[v], text: (v / 1000) + " s", checkable: true, checked: settings.interval === v })) },
+                { separator: true },
+                { id: "hide", icon: "view-hidden-symbolic", text: "Hide treetop", shortcut: "F10" },
+                { id: "quit", icon: "application-exit-symbolic", text: "Quit treetop", shortcut: "Ctrl+Q" } ] },
+            { title: "Edit", icon: "document-edit-symbolic", items: [
+                { id: "find", icon: "edit-find-symbolic", text: "Find…", shortcut: "Ctrl+F" },
+                { id: "clear-filter", icon: "edit-clear-symbolic", text: "Clear Filter", shortcut: "Esc", enabled: filterField.text !== "" },
+                { separator: true },
+                { id: "tag", icon: "tag-symbolic", text: "Tag Process", shortcut: "Ins", enabled: table.currentPid > 0 },
+                { id: "clear-tags", icon: "edit-clear-all-symbolic", text: "Clear Tags", shortcut: "U", enabled: Object.keys(table.tagged).length > 0 } ] },
+            { title: "View", icon: "view-visible-symbolic", items: [
+                { id: "view-tree", icon: "view-list-tree-symbolic", text: "Process Tree", shortcut: "T", checkable: true, checked: win.view === "tree" },
+                { id: "view-flat", icon: "view-list-text-symbolic", text: "List", shortcut: "F5", checkable: true, checked: win.view === "flat" },
+                { id: "view-containers", icon: "class-or-package-symbolic", text: "Containers", shortcut: "C", checkable: true, checked: win.view === "containers" },
+                { id: "view-gpu", icon: "graphics-symbolic", text: "GPU", shortcut: "G", checkable: true, checked: win.view === "gpu" },
+                { separator: true },
+                { id: "hold", icon: "media-playback-pause-symbolic", text: "Hold List", shortcut: "Space", checkable: true, checked: win.held },
+                { id: "expand-all", icon: "expand-all", text: "Expand All", shortcut: "*", enabled: win.treeView },
+                { id: "collapse-all", icon: "collapse-all", text: "Collapse All", shortcut: "_", enabled: win.treeView },
+                { id: "sort", icon: "view-sort-descending-symbolic", text: "Sort By", items: [
+                    { id: "sort-cpu", icon: "cpu", text: "CPU", shortcut: "Shift+P", checkable: true, checked: table.sortKey === "cpu" },
+                    { id: "sort-mem", icon: "memory", text: "Memory", shortcut: "Shift+M", checkable: true, checked: table.sortKey === "mem" },
+                    { id: "sort-time", icon: "player-time-symbolic", text: "Time", shortcut: "Shift+T", checkable: true, checked: table.sortKey === "time" } ] },
+                { separator: true },
+                { id: "resources", icon: "office-chart-line-symbolic", text: "Show Resources", shortcut: "R", checkable: true, checked: settings.showResources },
+                { id: "cards", icon: "office-chart-area-symbolic", text: "Graphs", checkable: true, checked: settings.showCards },
+                { id: "meters", icon: "view-statistics-symbolic", text: "Meters", checkable: true, checked: settings.showMeters },
+                { id: "combine", icon: "merge-symbolic", text: "Combine CPU Cores", shortcut: "1", checkable: true, checked: settings.cpuCombined },
+                { id: "tint", icon: "color-fill-symbolic", text: "Tint Resource Columns", checkable: true, checked: settings.tintColumns },
+                { id: "kernel", icon: "preferences-system-symbolic", text: "Kernel Threads", shortcut: "Shift+K", checkable: true, checked: settings.showKernel },
+                { id: "gpus", icon: "show-gpu-effects-symbolic", text: "GPUs", enabled: gpus.length > 0, items: gpus.length > 0
+                    ? gpus.map((g, i) => ({ id: "gpu-" + i, icon: g.idle ? "video-card-inactive-symbolic" : "graphics-symbolic", text: "GPU" + (i + 1) + " — " + (g.name || "") + (g.idle ? "  (idle)" : ""),
+                                            checkable: true, checked: !!g.shown }))
+                    : [{ id: "gpu-none", icon: "video-card-inactive-symbolic", text: "No GPUs", enabled: false }] },
+                { separator: true },
+                { id: "zoom-in", icon: "zoom-in-symbolic", text: "Bigger Text", shortcut: "Ctrl+=" },
+                { id: "zoom-out", icon: "zoom-out-symbolic", text: "Smaller Text", shortcut: "Ctrl+-" },
+                { id: "zoom-reset", icon: "zoom-original-symbolic", text: "Actual Size", shortcut: "Ctrl+0" } ] },
+            { title: "Process", icon: "system-run-symbolic", items: [
+                { id: "details", icon: "documentinfo", text: "Details…", shortcut: "Return", enabled: table.currentPid > 0 },
+                { id: "focus", icon: "zoom-select", text: table.focusPid > 0 && table.focusPid === table.currentPid ? "Show All Processes" : "Focus on This Process Tree",
+                  shortcut: "F", enabled: table.currentPid > 0 },
+                { separator: true },
+                { id: "sig-15", icon: "process-stop", text: "Terminate (SIGTERM)", enabled: win.hasProcess },
+                { id: "sig-9", icon: "edit-delete", text: "Kill (SIGKILL)", enabled: win.hasProcess },
+                { id: "sig-19", icon: "media-playback-pause", text: "Stop (SIGSTOP)", enabled: win.hasProcess },
+                { id: "sig-18", icon: "media-playback-start", text: "Continue (SIGCONT)", enabled: win.hasProcess },
+                { id: "signal", icon: "send-to-symbolic", text: "Send Signal", enabled: win.hasProcess, items: win.signalList.map(g => (
+                    { id: "signal-" + g.value, icon: win.signalIcons[g.name] || "send-to-symbolic", text: "SIG" + g.name + "  (" + g.value + ")" })) },
+                { separator: true },
+                { id: "nice-up", icon: "go-down-symbolic", text: "Nice +1 (Lower Priority)", shortcut: "F8", enabled: table.currentPid > 0 },
+                { id: "nice-down", icon: "go-up-symbolic", text: "Nice −1 (Higher Priority)", shortcut: "F7", enabled: table.currentPid > 0 } ] },
+            { title: "Help", icon: "help-about", items: [
+                { id: "keys", icon: "input-keyboard-symbolic", text: "treetop Keys", shortcut: "F1" } ] }
+        ]
+    }
     readonly property var signalList: JSON.parse(mon.signal_list())
     // Icons for the menus: Send Signal's (the common four as in the
     // process list's context menu) and Update Every's, fast to slow.
@@ -559,7 +570,7 @@ ApplicationWindow {
         case "about": aboutDialog.open(); break
         case "autostart": win.setAutostart(!win.autostart); break
         case "own-tray": settings.ownTrayIcon = !settings.ownTrayIcon; break
-        case "root": settings.rootMode = !win.snap.root; mon.set_root_mode(!win.snap.root); break
+        case "root": settings.rootMode = !win.rootActive; mon.set_root_mode(!win.rootActive); break
         case "hide": win.hide(); break
         case "quit": Qt.quit(); break
         case "find": filterField.forceActiveFocus(); break
@@ -830,12 +841,12 @@ ApplicationWindow {
                         border.color: Qt.rgba(pal.highlight.r, pal.highlight.g, pal.highlight.b, 0.65)
                     }
                     // Root mode indicator / switch.
-                    icon.name: win.snap.root ? "object-unlocked-symbolic" : "object-locked-symbolic"
-                    text: win.snap.root ? "root" : ""
+                    icon.name: win.rootActive ? "object-unlocked-symbolic" : "object-locked-symbolic"
+                    text: win.rootActive ? "root" : ""
                     checkable: true
-                    checked: !!win.snap.root
-                    onClicked: { settings.rootMode = !win.snap.root; mon.set_root_mode(!win.snap.root) }
-                    ToolTip.text: win.snap.root
+                    checked: win.rootActive
+                    onClicked: { settings.rootMode = !win.rootActive; mon.set_root_mode(!win.rootActive) }
+                    ToolTip.text: win.rootActive
                         ? "Root access is on: every process's disk I/O, GPU use, executable path, environment and open files are visible, and signals to root's processes need no further prompts. Click to turn off."
                         : "Root access is off: other users' (e.g. root's) disk I/O, GPU use, paths, environment and files are hidden by the kernel. Click to turn it on (asks polkit once)."
                     ToolTip.visible: hovered && tips.armed
@@ -1361,7 +1372,7 @@ ApplicationWindow {
                 Text {
                     visible: win.sectionOpen("system")
                     Layout.fillWidth: true
-                    elide: Text.ElideRight
+                    wrapMode: Text.Wrap
                     font: win.mono
                     color: win.textColor
                     textFormat: Text.StyledText

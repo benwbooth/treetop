@@ -4,6 +4,8 @@ import json
 import env
 import path
 import sync
+import libc
+import fs
 from stdlib.net import UnixStream
 from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
@@ -68,16 +70,27 @@ pub def container_id cgroup:String -> Option[(String, String)]
   None
 
 def http_get_unix socket:String path:String -> Option[json.Json]
-  mut s = (UnixStream.connect socket).ok?
-  (s.set_read_timeout (Some (2 * 1000))).ok?
-  (s.write_all ("GET $path HTTP/1.0\r\nHost: localhost\r\n\r\n")).ok?
-  mut buf = []
-  (s.read_to_end buf).ok?
-  mut text = buf
-  _so15 = text
+  _conn = UnixStream.connect socket
+  if _conn.is_err
+    return None
+  mut s = _conn.unwrap
+  if (s.set_read_timeout (Some (2 * 1000))).is_err
+    s.close
+    return None
+  if (s.write_all ("GET $path HTTP/1.0\r\nHost: localhost\r\n\r\n")).is_err
+    s.close
+    return None
+  mut buf: Array[u8] = []
+  _rd = s.read_to_end buf
+  s.close
+  if _rd.is_err
+    return None
+  mut text = libc.bytes_to_string buf
   _dlm16 = "\r\n\r\n"
-  _soi17 = str_index_of _so15 _dlm16
-  mut body = (if _soi17 >= 0 then Some (_so15[0:_soi17], _so15[(_soi17 + _dlm16.length):]) else None)?.1
+  _soi17 = str_index_of text _dlm16
+  if _soi17 < 0
+    return None
+  mut body = text[(_soi17 + _dlm16.length):]
   (json.try_parse body).ok
 
 def sockets -> Array[(String, String)]
@@ -141,4 +154,30 @@ def test_host_process_has_none -> ()
 
 test "host_process_has_none"
   test_host_process_has_none
+
+@test
+def test_http_get_unix_parses_and_closes -> ()
+  sock_path = "/tmp/treetop-test-http-unix-${libc.getpid}.sock"
+  _ = fs.remove_file sock_path
+  lst = (UnixListener.bind sock_path).unwrap
+  spawn fn ()
+    if let Ok(srv) = lst.accept
+      mut req_line = ""
+      _ = srv.read_line req_line
+      _ = srv.write_all "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n[{\"Id\":\"abcdef123456\",\"Names\":[\"/demo\"],\"Image\":\"alpine\",\"Status\":\"Up\"}]"
+      srv.close
+    ()
+  fds_before = ((fs.read_dir "/proc/self/fd").map (fn (d) = d.length)) ?? 0
+  res = http_get_unix sock_path "/containers/json"
+  fds_after = ((fs.read_dir "/proc/self/fd").map (fn (d) = d.length)) ?? 0
+  lst.close
+  _ = fs.remove_file sock_path
+  assert res.is_some
+  arr = res.unwrap.as_array.unwrap
+  assert_eq arr.length 1
+  assert_eq (arr[0]["Image"].as_str ?? "") "alpine"
+  assert_eq fds_after fds_before
+
+test "http_get_unix_parses_and_closes"
+  test_http_get_unix_parses_and_closes
 

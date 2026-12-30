@@ -347,7 +347,14 @@ pub def helper_main -> ()
   _call59 = ["PKEXEC_UID", "SUDO_UID"].find_map fn (k)
     (env.get k).ok.and_then (fn (u) = u.parse[u32].ok)
   mut uid = _call59
-  mut path = (uid.map socket_path).filter (fn (p) = (UnixStream.connect p).is_err)
+  mut path: Option[Path] = None
+  if let Some(u) = uid
+    cand = socket_path u
+    match UnixStream.connect cand
+      Ok(s) ->
+        s.close
+      Err(_) ->
+        path = Some cand
   mut ours: Option[u64] = None
   _ifl60 = (uid, path)
   if ((_ifl60.0.is_some) and (_ifl60.1.is_some))
@@ -365,6 +372,7 @@ pub def helper_main -> ()
       spawn fn ()
         for stream in listener.incoming.flatten
           if (peer_uid stream) != (Some uid_ro)
+            stream.close
             continue
           (st_in, active_in, idle_since_in) = (st_ro, active_ro, idle_since_ro)
           active_in.fetch_add 1 0
@@ -372,6 +380,8 @@ pub def helper_main -> ()
             if let Ok(_ifb63) = stream.try_clone
               mut reader = _ifb63
               serve reader stream st_in
+              reader.close
+            stream.close
             if (active_in.fetch_sub 1 0) == 1
               idle_since_in.set (os_monotonic_ms ())
               ()
@@ -484,32 +494,98 @@ impl Helper
       return Ok h
     Helper.spawn launcher
 
+  pub def close inout self -> ()
+    match self.t
+      Transport.Child(child, stdin, out) ->
+        mut ch = child
+        mut si = stdin
+        mut so = out
+        si.close
+        so.close
+        if let Some(p_err) = ch.stderr
+          mut pe = p_err
+          pe.close
+          ch.stderr = None
+        if let Some(p_in) = ch.stdin
+          mut pi = p_in
+          pi.close
+          ch.stdin = None
+        if let Some(p_out) = ch.stdout
+          mut po = p_out
+          po.close
+          ch.stdout = None
+      Transport.Socket(stream, out) ->
+        stream.close
+        out.close
+
   def reconnect -> Option[Helper]
     mut path = socket_path libc.getuid
-    mut stream = (UnixStream.connect path).ok?
-    (stream.set_read_timeout (Some (3 * 1000))).ok?
-    mut out = stream.try_clone.ok?
-    mut first = ""
-    (out.read_line first).ok?
-    if first.trim != "ready"
+    _conn = UnixStream.connect path
+    if _conn.is_err
       return None
-    (stream.set_read_timeout None).ok?
+    mut stream = _conn.unwrap
+    if (stream.set_read_timeout (Some (3 * 1000))).is_err
+      stream.close
+      return None
+    _cl = stream.try_clone
+    if _cl.is_err
+      stream.close
+      return None
+    mut out = _cl.unwrap
+    mut first = ""
+    if (out.read_line first).is_err
+      out.close
+      stream.close
+      return None
+    if first.trim != "ready"
+      out.close
+      stream.close
+      return None
+    if (stream.set_read_timeout None).is_err
+      out.close
+      stream.close
+      return None
     Some (Helper { t: Transport.Socket stream out })
 
   def spawn launcher:Launcher -> Result[Helper, String]
     mut child = ((((((launcher.command.arg self_exe?).arg "--root-helper").stdin 1).stdout 1).stderr 1).spawn.map_err (fn (e) = "couldn't start the root helper: $e"))?
-    mut stdin = child.stdin.take.unwrap
-    mut out = child.stdout.take.unwrap
+    _in_opt = child.stdin
+    _out_opt = child.stdout
+    child.stdin = None
+    child.stdout = None
+    if _in_opt.is_none or _out_opt.is_none
+      if let Some(pi_raw) = _in_opt
+        mut pi = pi_raw
+        pi.close
+      if let Some(po_raw) = _out_opt
+        mut po = po_raw
+        po.close
+      if let Some(pe_raw) = child.stderr
+        mut pe = pe_raw
+        pe.close
+        child.stderr = None
+      _ = child.kill
+      _ = child.wait
+      return Err "couldn't start the root helper: missing stdio pipe"
+    mut stdin = _in_opt.unwrap
+    mut out = _out_opt.unwrap
     mut first = ""
-    out.read_line first
-    if first.trim != "ready"
+    _rl = out.read_line first
+    if _rl.is_err or first.trim != "ready"
+      stdin.close
+      out.close
       mut err = ""
-      _ifl72 = child.stderr.take
-      if (_ifl72.is_some)
-        mut e = (_ifl72.unwrap)
-        e.read_to_string err
+      if let Some(pe_raw) = child.stderr
+        mut e = pe_raw
+        _ = e.read_to_string err
+        e.close
+        child.stderr = None
       mut code = child.wait.ok.and_then (fn (s) = s.code)
       return Err (launcher.error code err)
+    if let Some(pe_raw) = child.stderr
+      mut e = pe_raw
+      e.close
+      child.stderr = None
     Ok (Helper { t: Transport.Child child stdin out })
 
   pub def request inout self line:String -> Option[json.Json]

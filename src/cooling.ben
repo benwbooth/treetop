@@ -18,6 +18,20 @@ pub type Shared = Mutex[Array[json.Json]]
 def liquidctl -> Option[String]
   ((((((env.get "PATH") ?? "").split ":").map (fn (d) = (Path d).join "liquidctl")).chain (["/run/current-system/sw/bin/liquidctl", "/usr/bin/liquidctl", "/usr/local/bin/liquidctl"].map (fn (_x) = Path _x))).find (fn (p) = p.is_file)).map (fn (p) = "${p.display}")
 
+def _close_child_pipes inout child:process.Child -> ()
+  if let Some(p_in) = child.stdin
+    mut pi = p_in
+    pi.close
+    child.stdin = None
+  if let Some(p_out) = child.stdout
+    mut po = p_out
+    po.close
+    child.stdout = None
+  if let Some(p_err) = child.stderr
+    mut pe = p_err
+    pe.close
+    child.stderr = None
+
 ## Runs `liquidctl status --json` (killed after a few seconds if a device
 ## hangs) and turns it into sensors.
 pub def query -> Array[json.Json]
@@ -44,14 +58,17 @@ pub def query -> Array[json.Json]
           sync.sleep_ms 50
     if not _mf3
       _mf3 = true
-      child.kill
-      child.wait
+      _ = child.kill
+      _ = child.wait
+      _close_child_pipes child
       return []
   mut out = ""
-  _ifl4 = child.stdout.take
-  if (_ifl4.is_some)
-    mut s = (_ifl4.unwrap)
-    s.read_to_string out
+  if let Some(p_out) = child.stdout
+    mut s = p_out
+    _ = s.read_to_string out
+    s.close
+    child.stdout = None
+  _close_child_pipes child
   parse out
 
 pub def parse text:String -> Array[json.Json]

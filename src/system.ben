@@ -488,13 +488,16 @@ impl System
     System { prev_cpus: [], prev_total: CpuTimes.default_val, cores: [], total: CpuShare.default_val, amd: amd_cards, nvidia: spawn_nvidia_poller, prev_disk: Dict {}, prev_net: Dict {}, last: None, interval: 1.0, snapshot: json.null_val, mem_total: 1 }
 
   pub def sample inout self -> ()
+    mut stat = (read "/proc/stat") ?? ""
+    mut meminfo = (read "/proc/meminfo") ?? ""
+    if stat.is_empty and meminfo.is_empty
+      return ()
     mut now = os_monotonic_ms ()
     _mx109 = (self.last.map (fn (l) = ((now - l) as f64) / 1000.0)) ?? 1.0
     _mx110 = 0.05
     mut dt = if (_mx109 > _mx110) == true then _mx109 else _mx110
     self.interval = dt
     self.last = Some now
-    mut stat = (read "/proc/stat") ?? ""
     mut cpus = []
     mut total = CpuTimes.default_val
     mut (ctxt, procs_running) = (0, 0)
@@ -531,7 +534,6 @@ impl System
       ((trunc_i64 ((read_u64 "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq") ?? 0)) as f64) / 1000.0
     mut freqs: Array[f64] = _call118
     mut cpu_temp = cpu_temperature
-    mut meminfo = (read "/proc/meminfo") ?? ""
     mut mem: Dict[String, u64] = Dict {}
     for line in str_lines meminfo
       mut it = line.split_whitespace
