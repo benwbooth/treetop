@@ -39,23 +39,39 @@ WheelHandler {
     }
     function stop() { animY.stop(); animX.stop(); coast.stop(); fling.stop(); tpVx = 0; tpVy = 0 }
     function glideY(d) {
-        if (!animY.running) targetY = view.contentY
-        targetY = clampY(targetY + d)
+        const pending = animY.running ? targetY - view.contentY : 0
+        const origin = (pending * d > 0) ? targetY : view.contentY
+        targetY = clampY(origin + d)
         animY.stop(); animY.from = view.contentY; animY.to = targetY; animY.start()
     }
     function glideX(d) {
-        if (!animX.running) targetX = view.contentX
-        targetX = clampX(targetX + d)
+        const pending = animX.running ? targetX - view.contentX : 0
+        const origin = (pending * d > 0) ? targetX : view.contentX
+        targetX = clampX(origin + d)
         animX.stop(); animX.from = view.contentX; animX.to = targetX; animX.start()
     }
 
     onWheel: (ev) => {
         const now = Date.now()
+        const isHoriz = k.orientation === Qt.Horizontal
+        const hasH = ev.angleDelta.x !== 0 || ev.pixelDelta.x !== 0
+        const hasV = ev.angleDelta.y !== 0 || ev.pixelDelta.y !== 0
+        if (isHoriz && !hasH && hasV) { ev.accepted = false; return }
         // Touchpads: pixel deltas, a touchpad device, or angles that aren't
         // whole notches (high-resolution scrolling).
         const touch = ev.pixelDelta.x !== 0 || ev.pixelDelta.y !== 0
             || (ev.device && ev.device.type === PointerDevice.TouchPad)
             || (ev.angleDelta.x % 120 !== 0) || (ev.angleDelta.y % 120 !== 0)
+        if (touch && (ev.isEndEvent === true || ev.phase === Qt.ScrollEnd) && !hasH && !hasV) {
+            fling.stop()
+            k.coast.vx = Math.abs(k.tpVx) > 80 ? k.tpVx * 1.15 : 0
+            k.coast.vy = Math.abs(k.tpVy) > 80 ? k.tpVy * 1.15 : 0
+            if (k.coast.vx !== 0 || k.coast.vy !== 0) k.coast.start()
+            k.tpVx = 0
+            k.tpVy = 0
+            ev.accepted = true
+            return
+        }
         const gap = now - lastWheel
         const fast = gap < 40 ? 4 : (gap < 80 ? 2.8 : (gap < 160 ? 1.7 : 1))
         if (touch && (ev.pixelDelta.x || ev.pixelDelta.y || ev.angleDelta.x || ev.angleDelta.y)) {
@@ -71,7 +87,15 @@ WheelHandler {
             tpLast = now
             if (dx !== 0) view.contentX = clampX(view.contentX + dx)
             if (dy !== 0) view.contentY = clampY(view.contentY + dy)
-            fling.restart()
+            if (ev.isEndEvent === true || ev.phase === Qt.ScrollEnd) {
+                fling.stop()
+                k.coast.vx = Math.abs(k.tpVx) > 80 ? k.tpVx * 1.15 : 0
+                k.coast.vy = Math.abs(k.tpVy) > 80 ? k.tpVy * 1.15 : 0
+                if (k.coast.vx !== 0 || k.coast.vy !== 0) k.coast.start()
+                k.tpVx = 0; k.tpVy = 0
+            } else {
+                fling.restart()
+            }
         } else if (ev.angleDelta.x !== 0 || ((ev.modifiers & Qt.ShiftModifier) && ev.angleDelta.y !== 0)) {
             coast.stop()
             lastWheel = now
@@ -85,10 +109,10 @@ WheelHandler {
     }
 
     property NumberAnimation animY: NumberAnimation {
-        target: k.view; property: "contentY"; duration: 110; easing.type: Easing.OutCubic
+        target: k.view; property: "contentY"; duration: 140; easing.type: Easing.OutCubic
     }
     property NumberAnimation animX: NumberAnimation {
-        target: k.view; property: "contentX"; duration: 110; easing.type: Easing.OutCubic
+        target: k.view; property: "contentX"; duration: 140; easing.type: Easing.OutCubic
     }
     // No touchpad events for a moment: the fingers lifted, so coast.
     property Timer fling: Timer {

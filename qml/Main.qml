@@ -1609,9 +1609,12 @@ ApplicationWindow {
 
                 // ---- Overview
                 ScrollView {
+                    id: overviewScroll
                     anchors.fill: parent
                     visible: tabs.currentIndex === 0
                     clip: true
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    KineticScroll { view: overviewScroll; step: 72 }
                     GridLayout {
                         width: details.availableWidth - 20
                         columns: 2
