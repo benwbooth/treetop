@@ -90,14 +90,62 @@ ApplicationWindow {
         function onCollapsedSectionsChanged() { Qt.callLater(win.updatePlan) }
     }
     readonly property var focusInfo: snap.procs && snap.procs.focus ? snap.procs.focus : null
-    // Temperatures and fans grouped by device: [{dev, items: [...]}].
+    // Temperatures and fans cleanly grouped and normalized for scannable display:
+    // [{dev, rawDev, order, items: [{label, rawLabel, kind, value}]}].
     readonly property var sensorGroups: {
-        const g = []
-        for (const x of (snap.sensors || [])) {
-            if (!g.length || g[g.length - 1].dev !== x.dev) g.push({ dev: x.dev, items: [] })
-            g[g.length - 1].items.push(x)
+        const byKey = {}
+        const list = []
+        function cleanDev(raw) {
+            const d = String(raw || "")
+            if (/^RAM\s+\d+$/i.test(d)) return { key: "RAM", name: "RAM", order: 30 }
+            if (d === "CPU") return { key: "CPU", name: "CPU", order: 10 }
+            if (/^GPU\d*$/i.test(d)) return { key: d, name: d, order: 20 }
+            if (/prom\d*_xhci|xhci|pch|chipset/i.test(d)) return { key: "Chipset", name: "Chipset", order: 55 }
+            if (/^Motherboard$/i.test(d)) return { key: "Motherboard", name: "Board", order: 50 }
+            if (/Samsung SSD\s+980\s+PRO/i.test(d)) return { key: d, name: "980 PRO", order: 40 }
+            if (/Samsung SSD\s+990\s+PRO/i.test(d)) return { key: d, name: "990 PRO", order: 40 }
+            if (/Samsung SSD\s+(.+)/i.test(d)) {
+                const m = d.match(/Samsung SSD\s+(.+)/i)
+                return { key: d, name: m[1].replace(/\s+\d+[TG]B$/i, ""), order: 40 }
+            }
+            if (/GIGABYTE\s+GP-ASM/i.test(d)) return { key: d, name: "Gigabyte", order: 40 }
+            if (/CORELIQUID|KRAKEN|AIO|COOLER/i.test(d)) return { key: "Cooling", name: "Cooling", order: 60 }
+            if (/Lian Li|Uni AL|Commander|FAN/i.test(d)) return { key: "Cooling", name: "Cooling", order: 60 }
+            return { key: d, name: d, order: 45 }
         }
-        return g
+        function cleanLabel(rawDev, rawLabel, idxInGroup) {
+            const d = String(rawDev || "")
+            const l = String(rawLabel || "")
+            const ramM = d.match(/^RAM\s+(\d+)$/i)
+            if (ramM) return "DIMM " + ramM[1]
+            if (/prom\d*_xhci/i.test(d) && /^temp$/i.test(l)) return "USB " + (idxInGroup + 1)
+            if (/^Composite$/i.test(l)) return "Drive"
+            if (/^Sensor\s+(\d+)$/i.test(l)) return "S" + l.match(/^Sensor\s+(\d+)$/i)[1]
+            if (/^CPU socket$/i.test(l)) return "Socket"
+            if (/^SMBus master$/i.test(l)) return "SMBus"
+            if (/^Radiator fan\s+(\d+)\s*/i.test(l)) return l.replace(/^Radiator fan\s+(\d+)\s*/i, "Rad$1 ")
+            if (/^Waterblock fan\s*/i.test(l)) return l.replace(/^Waterblock fan\s*/i, "Block ")
+            if (/Lian Li/i.test(d) && /^Fan\s+/i.test(l)) return "Case" + l.replace(/^Fan\s+/i, "")
+            return l
+        }
+        for (const x of (snap.sensors || [])) {
+            const info = cleanDev(x.dev)
+            if (!byKey[info.key]) {
+                const g = { dev: info.name, rawDev: x.dev, order: info.order, items: [] }
+                byKey[info.key] = g
+                list.push(g)
+            }
+            const g = byKey[info.key]
+            if (g.rawDev.indexOf(x.dev) < 0) g.rawDev += ", " + x.dev
+            g.items.push({
+                label: cleanLabel(x.dev, x.label, g.items.length),
+                rawLabel: x.label,
+                kind: x.kind,
+                value: x.value
+            })
+        }
+        list.sort((a, b) => a.order - b.order)
+        return list
     }
     function tempColor(t) { return t >= 80 ? cRed : (t >= 60 ? cYellow : cGreen) }
     function setGpuShown(pdev, show) {
@@ -1209,7 +1257,7 @@ ApplicationWindow {
         Component {
             id: sensorsSection
             ColumnLayout {
-                spacing: 1
+                spacing: 2
                 SectionHeader {
                     Layout.fillWidth: true
                     title: "Sensors"
@@ -1221,19 +1269,56 @@ ApplicationWindow {
                 }
                 Repeater {
                     model: win.sectionOpen("sensors") ? win.sensorGroups.length : 0
-                    Text {
-                        readonly property var grp: win.sensorGroups[index] || ({ dev: "", items: [] })
+                    RowLayout {
+                        readonly property var grp: win.sensorGroups[index] || ({ dev: "", rawDev: "", items: [] })
                         Layout.fillWidth: true
-                        // Wraps rather than cutting readings off.
-                        wrapMode: Text.WordWrap
-                        font: win.mono
-                        color: win.textColor
-                        textFormat: Text.StyledText
-                        text: "<font color='" + win.cCyan + "'>" + grp.dev + "</font> "
-                            + grp.items.map(x => "<font color='" + win.dimColor + "'>" + x.label + "</font> "
-                                + (x.kind === "fan"
-                                    ? "<font color='" + win.cBlue + "'><b>" + x.value.toFixed(0) + "rpm</b></font>"
-                                    : "<font color='" + win.tempColor(x.value) + "'><b>" + x.value.toFixed(0) + "°</b></font>")).join("  ")
+                        spacing: 5
+                        Text {
+                            Layout.preferredWidth: 64
+                            Layout.maximumWidth: 64
+                            Layout.alignment: Qt.AlignTop
+                            topPadding: 1
+                            text: grp.dev
+                            font.family: win.mono.family
+                            font.pointSize: win.mono.pointSize
+                            font.bold: true
+                            color: win.cCyan
+                            elide: Text.ElideRight
+                            HoverHandler { id: devHover }
+                            ToolTip.visible: devHover.hovered
+                            ToolTip.delay: 400
+                            ToolTip.text: grp.rawDev
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Repeater {
+                                model: grp.items.length
+                                Rectangle {
+                                    readonly property var it: grp.items[index] || ({ label: "", rawLabel: "", kind: "temp", value: 0 })
+                                    width: chipTxt.implicitWidth + 6
+                                    height: chipTxt.implicitHeight + 1
+                                    radius: 3
+                                    color: win.darkBase ? Qt.rgba(1, 1, 1, 0.055) : Qt.rgba(0, 0, 0, 0.05)
+                                    border.width: 1
+                                    border.color: win.darkBase ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.09)
+                                    Text {
+                                        id: chipTxt
+                                        anchors.centerIn: parent
+                                        font: win.mono
+                                        textFormat: Text.StyledText
+                                        text: "<font color='" + win.dimColor + "'>" + it.label + "</font>&nbsp;"
+                                            + (it.kind === "fan"
+                                                ? "<font color='" + win.cBlue + "'><b>" + it.value.toFixed(0) + "rpm</b></font>"
+                                                : "<font color='" + win.tempColor(it.value) + "'><b>" + it.value.toFixed(0) + "°</b></font>")
+                                    }
+                                    HoverHandler { id: chipHover }
+                                    ToolTip.visible: chipHover.hovered
+                                    ToolTip.delay: 450
+                                    ToolTip.text: grp.rawDev + " · " + it.rawLabel + ": " + (it.kind === "fan" ? it.value.toFixed(0) + " rpm" : it.value.toFixed(1) + "°C")
+                                }
+                            }
+                        }
                     }
                 }
             }

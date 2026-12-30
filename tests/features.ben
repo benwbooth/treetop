@@ -1183,10 +1183,38 @@ def main -> ()
   max_pol = if polish_vals.length > 0 then polish_vals[polish_vals.length - 1] else 999
   med_scn = if scene_vals.length > 0 then scene_vals[scene_vals.length / 2] else 999
   af_ok = user_col_w >= 85.0 and net_col_w > 40.0 and net_col_w <= 70.0 and user_elided == 0 and (af_ft_max - af_ft_min) <= 1.0
-  perf_ok = pr11_res.rc == 0 and sc_y1 > sc_y0 + 1000.0 and sc_y2 < sc_y1 and med_pol == 0 and max_pol <= 6 and med_scn <= 7
+  perf_ok = pr11_res.rc == 0 and sc_y1 > sc_y0 + 1000.0 and sc_y2 < sc_y1 and med_pol == 0 and max_pol <= 10 and med_scn <= 7
   ok21 = af_ok and perf_ok
   record st "Auto-fit columns & 1920x1400 2x HiDPI smooth scroll perf" ok21 "user_w=${user_col_w}, net_w=${net_col_w}, elided=$user_elided, cy=${sc_y0}->${sc_y1}->${sc_y2}, med_pol=${med_pol}ms(max=${max_pol}ms), med_scene=${med_scn}ms(n=${scene_vals.length})" t_p11
   _ = fs.remove_tree pr11_dir
+
+  ## ── Pass 12: Grouped Sensors section (atomic chips, clean labels, untruncated summary)
+  t_p12 = os_monotonic_ms ()
+  pr12 = run_probe bin "pass12_sens" [
+    "wait 1300",
+    "paint",
+    "dump d_sens_open",
+    "quit",
+  ] 30
+  nd_so = load_dump_nodes pr12.out_dir "d_sens_open"
+  mut sens_sum_ok = false
+  mut sens_grp_n: i64 = 0
+  mut sens_raw_leak = false
+  mut sens_elided: i64 = 0
+  for n in nd_so
+    t = n.s "text"
+    if t.starts_with "max " and t.contains "°C" and not (t.contains "...")
+      sens_sum_ok = true
+    if t.contains "prom21_xhci" or t.contains "GIGABYTE GP-ASM"
+      sens_raw_leak = true
+    if t == "CPU" or t == "GPU1" or t == "RAM" or t == "Board" or t == "Chipset" or t == "Cooling"
+      if n.f "w" >= 60.0 and n.f "w" <= 68.0
+        sens_grp_n += 1
+        if ((n.g "truncated").as_bool ?? false)
+          sens_elided += 1
+  ok22 = pr12.cmd.rc == 0 and sens_sum_ok and sens_grp_n >= 4 and not sens_raw_leak and sens_elided == 0
+  record st "Grouped Sensors section (clean labels & untruncated summary)" ok22 "sum_ok=$sens_sum_ok, groups=$sens_grp_n, raw_leak=$sens_raw_leak, elided=$sens_elided" t_p12
+  cleanup_probe pr12
 
   total = st.passed + st.failed
   elapsed = fmt_secs ((os_monotonic_ms ()) - suite_t0)

@@ -390,11 +390,16 @@ pub def section_summary name:String snap:json.Json shown:Array[GpuEntry] -> Stri
       mut fans: Array[f64] = (all.filter (fn (x) = x["kind"] == "fan")).map (fn (x) = num x["value"])
       mut s = ""
       if not temps.is_empty
-        s += "hottest ${format.fixed (temps.fold -1.7976931348623157e308 f64.max) 0}°C"
+        s += "max ${format.fixed (temps.fold -1.7976931348623157e308 f64.max) 0}°C"
       if not fans.is_empty
-        _fmt52 = if (fans.length == 1) == true then "fan " else "fans "
-        _fmt53 = (fans.map (fn (f) = format.fixed f 0)).join "/"
-        s += " · ${fans.length} $_fmt52$_fmt53 rpm"
+        fmin = fans.fold 1.7976931348623157e308 f64.min
+        fmax = fans.fold -1.7976931348623157e308 f64.max
+        if fans.length == 1
+          s += " · 1 fan ${format.fixed fmax 0} rpm"
+        elif (format.fixed fmin 0) == (format.fixed fmax 0)
+          s += " · ${fans.length} fans ${format.fixed fmax 0} rpm"
+        else
+          s += " · ${fans.length} fans (${format.fixed fmin 0}–${format.fixed fmax 0} rpm)"
       s
     "system" ->
       _fmt54 = snap["procs"]["tasks"].as_i64 ?? 0
