@@ -28,12 +28,22 @@ FocusScope {
     property int focusPid: 0
     // Tooltips stay out of the way of menus: hidden while a menu is open, and
     // for a moment after any click (so one can't pop up over a context menu).
-    readonly property bool tipsBlocked: menu.opened || columnMenu.opened || tipHold.running || !tipGate.armed
+    readonly property bool tipsHardBlocked: menu.opened || columnMenu.opened || tipHold.running
+    readonly property bool tipsBlocked: tipsHardBlocked || !tipGate.armed
+    onTipsHardBlockedChanged: if (tipsHardBlocked) hideCmdTipImmediate()
+    onTipsBlockedChanged: {
+        if (tipsBlocked) {
+            tipOpenTimer.stop()
+            if (cmdTip.opened && !tipHover.hovered) tipCloseTimer.restart()
+        } else if (tipPending && tipHoveredKey === tipPending.key && !cmdTip.opened) {
+            tipOpenTimer.restart()
+        }
+    }
     TipGate { id: tipGate }
     // Scrollbars: shown while scrolling, hidden a moment after.
     property bool scrollShown: false
     property bool scrollingActive: false
-    function flashScrollbars() { scrollShown = true; scrollingActive = true; scrollbarHide.restart(); scrollCool.restart() }
+    function flashScrollbars() { scrollShown = true; scrollingActive = true; scrollbarHide.restart(); scrollCool.restart(); hideCmdTipImmediate() }
     Timer { id: scrollbarHide; interval: 1200; onTriggered: table.scrollShown = false }
     Timer { id: scrollCool; interval: 220; onTriggered: table.scrollingActive = false }
     Timer { id: tipHold; interval: 1200 }
@@ -83,7 +93,7 @@ FocusScope {
     // The order holds while you're using the list: the pointer is over it,
     // or you scrolled, clicked or typed in it in the last few seconds.
     // (Holding the rows themselves is the Hold button / Z.)
-    readonly property bool frozen: listHover.hovered || interacting.running
+    readonly property bool frozen: listHover.hovered || tipHover.hovered || interacting.running
     onFrozenChanged: if (monitor) monitor.set_frozen(frozen)
     Timer { id: interacting; interval: 3000 }
     function touched() { interacting.restart() }
@@ -1098,29 +1108,8 @@ FocusScope {
                         // so a tall tooltip can't flicker on and off.
                         HoverHandler {
                             id: cmdHover
-                        }
-                        Loader {
-                            id: tipLoader
-                            active: cmdHover.hovered
-                                && !rowItem.group && rowItem.command.length > 0 && !table.tipsBlocked
-                            sourceComponent: ToolTip {
-                                visible: true
-                                delay: 650
-                                timeout: -1
-                                font: table.font
-                                // Beside and below the pointer (clamped to window overlay bounds).
-                                x: cmdHover.point.position.x + 18
-                                y: tipLoader.parent ? tipLoader.parent.height + 6 : 0
-                                contentItem: Text {
-                                    textFormat: Text.StyledText
-                                    font: table.font
-                                    color: table.textColor
-                                    wrapMode: Text.WrapAnywhere
-                                    text: table.prettyCommand(rowItem.command, rowItem.exe)
-                                        + "<br><br><font color='" + table.dimColor + "'>PID " + rowItem.pid + " · " + Fmt.escape(rowItem.user)
-                                        + (rowItem.container ? " · ⬢ " + Fmt.escape(rowItem.container) : "") + "</font>"
-                                }
-                            }
+                            onHoveredChanged: table.onRowCmdHover(rowItem, cmdHover)
+                            onPointChanged: if (hovered && !cmdTip.opened) table.updateCmdTipAnchor(rowItem, cmdHover)
                         }
                     }
                 }
@@ -1162,6 +1151,7 @@ FocusScope {
             Keys.onPressed: (event) => {
                 table.touched()
                 const t = event.text
+                if (event.key === Qt.Key_Escape && cmdTip.opened) { table.hideCmdTipImmediate(); event.accepted = true; return }
                 if (event.key === Qt.Key_Escape && table.dragKey) { table.dragKey = ""; event.accepted = true; return }
                 // Insert tags (Space holds the list: see letterKey).
                 if (event.key === Qt.Key_Insert) {
@@ -1218,6 +1208,206 @@ FocusScope {
                     return
                 }
                 event.accepted = true
+            }
+        }
+    }
+
+    // Shared interactive scrollable command tooltip: stays open while
+    // hovered so long command lines can be scrolled with a visible scrollbar
+    // and pinned PID · user footer.
+    property string tipHoveredKey: ""
+    property string tipShownKey: ""
+    property string tipCmdHtml: ""
+    property int tipPid: 0
+    property string tipUser: ""
+    property string tipContainer: ""
+    property real tipAnchorX: 0
+    property real tipRowTop: 0
+    property real tipRowBot: 0
+    property var tipPending: null
+
+    Timer {
+        id: tipOpenTimer
+        interval: 650
+        onTriggered: table.showPendingCmdTip()
+    }
+    Timer {
+        id: tipCloseTimer
+        interval: 160
+        onTriggered: {
+            if (!tipHover.hovered && table.tipHoveredKey === "") {
+                table.hideCmdTipImmediate()
+            }
+        }
+    }
+
+    function hideCmdTipImmediate() {
+        tipOpenTimer.stop()
+        tipCloseTimer.stop()
+        tipPending = null
+        tipShownKey = ""
+        if (cmdTip.opened || cmdTip.visible) {
+            tipKs.stop()
+            cmdTip.close()
+            cmdTip.visible = false
+        }
+    }
+
+    function captureRowTip(rowItem, hover) {
+        const p = rowItem.mapToItem(null, 0, 0)
+        const sp = hover && hover.point ? hover.point.scenePosition : null
+        return {
+            key: rowItem.key,
+            pid: rowItem.pid,
+            user: rowItem.user,
+            container: rowItem.container,
+            command: rowItem.command,
+            exe: rowItem.exe,
+            anchorX: (sp ? sp.x : p.x) + 14,
+            rowTop: p.y,
+            rowBot: p.y + rowItem.height
+        }
+    }
+
+    function applyCmdTipData(data) {
+        tipShownKey = data.key
+        tipCmdHtml = prettyCommand(data.command, data.exe)
+        tipPid = data.pid
+        tipUser = data.user
+        tipContainer = data.container
+        tipAnchorX = data.anchorX
+        tipRowTop = data.rowTop
+        tipRowBot = data.rowBot
+        tipKs.stop()
+        tipFlick.contentY = 0
+    }
+
+    function showPendingCmdTip() {
+        if (tipsBlocked || !tipPending || tipHoveredKey !== tipPending.key) return
+        applyCmdTipData(tipPending)
+        if (!cmdTip.opened) cmdTip.open()
+    }
+
+    function updateCmdTipAnchor(rowItem, hover) {
+        if (!tipPending || tipPending.key !== rowItem.key) return
+        const sp = hover && hover.point ? hover.point.scenePosition : null
+        if (sp) tipPending.anchorX = sp.x + 14
+    }
+
+    function onRowCmdHover(rowItem, hover) {
+        if (hover.hovered) {
+            if (rowItem.group || rowItem.command.length === 0) {
+                if (tipHoveredKey === rowItem.key) tipHoveredKey = ""
+                return
+            }
+            tipHoveredKey = rowItem.key
+            const data = captureRowTip(rowItem, hover)
+            tipPending = data
+            if (tipsBlocked) return
+            tipCloseTimer.stop()
+            if (cmdTip.opened) {
+                if (tipShownKey !== data.key) {
+                    applyCmdTipData(data)
+                }
+            } else {
+                tipOpenTimer.restart()
+            }
+        } else {
+            if (tipHoveredKey === rowItem.key) {
+                tipHoveredKey = ""
+                tipOpenTimer.stop()
+                if (cmdTip.opened && !tipHover.hovered) {
+                    tipCloseTimer.restart()
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: cmdTip
+        modal: false
+        focus: false
+        closePolicy: Popup.NoAutoClose
+        padding: 8
+
+        readonly property real winW: table.Window.window ? table.Window.window.width : 1280
+        readonly property real winH: table.Window.window ? table.Window.window.height : 860
+        readonly property real maxW: Math.min(560, Math.max(260, winW - 32))
+        readonly property real maxCmdH: Math.min(420, Math.max(120, winH - 120))
+        readonly property real naturalW: Math.max(cmdText.implicitWidth + (tipFlick.overflows ? 12 : 0), tipMeta.implicitWidth)
+        readonly property real tipFlickH: Math.ceil(Math.min(cmdText.implicitHeight, maxCmdH))
+        readonly property real tipMetaH: Math.ceil(Math.max(14, tipMeta.implicitHeight))
+
+        width: Math.min(maxW, Math.max(180, Math.ceil(naturalW) + 16))
+        height: tipFlickH + 6 + tipMetaH + 16
+
+        readonly property real rawBelowY: table.tipRowBot + 4
+        readonly property real rawAboveY: table.tipRowTop - height - 4
+        x: Math.max(8, Math.min(winW - width - 8, table.tipAnchorX))
+        y: (rawBelowY + height <= winH - 8)
+            ? Math.max(8, rawBelowY)
+            : Math.max(8, Math.min(winH - height - 8, rawAboveY >= 8 ? rawAboveY : (winH - height - 8)))
+
+        background: Rectangle {
+            radius: 6
+            color: cmdTip.palette.toolTipBase
+            border.color: cmdTip.palette.dark
+            border.width: 1
+        }
+
+        HoverHandler {
+            id: tipHover
+            onHoveredChanged: {
+                if (hovered) {
+                    tipCloseTimer.stop()
+                } else if (table.tipHoveredKey === "" && cmdTip.opened) {
+                    tipCloseTimer.restart()
+                }
+            }
+        }
+
+        contentItem: ColumnLayout {
+            id: tipContent
+            spacing: 6
+
+            KineticScroll {
+                id: tipKs
+                view: tipFlick
+                step: 72
+            }
+
+            Flickable {
+                id: tipFlick
+                Layout.fillWidth: true
+                Layout.preferredHeight: cmdTip.tipFlickH
+                clip: true
+                readonly property bool overflows: cmdText.implicitHeight > cmdTip.maxCmdH + 1
+                contentWidth: width
+                contentHeight: Math.ceil(cmdText.implicitHeight)
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {
+                    policy: tipFlick.overflows ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                }
+                Text {
+                    id: cmdText
+                    width: Math.max(1, tipFlick.width - (tipFlick.overflows ? 12 : 0))
+                    textFormat: Text.StyledText
+                    font: table.font
+                    color: table.textColor
+                    wrapMode: Text.WrapAnywhere
+                    text: table.tipCmdHtml
+                }
+            }
+
+            Text {
+                id: tipMeta
+                Layout.fillWidth: true
+                Layout.preferredHeight: cmdTip.tipMetaH
+                font: table.font
+                color: table.dimColor
+                wrapMode: Text.Wrap
+                text: "PID " + table.tipPid + " · " + table.tipUser
+                    + (table.tipContainer ? " · ⬢ " + table.tipContainer : "")
             }
         }
     }
@@ -1300,6 +1490,6 @@ FocusScope {
     // never reaches them: close them when the window loses focus.
     Connections {
         target: table.Window.window
-        function onActiveChanged() { if (!table.Window.window.active) { columnMenu.close(); menu.close() } }
+        function onActiveChanged() { if (!table.Window.window.active) { columnMenu.close(); menu.close(); table.hideCmdTipImmediate() } }
     }
 }
