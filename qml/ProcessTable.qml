@@ -32,8 +32,10 @@ FocusScope {
     TipGate { id: tipGate }
     // Scrollbars: shown while scrolling, hidden a moment after.
     property bool scrollShown: false
-    function flashScrollbars() { scrollShown = true; scrollbarHide.restart() }
+    property bool scrollingActive: false
+    function flashScrollbars() { scrollShown = true; scrollingActive = true; scrollbarHide.restart(); scrollCool.restart() }
     Timer { id: scrollbarHide; interval: 1200; onTriggered: table.scrollShown = false }
+    Timer { id: scrollCool; interval: 220; onTriggered: table.scrollingActive = false }
     Timer { id: tipHold; interval: 1200 }
     function holdTips() { tipHold.restart(); touched() }
     // Restored once rows first arrive: the selection and scroll position
@@ -107,15 +109,22 @@ FocusScope {
     }
     property bool showContainerColumn: true
     readonly property var forcedColumns: view === "gpu" ? ["gpu", "vram", "gpus", "engines"] : []
-    // Column widths you set (key -> characters), applied over the defaults.
+    // Column widths you set (key -> characters), applied over auto-fitted widths.
     property var widthOverride: ({})
+    // Automatically fitted column widths (key -> characters), computed from live cell content.
+    property var autoWidths: ({})
+    property bool autoFitDone: false
     // Column order you set by dragging headers (keys); Command stays last.
     property var columnOrder: []
     readonly property var columnsEff: {
         const rank = (c, i) => c.key === "command" ? 1e9 : (columnOrder.indexOf(c.key) >= 0 ? columnOrder.indexOf(c.key) : 1e6 + i)
         return columns.map((c, i) => ({ c: c, r: rank(c, i) }))
             .sort((a, b) => a.r - b.r)
-            .map(x => x.c.chars > 0 && widthOverride[x.c.key] ? Object.assign({}, x.c, { chars: widthOverride[x.c.key] }) : x.c)
+            .map(x => {
+                if (x.c.chars <= 0) return x.c
+                const w = widthOverride[x.c.key] || autoWidths[x.c.key]
+                return w ? Object.assign({}, x.c, { chars: w }) : x.c
+            })
     }
     // Moves a column so it sits before `beforeKey` ("" = at the end).
     function moveColumn(key, beforeKey) {
@@ -194,21 +203,56 @@ FocusScope {
         return null
     }
 
-    // Auto-fit: every fixed column as wide as its widest value or title.
-    function autoFitColumns() {
+    // Per-column auto-fit upper caps so one extreme value can't shove Command off-screen.
+    function autoFitCap(key) {
+        if (key === "user") return 20
+        if (key === "container") return 22
+        if (key === "engines") return 24
+        if (key === "net") return 15
+        if (key === "state") return 2
+        return 14
+    }
+    // Compute tight content-based widths for every visible fixed column.
+    // When `resetAll` is false, columns only expand (zero 1s-tick jitter);
+    // when true (first load, view switch, or explicit auto-fit), shrink to fit.
+    function computeAutoWidths(resetAll) {
+        if (rows.count === 0) return
+        const heatCols = { cpu: true, mem: true, gpu: true }
         const w = {}
-        for (const c of fixedColumns) w[c.key] = c.title.length + 1
+        for (const c of fixedColumns) {
+            // Header length + 1 gives room for the sort arrow (▾/▴) without eliding.
+            const minW = Math.max(2, c.title.length + 1)
+            const prev = (!resetAll && autoWidths[c.key]) ? autoWidths[c.key] : minW
+            w[c.key] = Math.max(minW, prev)
+        }
         for (let i = 0; i < rows.count; i++) {
             const r = rows.get(i)
             for (const c of fixedColumns) {
-                const n = String(cellFor(r, c.key)).length
-                if (n > w[c.key]) w[c.key] = n
+                const raw = String(cellFor(r, c.key))
+                if (raw.length === 0) continue
+                const need = raw.length + (heatCols[c.key] ? 1 : 0)
+                if (need > w[c.key]) w[c.key] = need
             }
         }
-        const o = Object.assign({}, widthOverride)
-        for (const k in w) o[k] = Math.max(2, Math.min(60, w[k]))
-        widthOverride = o
+        const next = resetAll ? {} : Object.assign({}, autoWidths)
+        let changed = resetAll && Object.keys(autoWidths).length > 0
+        for (const k in w) {
+            const clamped = Math.max(2, Math.min(autoFitCap(k), w[k]))
+            if (next[k] !== clamped) {
+                next[k] = clamped
+                changed = true
+            }
+        }
+        autoFitDone = true
+        if (changed) autoWidths = next
     }
+    // Auto-fit: clear manual width overrides and fit every fixed column tightly.
+    function autoFitColumns() {
+        widthOverride = ({})
+        computeAutoWidths(true)
+    }
+    onViewChanged: { maxLineChars = 0; autoFitDone = false }
+    onHiddenColumnsChanged: if (rows.count > 0) computeAutoWidths(true)
     function setColumnChars(key, chars) {
         const o = Object.assign({}, widthOverride)
         o[key] = Math.max(2, Math.min(80, Math.round(chars)))
@@ -247,7 +291,6 @@ FocusScope {
     property var keys: []   // mirror of rows' keys, for fast lookup
     // Longest command line seen (in characters): how far rows scroll sideways.
     property int maxLineChars: 0
-    onViewChanged: maxLineChars = 0
     onShortenStorePathsChanged: maxLineChars = 0
 
     // The selection is our own (by process key), not ListView's
@@ -265,10 +308,41 @@ FocusScope {
             else if (y + rowHeight > relY() + list.height) setRelY(y + rowHeight - list.height)
         }
     }
-    readonly property bool userScrolling: list.moving || list.flicking || ksV.active || ksH.active
+    readonly property bool userScrolling: list.moving || list.flicking || ksV.active || ksH.active || scrollingActive
+    property var pendingDiff: null
+    Timer {
+        id: flushDiffTimer
+        interval: 120
+        onTriggered: {
+            if (!table.pendingDiff) return
+            if (table.userScrolling) { flushDiffTimer.restart(); return }
+            const d = table.pendingDiff
+            table.pendingDiff = null
+            table.applyDiffNow(d)
+        }
+    }
+    onUserScrollingChanged: {
+        if (!userScrolling && pendingDiff) {
+            flushDiffTimer.stop()
+            const d = pendingDiff
+            pendingDiff = null
+            applyDiffNow(d)
+        }
+    }
 
-    function applyDiff(d) {
+    function applyDiff(d, immediate) {
+        if (!immediate && userScrolling && restored) {
+            pendingDiff = d
+            flushDiffTimer.restart()
+            return
+        }
+        pendingDiff = null
+        flushDiffTimer.stop()
+        applyDiffNow(d)
+    }
+    function applyDiffNow(d) {
         applyDiffAnchored(d)
+        if (d.count > 0) computeAutoWidths(!autoFitDone)
         if (!restored && d.count > 0) {
             // First rows: put back the selection and scroll from last time.
             const i = keys.indexOf(restoreKey)
@@ -612,6 +686,7 @@ FocusScope {
                 view: list
                 step: table.rowHeight * 6
                 sideStep: table.cw * 10
+                touchGain: 2.6
             }
             KineticScroll {
                 id: ksH
@@ -1064,11 +1139,13 @@ FocusScope {
                       checked: table.shortenStorePaths && table.storeStyle === "hash" },
                     { id: "store:compact", text: "Compact  (/n…/s…/abcde…-)", icon: "format-justify-fill", checkable: true,
                       checked: table.shortenStorePaths && table.storeStyle === "compact" } ] },
+                { id: "cols:fit", text: "Auto-fit columns", icon: "zoom-fit-width" },
                 { id: "cols:all", text: "Show all columns", icon: "view-visible" } ] }
         ]
         onTriggered: id => {
             if (id.startsWith("col:")) table.toggleColumn(id.slice(4))
             else if (id.startsWith("store:")) { table.shortenStorePaths = true; table.storeStyle = id.slice(6) }
+            else if (id === "cols:fit") table.autoFitColumns()
             else if (id === "cols:all") table.hiddenColumns = []
         }
     }

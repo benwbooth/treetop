@@ -1088,6 +1088,106 @@ def main -> ()
   record st "Dialogs (InspectDialog tabs/scroll/Close, HelpDialog, About 0.3.1)" ok20 "about=$about_ok(ver=$about_ver_ok), help=$help_ok, insp=$insp_ok, env_cy=${env_y0}->${env_y1}(rows=$env_rows_n,ov=$env_overlaps), files=$files_tab_ok, closed=$closed_dialogs, new_js=${njs10.length}" t_p10
   cleanup_probe pr10
 
+  ## ── Pass 11: Auto-fitting columns & wide+tall 1920x1400 2x HiDPI smooth scroll perf
+  t_p11 = os_monotonic_ms ()
+  mut p11_cmds: Array[String] = [
+    "wait 500",
+    "paint",
+    "dump d_autofit",
+    "shot s_autofit"
+  ]
+  mut wi11: i64 = 0
+  while wi11 < 20
+    p11_cmds.push "wheel 960 950 -120"
+    p11_cmds.push "wait 16"
+    p11_cmds.push "paint"
+    wi11 += 1
+  p11_cmds.push "dump d_scrolled"
+  p11_cmds.push "shot s_scrolled"
+  p11_cmds.push "wheel 960 950 240"
+  p11_cmds.push "wait 30"
+  p11_cmds.push "paint"
+  p11_cmds.push "dump d_scroll_up"
+  p11_cmds.push "quit"
+  pr11_dir = match fs.mkdtemp "treetop_feat_autofit_perf_"
+    Ok(d) -> d
+    Err(_) -> "/tmp/treetop_feat_autofit_perf_fallback"
+  _ = fs.mkdir_p "$pr11_dir/out"
+  _ = fs.mkdir_p "$pr11_dir/crashes"
+  _ = fs.mkdir_p "$pr11_dir/cfg"
+  _ = fs.mkdir_p "$pr11_dir/st"
+  _ = fs.mkdir_p "$pr11_dir/run"
+  pr11_script = "$pr11_dir/script.txt"
+  _ = fs.write_text pr11_script "${p11_cmds.string.join "\n"}\n"
+  mut pr11_cmd = build_isolated_cmd bin [] pr11_dir 90 pr11_script "$pr11_dir/out" 1920 1400 2
+  pr11_cmd.env "BEN_UI_PERF" "1"
+  pr11_res = exec_cmd pr11_cmd pr11_dir
+  nd_af = load_dump_nodes "$pr11_dir/out" "d_autofit"
+  nd_sc = load_dump_nodes "$pr11_dir/out" "d_scrolled"
+  nd_su = load_dump_nodes "$pr11_dir/out" "d_scroll_up"
+  mut user_col_w: f64 = 0.0
+  mut net_col_w: f64 = 0.0
+  mut user_elided: i64 = 0
+  mut af_ft_min: f64 = 99999.0
+  mut af_ft_max: f64 = 0.0
+  for nd in nd_af
+    nt = nd.s "text"
+    if (nd.s "id") == "fixedText"
+      fw = nd.f "w"
+      if fw < af_ft_min
+        af_ft_min = fw
+      if fw > af_ft_max
+        af_ft_max = fw
+      if (nt.contains "systemd-r…") or (nt.contains "systemd-t…") or (nt.contains "systemd-o…")
+        user_elided += 1
+    if (nd.s "t") == "Rectangle" and (nd.f "h") > 16.0 and (nd.f "h") < 30.0
+      for ch_n in (nd.arr "c")
+        ct = ch_n.s "text"
+        if ct == "USER" or ct == "USER▾" or ct == "USER▴"
+          user_col_w = nd.f "w"
+        elif ct.starts_with "NET"
+          net_col_w = nd.f "w"
+  mut sc_y0: f64 = 0.0
+  mut sc_y1: f64 = 0.0
+  mut sc_y2: f64 = 0.0
+  if let Some(lv0) = find_node nd_af "list" "ListView"
+    sc_y0 = lv0.f "contentY"
+  if let Some(lv1) = find_node nd_sc "list" "ListView"
+    sc_y1 = lv1.f "contentY"
+  if let Some(lv2) = find_node nd_su "list" "ListView"
+    sc_y2 = lv2.f "contentY"
+  mut polish_vals: Array[i64] = []
+  mut scene_vals: Array[i64] = []
+  mut perf_seen: i64 = 0
+  for pline in pr11_res.stderr.lines
+    if pline.contains "perf: polish="
+      perf_seen += 1
+      if perf_seen > 1
+        p_idx = (pline.find "polish=") ?? -1
+        s_idx = (pline.find "[scene=") ?? -1
+        if p_idx >= 0
+          p_tail = pline[(p_idx + 7):pline.length]
+          ms_i = (p_tail.find "ms") ?? -1
+          if ms_i > 0
+            if let Ok(pv) = p_tail[0:ms_i].parse[i64]
+              polish_vals.push pv
+        if s_idx >= 0
+          s_tail = pline[(s_idx + 7):pline.length]
+          ms_i2 = (s_tail.find "ms") ?? -1
+          if ms_i2 > 0
+            if let Ok(sv) = s_tail[0:ms_i2].parse[i64]
+              scene_vals.push sv
+  polish_vals.sort
+  scene_vals.sort
+  med_pol = if polish_vals.length > 0 then polish_vals[polish_vals.length / 2] else 999
+  max_pol = if polish_vals.length > 0 then polish_vals[polish_vals.length - 1] else 999
+  med_scn = if scene_vals.length > 0 then scene_vals[scene_vals.length / 2] else 999
+  af_ok = user_col_w >= 85.0 and net_col_w > 40.0 and net_col_w <= 70.0 and user_elided == 0 and (af_ft_max - af_ft_min) <= 1.0
+  perf_ok = pr11_res.rc == 0 and sc_y1 > sc_y0 + 1000.0 and sc_y2 < sc_y1 and med_pol == 0 and max_pol <= 6 and med_scn <= 7
+  ok21 = af_ok and perf_ok
+  record st "Auto-fit columns & 1920x1400 2x HiDPI smooth scroll perf" ok21 "user_w=${user_col_w}, net_w=${net_col_w}, elided=$user_elided, cy=${sc_y0}->${sc_y1}->${sc_y2}, med_pol=${med_pol}ms(max=${max_pol}ms), med_scene=${med_scn}ms(n=${scene_vals.length})" t_p11
+  _ = fs.remove_tree pr11_dir
+
   total = st.passed + st.failed
   elapsed = fmt_secs ((os_monotonic_ms ()) - suite_t0)
   print "\nSummary: ${st.passed}/${total} feature tests passed ($elapsed)"

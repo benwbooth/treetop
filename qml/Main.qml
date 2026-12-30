@@ -215,7 +215,27 @@ ApplicationWindow {
         mon.write_tray_icon(svg + '</svg>')
     }
 
+    property var pendingSnap: null
+    Timer {
+        id: snapFlushTimer
+        interval: 160
+        onTriggered: {
+            if (!win.pendingSnap) return
+            if (table.scrollingActive) { snapFlushTimer.restart(); return }
+            const s = win.pendingSnap
+            win.pendingSnap = null
+            win.applyNow(s)
+        }
+    }
     function apply(s) {
+        if (table.scrollingActive && table.restored && !s.rowsOnly) {
+            pendingSnap = s
+            snapFlushTimer.restart()
+            return
+        }
+        applyNow(s)
+    }
+    function applyNow(s) {
         if (!s.rowsOnly) {
             const h = hist
             const g = h.gpu.slice(), vr = h.vram.slice()
@@ -240,7 +260,7 @@ ApplicationWindow {
             for (const n of s.notices) showStatus(n)
         }
         if (s.collapsedCount !== undefined) collapsedCount = s.collapsedCount
-        if (s.rows) table.applyDiff(s.rows)
+        if (s.rows) table.applyDiff(s.rows, !!s.rowsOnly)
     }
 
     function showStatus(text) {
