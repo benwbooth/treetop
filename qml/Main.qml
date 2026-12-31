@@ -1443,7 +1443,8 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
                 ToolButton {
-                    text: "✕ Show everything (Esc)"
+                    icon.name: "window-close-symbolic"
+                    text: "Show everything (Esc)"
                     font: win.mono
                     onClicked: mon.set_focus(0)
                 }
@@ -1598,7 +1599,7 @@ ApplicationWindow {
                 enabled: !details.asking
                 onClicked: details.askRoot()
             }
-            Label { text: "Or turn on Root access in ☰ Options to see everything without asking again."; color: win.dimColor; font.italic: true }
+            Label { text: "Or turn on Root access in ⋮ Menu to see everything without asking again."; color: win.dimColor; font.italic: true }
         }
 
         ColumnLayout {
