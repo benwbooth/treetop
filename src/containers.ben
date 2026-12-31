@@ -30,40 +30,32 @@ pub def container_id cgroup:String -> Option[(String, String)]
   for line in str_lines cgroup
     mut path = (line.rsplit ":").next ?? ""
     for seg in (path.split "/").rev
-      _ifv12 = do
-        _sp0 = seg
-        _pfx1 = "docker-"
-        _ifl2 = if (_sp0.starts_with _pfx1) == true then Some _sp0[_pfx1.length:] else None
-        if (_ifl2.is_some)
-          mut r = (_ifl2.unwrap)
+      branch_val = do
+        text = seg
+        prefix_str = "docker-"
+        if let Some(mut r) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
           ("docker", r)
         else
-          _sp3 = seg
-          _pfx4 = "libpod-"
-          _ifl5 = if (_sp3.starts_with _pfx4) == true then Some _sp3[_pfx4.length:] else None
-          if (_ifl5.is_some)
-            mut r = (_ifl5.unwrap)
+          text_2 = seg
+          prefix_str_2 = "libpod-"
+          if let Some(mut r) = if (text_2.starts_with prefix_str_2) == true then Some text_2[prefix_str_2.length:] else None
             ("podman", r)
           else
-            _sp6 = seg
-            _pfx7 = "cri-containerd-"
-            _ifl8 = if (_sp6.starts_with _pfx7) == true then Some _sp6[_pfx7.length:] else None
-            if (_ifl8.is_some)
-              mut r = (_ifl8.unwrap)
+            text_3 = seg
+            prefix_str_3 = "cri-containerd-"
+            if let Some(mut r) = if (text_3.starts_with prefix_str_3) == true then Some text_3[prefix_str_3.length:] else None
               ("containerd", r)
             else
-              _sp9 = seg
-              _pfx10 = "crio-"
-              _ifl11 = if (_sp9.starts_with _pfx10) == true then Some _sp9[_pfx10.length:] else None
-              if (_ifl11.is_some)
-                mut r = (_ifl11.unwrap)
+              text_4 = seg
+              prefix_str_4 = "crio-"
+              if let Some(mut r) = if (text_4.starts_with prefix_str_4) == true then Some text_4[prefix_str_4.length:] else None
                 ("cri-o", r)
               else
                 ("docker", seg)
-      mut (engine, rest) = _ifv12
-      _ss13 = rest
-      _sfx14 = ".scope"
-      mut id = (if (_ss13.ends_with _sfx14) == true then Some _ss13[0:(_ss13.length - _sfx14.length)] else None) ?? rest
+      mut (engine, rest) = branch_val
+      lhs_val = rest
+      suffix_str = ".scope"
+      mut id = (if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None) ?? rest
       if (id.length == 64) and (id.bytes.all (fn (b) = ((b >= 48) and (b <= 57)) or ((b >= 65) and (b <= 70)) or ((b >= 97) and (b <= 102))))
         mut engine = if ((engine == "docker") and (path.contains "/libpod")) == true then "podman" else engine
         return Some ("$id", engine)
@@ -86,17 +78,16 @@ def http_get_unix socket:String path:String -> Option[json.Json]
   if _rd.is_err
     return None
   mut text = libc.bytes_to_string buf
-  _dlm16 = "\r\n\r\n"
-  _soi17 = str_index_of text _dlm16
-  if _soi17 < 0
+  delim = "\r\n\r\n"
+  split_idx = str_index_of text delim
+  if split_idx < 0
     return None
-  mut body = text[(_soi17 + _dlm16.length):]
+  mut body = text[(split_idx + delim.length):]
   (json.try_parse body).ok
 
 def sockets -> Array[(String, String)]
   mut v = [("/var/run/docker.sock", "docker"), ("/run/podman/podman.sock", "podman")]
-  if let Some(_ifb18) = env.get "XDG_RUNTIME_DIR"
-    mut rt = _ifb18
+  if let Some(mut rt) = env.get "XDG_RUNTIME_DIR"
     v.push ("$rt/podman/podman.sock", "podman")
     v.push ("$rt/docker.sock", "docker")
   v
@@ -105,30 +96,26 @@ pub def spawn_poller -> Names
   mut names: Names = Mutex.new (Dict {})
   mut shared = names
   spawn fn ()
-    mut _lres19: Option[i64] = None
+    mut match_result: Option[i64] = None
     while true
       mut map: Dict[String, Container] = Dict {}
-      for _for20 in sockets
-        mut sock = _for20.0
-        mut engine = _for20.1
+      for (mut sock, mut engine) in sockets
         if not (Path sock).exists
           continue
-        _le21 = http_get_unix sock "/containers/json"
-        if not (((_le21.is_some) and ((_le21.unwrap).as_array.is_some)))
+        let Some(json.Json.Array(mut list)) = http_get_unix sock "/containers/json" else
           continue
-        mut list = ((_le21.unwrap).as_array.unwrap)
         for c in list
-          _ts22 = c["Id"].as_str ?? ""
-          mut id = "$_ts22"
-          _mn23 = 12
-          _mn24 = id.length
-          mut name = _ben_trim_start_matches (c["Names"][0].as_str ?? id[:if (_mn23 < _mn24) == true then _mn23 else _mn24]) "/"
-          _ts25 = c["Image"].as_str ?? ""
-          _ts26 = c["Status"].as_str ?? ""
-          map.insert id (Container { name: name, image: "$_ts25", engine: engine, status: "$_ts26" })
+          ts_val = c["Id"].as_str ?? ""
+          mut id = "$ts_val"
+          min_val = 12
+          min_val_2 = id.length
+          mut name = _ben_trim_start_matches (c["Names"][0].as_str ?? id[:if (min_val < min_val_2) == true then min_val else min_val_2]) "/"
+          ts_val_2 = c["Image"].as_str ?? ""
+          ts_val_3 = c["Status"].as_str ?? ""
+          map.insert id (Container { name: name, image: "$ts_val_2", engine: engine, status: "$ts_val_3" })
       shared.set map
       sync.sleep_ms (3 * 1000)
-    _lres19.unwrap
+    match_result.unwrap
   names
 
 @test

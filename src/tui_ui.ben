@@ -134,7 +134,7 @@ pub struct Geometry
 
 impl Geometry
   pub def at self x:u16 y:u16 -> Option[Hit]
-    (self.hits.rev.find (fn (_cp0) = (((x >= _cp0.0.x) and (x < (_cp0.0.x + _cp0.0.width))) and (y >= _cp0.0.y)) and (y < (_cp0.0.y + _cp0.0.height)))).map (fn (_cp0) = _cp0.1)
+    (self.hits.rev.find (fn (pair) = (((x >= pair.0.x) and (x < (pair.0.x + pair.0.width))) and (y >= pair.0.y)) and (y < (pair.0.y + pair.0.height)))).map (fn (pair) = pair.1)
 
 
 def st fg:Color -> Style
@@ -161,8 +161,7 @@ def put inout buf:Buffer x:u16 y:u16 text:String style:Style max:u16 -> u16
     return 0
   mut text: String = ((_ben_utf8_chars text).map clean).string.join ""
   mut (r_end, _) = buf.set_stringn x y text (trunc_i64 max) style
-  _tv0 = if (r_end > x) == true then (r_end - x) else 0
-  _tv0
+  if (r_end > x) == true then (r_end - x) else 0
 
 def n v:json.Json -> f64
   v.as_f64 ?? 0.0
@@ -182,27 +181,26 @@ pub def draw inout f:Frame inout app:App -> Geometry
   y += 1
   mut footer_y = area.height - 1
   if app.opts.show_resources
-    _mx1 = area.height / 3
-    _mx2 = 6
-    _ss3 = if (footer_y > y) == true then (footer_y - y) else 0
-    _ss4 = if (_mx1 > _mx2) == true then _mx1 else _mx2
-    mut budget = if (_ss3 > _ss4) == true then (_ss3 - _ss4) else 0
+    max_val = area.height / 3
+    max_val_2 = 6
+    lhs_val = if (footer_y > y) == true then (footer_y - y) else 0
+    lhs_val_2 = if (max_val > max_val_2) == true then max_val else max_val_2
+    mut budget = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
     mut used = 0
     if app.opts.show_cards and (budget >= 5)
       cards buf app g (Rect.new 0 y area.width 5)
       used += 5
     mut rest = if (budget > used) == true then (budget - used) else 0
-    _ss5 = area.width
-    _ss6 = 2
-    mut r = Rect.new 1 (y + used) (if (_ss5 > _ss6) == true then (_ss5 - _ss6) else 0) rest
-    _ifv7 = do
+    lhs_val_3 = area.width
+    lhs_val_4 = 2
+    mut r = Rect.new 1 (y + used) (if (lhs_val_3 > lhs_val_4) == true then (lhs_val_3 - lhs_val_4) else 0) rest
+    mut h = do
       if app.view == "gpu"
         gpu_panels buf app g r
       elif app.opts.show_meters
         meters buf app g r
       else
         0
-    mut h = _ifv7
     y += used + h
   if app.focus_pid > 0
     focus_bar buf app g y area.width
@@ -216,14 +214,14 @@ pub def draw inout f:Frame inout app:App -> Geometry
 def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
   mut y: u16 = 0
   mut x: u16 = 1
-  _tmp8 = fn (inout buf:Buffer, g:Geometry, x_in:u16, text:String, style:Style, hit:Hit, tip:String)
+  helper = fn (inout buf:Buffer, g:Geometry, x_in:u16, text:String, style:Style, hit:Hit, tip:String)
     mut x = x_in
     mut n = put buf x y text style (if (w > x) == true then (w - x) else 0)
     g.hits.push (Rect.new x y n 1, Hit.Tip tip)
     g.hits.push (Rect.new x y n 1, hit)
     x += n + 1
     ()
-  _ca9 = do
+  do
     mut buf: Buffer = buf
     mut g: Geometry = g
     mut x: u16 = x
@@ -236,17 +234,13 @@ def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
     g.hits.push (Rect.new x y n 1, hit)
     x += n + 1
     ()
-  _ca9
-  _mv11 = do
-    _m10 = app.view
-    match _m10
-      "flat" -> "List"
-      "containers" -> "Containers"
-      "gpu" -> "GPU"
-      _ -> "Tree"
-  mut vname = _mv11
+  mut vname = match app.view
+    "flat" -> "List"
+    "containers" -> "Containers"
+    "gpu" -> "GPU"
+    _ -> "Tree"
   mut style = ((Style.default_val.bg (theme.over_bg theme.HIGHLIGHT 0.25)).fg theme.text).add_modifier Modifier.BOLD
-  _ca12 = do
+  do
     mut buf: Buffer = buf
     mut g: Geometry = g
     mut x: u16 = x
@@ -259,13 +253,11 @@ def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
     g.hits.push (Rect.new x y n 1, hit)
     x += n + 1
     ()
-  _ca12
-  _ms13 = app.view
-  if (_ms13 == "tree") or (_ms13 == "containers")
+  if app.view is "tree" | "containers"
     put buf x y "│" (st theme.dim) 1
     x += 2
     mut (label, tip) = if (app.collapsed_count > 0) == true then ("⊞ Expand all", "Expand every branch of the tree (*)") else ("⊟ Collapse all", "Collapse the tree to its top-level processes (_)")
-    _ca14 = do
+    do
       mut buf: Buffer = buf
       mut g: Geometry = g
       mut x: u16 = x
@@ -278,10 +270,9 @@ def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
       g.hits.push (Rect.new x y n 1, hit)
       x += n + 1
       ()
-    _ca14
   mut hold_style = if (app.held) == true then (((Style.default_val.bg (theme.over_bg theme.YELLOW 0.35)).fg theme.text).add_modifier Modifier.BOLD) else (st theme.text)
   mut hold_tip = if (app.held) == true then "Holding: the list keeps its rows; new processes join at the bottom and exited ones are struck out. Click (or Space) to go live." else "Hold the list still: no rows move; new processes join at the bottom, exited ones are struck out (Space)"
-  _ca15 = do
+  do
     mut buf: Buffer = buf
     mut g: Geometry = g
     mut x: u16 = x
@@ -294,24 +285,22 @@ def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
     g.hits.push (Rect.new x y n 1, hit)
     x += n + 1
     ()
-  _ca15
   put buf x y "│" (st theme.dim) 1
   x += 2
-  _ss16 = x + 12
-  _mn17 = 64
-  _mn18 = if (w > _ss16) == true then (w - _ss16) else 0
-  mut fw: u16 = trunc_u16 (if (_mn17 < _mn18) == true then _mn17 else _mn18)
+  lhs_val = x + 12
+  min_val = 64
+  min_val_2 = if (w > lhs_val) == true then (w - lhs_val) else 0
+  mut fw: u16 = trunc_u16 (if (min_val < min_val_2) == true then min_val else min_val_2)
   if fw >= 8
     mut editing = app.editing_filter
     mut bg = if (editing) == true then (theme.over_bg theme.HIGHLIGHT 0.25) else theme.track
     tint buf x y fw bg
-    _ifv19 = do
+    mut text = do
       if app.opts.filter.is_empty and (not editing)
         put buf (x + 1) y (fit "Filter: name, command, user, container, PID (/)" ((trunc_i64 fw) - 2)) ((st theme.dim).bg bg) (fw - 2)
         ""
       else
         app.opts.filter
-    mut text = _ifv19
     if (not text.is_empty) or editing
       mut shown: String = (((_ben_utf8_chars text).rev.take ((trunc_i64 fw) - 2)).rev).string.join ""
       mut n = put buf (x + 1) y shown ((st theme.text).bg bg) (fw - 2)
@@ -319,29 +308,24 @@ def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
         put buf ((x + 1) + n) y "▏" ((st (theme.hex theme.HIGHLIGHT)).bg bg) 1
     g.hits.push (Rect.new x y fw 1, Hit.Filter)
     x += fw + 2
-  _ifv20 = do
+  mut root = do
     if app.root_starting
       "◌ root…"
     elif app.root_on
       "◉ root"
     else
       "○ root"
-  mut root = _ifv20
   mut right = [(root, if (app.root_on) == true then ((st (hex theme.ORANGE)).add_modifier Modifier.BOLD) else (st theme.dim), Hit.Act Act.ToggleRoot)]
-  mut total: u16 = (right.map (fn (_cp0) = (trunc_u16 (_ben_utf8_chars _cp0.0).length) + 2)).sum
-  _mx21 = if (w > total) == true then (w - total) else 0
-  mut rx = if (_mx21 > x) == true then _mx21 else x
-  for _for22 in right
-    mut t = _for22.0
-    mut s = _for22.1
-    mut h = _for22.2
+  mut total: u16 = (right.map (fn (pair) = (trunc_u16 (_ben_utf8_chars pair.0).length) + 2)).sum
+  max_val = if (w > total) == true then (w - total) else 0
+  mut rx = if (max_val > x) == true then max_val else x
+  for (mut t, mut s, mut h) in right
     mut n = put buf rx y t s (if (w > rx) == true then (w - rx) else 0)
     g.hits.push (Rect.new rx y n 1, h)
     rx += n + 2
   mut tip = if (app.root_on) == true then "Root access is on: every process's disk I/O, GPU use, executable path, environment and open files are visible, and signals to root's processes need no further prompts. Click to turn off." else "Root access is off: other users' (e.g. root's) disk I/O, GPU use, paths, environment and files are hidden by the kernel. Click to turn it on (asks once: polkit, or sudo in a terminal without it)."
-  _ifl23 = g.hits.find (fn (_cp0) = _cp0.1 == (Hit.Act Act.ToggleRoot))
-  if (_ifl23.is_some)
-    mut r = ((_ifl23.unwrap)).0
+  if let Some(entry) = g.hits.find (fn (pair) = pair.1 == (Hit.Act Act.ToggleRoot))
+    mut r = entry.0
     g.hits.push (r, Hit.Tip tip)
     g.hits.push (r, Hit.Act Act.ToggleRoot)
 
@@ -350,8 +334,8 @@ def resources_header inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
   mut shown = app.shown_gpus
   mut summary = (layout.summary app.snap shown).join " · "
   mut n = put buf 1 y "$arrow Resources " ((st theme.text).add_modifier Modifier.BOLD) w
-  _ss24 = n + 4
-  put buf (1 + n) y summary (st theme.dim) (if (w > _ss24) == true then (w - _ss24) else 0)
+  lhs_val = n + 4
+  put buf (1 + n) y summary (st theme.dim) (if (w > lhs_val) == true then (w - lhs_val) else 0)
   put buf (w - 2) y "r" (st theme.dim) 1
   g.hits.push (Rect.new 0 y w 1, Hit.Act Act.ToggleResources)
 
@@ -360,61 +344,59 @@ def cards inout buf:Buffer app:App inout g:Geometry r:Rect -> ()
   mut h = app.hist
   mut shown = app.shown_gpus
   mut temp = n s["cpu"]["temp"]
-  _fmt25 = if (temp > 0.0) == true then "${format.fixed temp 0}°C · " else ""
-  mut v = [Card { title: "CPU", accent: theme.GREEN, value: pct (n s["cpu"]["total"]), detail: "${_fmt25}load ${layout.load s}", series: [(h.cpu, theme.GREEN)], max: Some 100.0, mirror: false, click: Some Act.ToggleCpuCombined, gpu: None, hide: None }]
+  formatted = if (temp > 0.0) == true then "${format.fixed temp 0}°C · " else ""
+  mut v = [Card { title: "CPU", accent: theme.GREEN, value: pct (n s["cpu"]["total"]), detail: "${formatted}load ${layout.load s}", series: [(h.cpu, theme.GREEN)], max: Some 100.0, mirror: false, click: Some Act.ToggleCpuCombined, gpu: None, hide: None }]
   mut mt = n s["mem"]["total"]
-  _ifv28 = do
+  branch_val = do
     if (n s["mem"]["swapUsed"]) > 0.0
-      _fmt27 = bytes (n s["mem"]["swapUsed"])
-      " · swap $_fmt27"
+      formatted_2 = bytes (n s["mem"]["swapUsed"])
+      " · swap $formatted_2"
     else
       ""
-  _fmt29 = bytes (n s["mem"]["used"])
-  v.push (Card { title: "Memory", accent: theme.YELLOW, value: if (mt > 0.0) == true then (pct (((n s["mem"]["used"]) / mt) * 100.0)) else "", detail: "$_fmt29 / ${bytes mt}$_ifv28", series: [(h.mem, theme.YELLOW)], max: Some 100.0, mirror: false, click: None, gpu: None, hide: None })
+  formatted_3 = bytes (n s["mem"]["used"])
+  v.push (Card { title: "Memory", accent: theme.YELLOW, value: if (mt > 0.0) == true then (pct (((n s["mem"]["used"]) / mt) * 100.0)) else "", detail: "$formatted_3 / ${bytes mt}$branch_val", series: [(h.mem, theme.YELLOW)], max: Some 100.0, mirror: false, click: None, gpu: None, hide: None })
   for e in shown
     mut gp = s["gpus"][e.index]
     mut empty: Array[f64] = []
-    _fmt30 = format.fixed (n gp["busy"]) 0
-    _ifv33 = do
+    formatted_4 = format.fixed (n gp["busy"]) 0
+    branch_val_2 = do
       if (n gp["temp"]) > 0.0
-        _fmt32 = format.fixed (n gp["temp"]) 0
-        "$_fmt32°C"
+        formatted_5 = format.fixed (n gp["temp"]) 0
+        "$formatted_5°C"
       else
         ""
-    _ifv36 = do
+    branch_val_3 = do
       if (n gp["power"]) > 0.0
-        _fmt35 = format.fixed (n gp["power"]) 0
-        " · ${_fmt35}W"
+        formatted_6 = format.fixed (n gp["power"]) 0
+        " · ${formatted_6}W"
       else
         ""
-    v.push (Card { title: "▾ GPU ${e.number}", accent: theme.MAGENTA, value: "$_fmt30%", detail: "$_ifv33$_ifv36", series: [((h.gpu.get e.index) ?? empty, theme.MAGENTA)], max: Some 100.0, mirror: false, click: Some (Act.ToggleView "gpu"), gpu: Some e.pdev, hide: Some e.pdev })
-    _mx37 = n gp["vramTotal"]
-    _mx38 = 1.0
-    _fmt39 = format.fixed (((n gp["vramUsed"]) / (if (_mx37 > _mx38) == true then _mx37 else _mx38)) * 100.0) 0
-    _ifv42 = do
+    v.push (Card { title: "▾ GPU ${e.number}", accent: theme.MAGENTA, value: "$formatted_4%", detail: "$branch_val_2$branch_val_3", series: [((h.gpu.get e.index) ?? empty, theme.MAGENTA)], max: Some 100.0, mirror: false, click: Some (Act.ToggleView "gpu"), gpu: Some e.pdev, hide: Some e.pdev })
+    max_val = n gp["vramTotal"]
+    max_val_2 = 1.0
+    formatted_7 = format.fixed (((n gp["vramUsed"]) / (if (max_val > max_val_2) == true then max_val else max_val_2)) * 100.0) 0
+    branch_val_4 = do
       if (n gp["gttUsed"]) > 0.0
-        _fmt41 = bytes (n gp["gttUsed"])
-        " · GTT $_fmt41"
+        formatted_8 = bytes (n gp["gttUsed"])
+        " · GTT $formatted_8"
       else
         ""
-    _fmt43 = bytes (n gp["vramUsed"])
-    _fmt44 = bytes (n gp["vramTotal"])
-    v.push (Card { title: "VRAM ${e.number}", accent: theme.PINK, value: "$_fmt39%", detail: "$_fmt43 / $_fmt44$_ifv42", series: [((h.vram.get e.index) ?? empty, theme.PINK)], max: Some 100.0, mirror: false, click: Some (Act.ToggleView "gpu"), gpu: Some e.pdev, hide: None })
+    formatted_9 = bytes (n gp["vramUsed"])
+    formatted_10 = bytes (n gp["vramTotal"])
+    v.push (Card { title: "VRAM ${e.number}", accent: theme.PINK, value: "$formatted_7%", detail: "$formatted_9 / $formatted_10$branch_val_4", series: [((h.vram.get e.index) ?? empty, theme.PINK)], max: Some 100.0, mirror: false, click: Some (Act.ToggleView "gpu"), gpu: Some e.pdev, hide: None })
   mut (rd, wr) = (n s["disk"]["read"], n s["disk"]["write"])
   v.push (Card { title: "Disk", accent: theme.CYAN, value: rate (rd + wr), detail: "R ${rate rd} · W ${rate wr}", series: [(h.rd, theme.CYAN), (h.wr, theme.ORANGE)], max: None, mirror: true, click: None, gpu: None, hide: None })
   mut (rx, tx) = (n s["net"]["rx"], n s["net"]["tx"])
   v.push (Card { title: "Network", accent: theme.BLUE, value: rate (rx + tx), detail: "↓ ${rate rx} · ↑ ${rate tx}", series: [(h.rx, theme.BLUE), (h.tx, theme.RED)], max: None, mirror: true, click: None, gpu: None, hide: None })
   mut count = trunc_u16 v.length
-  _ss45 = r.width
-  _ss46 = 1
-  _mx47 = 1
-  mut cw = (if (_ss45 > _ss46) == true then (_ss45 - _ss46) else 0) / (if (count > _mx47) == true then count else _mx47)
-  for _for48 in v.enumerate
-    mut i = _for48.0
-    mut c = _for48.1
+  lhs_val = r.width
+  lhs_val_2 = 1
+  max_val_3 = 1
+  mut cw = (if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0) / (if (count > max_val_3) == true then count else max_val_3)
+  for (mut i, mut c) in v.enumerate
     mut x = (r.x + 1) + ((trunc_u16 i) * cw)
-    _ss49 = 1
-    mut w = if (cw > _ss49) == true then (cw - _ss49) else 0
+    lhs_val_3 = 1
+    mut w = if (cw > lhs_val_3) == true then (cw - lhs_val_3) else 0
     if w < 8
       continue
     mut card = Rect.new x r.y w r.height
@@ -436,39 +418,31 @@ def cards inout buf:Buffer app:App inout g:Geometry r:Rect -> ()
     if ((vw + tn) + 3) < w
       put buf (((x + w) - 2) - vw) r.y c.value (((st theme.text).bg bg).add_modifier Modifier.BOLD) vw
     put buf (x + 1) (r.y + 1) (fit c.detail (trunc_i64 (w - 2))) ((st theme.dim).bg bg) (w - 2)
-    mut series: Array[(Array[f64], Color)] = c.series.map (fn (_cp0) = (_cp0.0, hex _cp0.1))
+    mut series: Array[(Array[f64], Color)] = c.series.map (fn ((a, b)) = (a, hex b))
     sparkline buf (Rect.new (x + 1) (r.y + 2) (w - 2) (r.height - 3)) series c.max c.mirror
-    if let Some(_ifb50) = c.hide
-      mut p = _ifb50
+    if let Some(mut p) = c.hide
       g.hits.push (Rect.new (x + 2) r.y 1 1, Hit.Act (Act.SetGpuShown p false))
-    if let Some(_ifb51) = c.gpu
-      mut p = _ifb51
+    if let Some(mut p) = c.gpu
       mut name = ((app.gpus.find (fn (e) = e.pdev == p)).map (fn (e) = e.name)) ?? ""
       g.hits.push (card, Hit.Tip "$name\nClick for the GPU view · right-click to hide")
       g.hits.push (card, Hit.GpuCard p)
-    if let Some(_ifb52) = c.click
-      mut a = _ifb52
+    if let Some(mut a) = c.click
       g.hits.push (card, Hit.Act a)
-    if let Some(_ifb53) = c.hide
-      mut p = _ifb53
+    if let Some(mut p) = c.hide
       g.hits.push (Rect.new (x + 2) r.y 1 1, Hit.Act (Act.SetGpuShown p false))
 
 def section_header inout buf:Buffer inout g:Geometry x:u16 y:u16 w:u16 title:String open:bool summary:String toggle:Act action:Option[(String, Act, String)] -> ()
   mut arrow = if (open) == true then "▾" else "▸"
   mut n = put buf x y "$arrow $title" ((st (hex theme.CYAN)).add_modifier Modifier.BOLD) w
   mut aw = 0
-  _ifl54 = action
-  if (_ifl54.is_some)
-    mut text = ((_ifl54.unwrap)).0
-    mut act = ((_ifl54.unwrap)).1
-    mut tip = ((_ifl54.unwrap)).2
+  if let Some((mut text, mut act, mut tip)) = action
     aw = (trunc_u16 (_ben_utf8_chars text).length) + 1
     mut ax = ((x + w) - aw) + 1
     put buf ax y text ((st (hex theme.MAGENTA)).add_modifier Modifier.UNDERLINED) aw
     g.hits.push (Rect.new ax y aw 1, Hit.Tip tip)
     g.hits.push (Rect.new ax y aw 1, Hit.Act act)
-  _ss55 = (n + 1) + aw
-  put buf ((x + n) + 1) y summary (st theme.dim) (if (w > _ss55) == true then (w - _ss55) else 0)
+  lhs_val = (n + 1) + aw
+  put buf ((x + n) + 1) y summary (st theme.dim) (if (w > lhs_val) == true then (w - lhs_val) else 0)
   g.hits.insert 0 (Rect.new x y (if (w > aw) == true then (w - aw) else 0) 1, Hit.Act toggle)
 
 def cpu_segs v:json.Json -> Array[(f64, Color)]
@@ -486,37 +460,35 @@ def section inout buf:Buffer app:App inout g:Geometry name:String x:u16 y:u16 w:
       l += 1
       mut c = s["cpu"]
       if app.opts.cpu_combined
-        _ca56 = do
+        arg_val = do
           mut l: u16 = l
           (y + l) < max_y
-        if (_ca56 and true)
+        if (arg_val and true)
           mut v = [c["user"], c["nice"], c["system"], c["other"]]
-          _fmt57 = pct (n c["user"])
-          _fmt58 = pct (n c["system"])
-          _fmt59 = pct (n c["total"])
-          mut text = "usr $_fmt57 sys $_fmt58  $_fmt59"
+          formatted = pct (n c["user"])
+          formatted_2 = pct (n c["system"])
+          formatted_3 = pct (n c["total"])
+          mut text = "usr $formatted sys $formatted_2  $formatted_3"
           meter buf x (y + l) w "all" 6 (cpu_segs (json.from_array v.to_vec)) 100.0 text
         l += 1
       else
         mut cores = c["cores"].as_array ?? []
-        _mx60 = 1
-        mut cols = if (core_cols > _mx60) == true then core_cols else _mx60
+        max_val = 1
+        mut cols = if (core_cols > max_val) == true then core_cols else max_val
         mut rows = cores.length.div_ceil cols
         mut cw = (w + 1) / (trunc_u16 cols)
-        for _for61 in cores.enumerate
-          mut i = _for61.0
-          mut core = _for61.1
-          _mx62 = 1
-          _mx63 = 1
-          mut (col, row) = (i / (if (rows > _mx62) == true then rows else _mx62), i % (if (rows > _mx63) == true then rows else _mx63))
-          _ca64 = do
+        for (mut i, mut core) in cores.enumerate
+          max_val_2 = 1
+          max_val_3 = 1
+          mut (col, row) = (i / (if (rows > max_val_2) == true then rows else max_val_2), i % (if (rows > max_val_3) == true then rows else max_val_3))
+          arg_val_2 = do
             mut l: u16 = l + (trunc_u16 row)
             (y + l) < max_y
-          if not _ca64
+          if not arg_val_2
             continue
           mut total = (((n core[0]) + (n core[1])) + (n core[2])) + (n core[3])
-          _ss65 = 1
-          meter buf (x + ((trunc_u16 col) * cw)) ((y + l) + (trunc_u16 row)) (if (cw > _ss65) == true then (cw - _ss65) else 0) "$i" 3 (cpu_segs core) 100.0 (pct total)
+          lhs_val = 1
+          meter buf (x + ((trunc_u16 col) * cw)) ((y + l) + (trunc_u16 row)) (if (cw > lhs_val) == true then (cw - lhs_val) else 0) "$i" 3 (cpu_segs core) 100.0 (pct total)
         l += trunc_u16 rows
     "mem" ->
       mut open = app.section_open "mem"
@@ -524,101 +496,101 @@ def section inout buf:Buffer app:App inout g:Geometry name:String x:u16 y:u16 w:
       l += 1
       if (open and true)
         mut m = s["mem"]
-        _mx66 = n m["total"]
-        _mx67 = 1.0
-        mut total = if (_mx66 > _mx67) == true then _mx66 else _mx67
-        _ca68 = do
+        max_val_4 = n m["total"]
+        max_val_5 = 1.0
+        mut total = if (max_val_4 > max_val_5) == true then max_val_4 else max_val_5
+        arg_val_3 = do
           mut l: u16 = l
           (y + l) < max_y
-        if (_ca68 and true)
+        if (arg_val_3 and true)
           mut segs = [(n m["used"], hex theme.GREEN), (n m["buffers"], hex theme.BLUE), (n m["cached"], hex theme.YELLOW)]
-          _fmt69 = bytes (n m["used"])
-          meter buf x (y + l) w "Mem" 5 segs total "$_fmt69/${bytes total}"
+          formatted_4 = bytes (n m["used"])
+          meter buf x (y + l) w "Mem" 5 segs total "$formatted_4/${bytes total}"
         l += 1
         if (n m["swapTotal"]) > 0.0
-          _ca70 = do
+          arg_val_4 = do
             mut l: u16 = l
             (y + l) < max_y
-          if (_ca70 and true)
-            _fmt71 = bytes (n m["swapUsed"])
-            _fmt72 = bytes (n m["swapTotal"])
-            meter buf x (y + l) w "Swp" 5 [(n m["swapUsed"], hex theme.RED)] (n m["swapTotal"]) "$_fmt71/$_fmt72"
+          if (arg_val_4 and true)
+            formatted_5 = bytes (n m["swapUsed"])
+            formatted_6 = bytes (n m["swapTotal"])
+            meter buf x (y + l) w "Swp" 5 [(n m["swapUsed"], hex theme.RED)] (n m["swapTotal"]) "$formatted_5/$formatted_6"
           l += 1
     "gpu" ->
       mut open = app.section_open "gpu"
       mut hidden: Array[GpuEntry] = app.gpus.filter (fn (e) = not e.shown)
-      _tmp73 = fn ()
+      helper = fn ()
         mut tip = ((hidden.map (fn (e) = "GPU${e.number} ${e.name} (${e.reason})")).join "\n") + "\nClick to choose which GPUs to show"
         ("+${hidden.length} hidden", Act.ChooseGpus, tip)
-      _blk74 = do
+      block_val = do
         mut tip = ((hidden.map (fn (e) = "GPU${e.number} ${e.name} (${e.reason})")).join "\n") + "\nClick to choose which GPUs to show"
         ("+${hidden.length} hidden", Act.ChooseGpus, tip)
-      mut action = if ((not hidden.is_empty)) == true then Some _blk74 else None
+      mut action = if ((not hidden.is_empty)) == true then Some block_val else None
       section_header buf g x y w "GPU" open sum (Act.ToggleSection "gpu") action
       l += 1
       if (open and true)
         for e in shown
           mut gp = s["gpus"][e.index]
-          _ca75 = do
+          arg_val_5 = do
             mut l: u16 = l
             (y + l) < max_y
-          if (_ca75 and true)
+          if (arg_val_5 and true)
             mut n1 = put buf x (y + l) "▾ GPU${e.number}  " (st theme.text) w
             put buf (x + n1) (y + l) e.name (st theme.dim) (if (w > n1) == true then (w - n1) else 0)
             g.hits.push (Rect.new x (y + l) w 1, Hit.Tip "${e.name}\n▾ hides it · the GPU card or g opens the GPU view")
             g.hits.push (Rect.new x (y + l) w 1, Hit.Act (Act.SetGpuShown e.pdev false))
           l += 1
-          _ca76 = do
+          arg_val_6 = do
             mut l: u16 = l
             (y + l) < max_y
-          if (_ca76 and true)
-            _ifv79 = do
+          if (arg_val_6 and true)
+            branch_val = do
               if (n gp["temp"]) > 0.0
-                _fmt78 = format.fixed (n gp["temp"]) 0
-                " $_fmt78°C"
+                formatted_7 = format.fixed (n gp["temp"]) 0
+                " $formatted_7°C"
               else
                 ""
-            _ifv82 = do
+            branch_val_2 = do
               if (n gp["power"]) > 0.0
-                _fmt81 = format.fixed (n gp["power"]) 0
-                " ${_fmt81}W"
+                formatted_8 = format.fixed (n gp["power"]) 0
+                " ${formatted_8}W"
               else
                 ""
-            _fmt83 = format.fixed (n gp["busy"]) 0
-            mut text = "$_fmt83%$_ifv79$_ifv82"
+            formatted_9 = format.fixed (n gp["busy"]) 0
+            mut text = "$formatted_9%$branch_val$branch_val_2"
             meter buf x (y + l) w "busy" 6 [(n gp["busy"], hex theme.MAGENTA)] 100.0 text
           l += 1
-          _ca84 = do
+          arg_val_7 = do
             mut l: u16 = l
             (y + l) < max_y
-          if (_ca84 and true)
-            _mx85 = n gp["vramTotal"]
-            _mx86 = 1.0
-            _fmt87 = bytes (n gp["vramUsed"])
-            _fmt88 = bytes (n gp["vramTotal"])
-            meter buf x (y + l) w "VRAM" 6 [(n gp["vramUsed"], hex theme.PINK)] (if (_mx85 > _mx86) == true then _mx85 else _mx86) "$_fmt87/$_fmt88"
+          if (arg_val_7 and true)
+            max_val_6 = n gp["vramTotal"]
+            max_val_7 = 1.0
+            formatted_10 = bytes (n gp["vramUsed"])
+            formatted_11 = bytes (n gp["vramTotal"])
+            meter buf x (y + l) w "VRAM" 6 [(n gp["vramUsed"], hex theme.PINK)] (if (max_val_6 > max_val_7) == true then max_val_6 else max_val_7) "$formatted_10/$formatted_11"
           l += 1
     "storage" ->
       mut open = app.section_open "storage"
       section_header buf g x y w "Storage" open sum (Act.ToggleSection "storage") None
       l += 1
       if (open and true)
-        _cl89 = w / 3
-        mut lw = if (_cl89 < 6) == true then 6 else (if (_cl89 > 16) == true then 16 else _cl89)
+        clamped_in = w / 3
+        mut lw = if (clamped_in < 6) == true then 6 else (if (clamped_in > 16) == true then 16 else clamped_in)
         for fs in s["disk"]["filesystems"].as_array ?? []
-          _ca90 = do
+          arg_val_8 = do
             mut l: u16 = l
             (y + l) < max_y
-          if (_ca90 and true)
-            _mx91 = n fs["total"]
-            _mx92 = 1.0
-            mut (used, total) = (n fs["used"], if (_mx91 > _mx92) == true then _mx91 else _mx92)
+          if (arg_val_8 and true)
+            max_val_8 = n fs["total"]
+            max_val_9 = 1.0
+            mut (used, total) = (n fs["used"], if (max_val_8 > max_val_9) == true then max_val_8 else max_val_9)
             mut color = if ((used / total) > 0.9) == true then theme.RED else theme.CYAN
             mut mount = fs["mount"].as_str ?? ""
             meter buf x (y + l) w "${elide_middle mount ((trunc_i64 lw) - 1)} " lw [(used, hex color)] total "${bytes used}/${bytes total}"
-            _fmt93 = fs["device"].as_str ?? ""
-            _fmt94 = fs["type"].as_str ?? ""
-            mut tip = "$mount · $_fmt93 ($_fmt94)"
+            formatted_12 = fs["device"].as_str ?? ""
+            formatted_13 = fs["type"].as_str ?? ""
+            mut tip = "$mount · $formatted_12 ($formatted_13)"
             g.hits.push (Rect.new x (y + l) w 1, Hit.Tip tip)
           l += 1
     "system" ->
@@ -629,123 +601,111 @@ def section inout buf:Buffer app:App inout g:Geometry name:String x:u16 y:u16 w:
         mut p = s["procs"]
         mut cyan = st (hex theme.CYAN)
         mut bold = (st theme.text).add_modifier Modifier.BOLD
-        _ca95 = do
+        arg_val_9 = do
           mut l: u16 = l
           (y + l) < max_y
-        if (_ca95 and true)
+        if (arg_val_9 and true)
           mut xx = x
-          _tmp97 = fn (inout buf:Buffer, t:String, s:Style)
-            _ss96 = x + w
-            xx += put buf xx (y + l) t s (if (_ss96 > xx) == true then (_ss96 - xx) else 0)
+          helper_2 = fn (inout buf:Buffer, t:String, s:Style)
+            lhs_val_2 = x + w
+            xx += put buf xx (y + l) t s (if (lhs_val_2 > xx) == true then (lhs_val_2 - xx) else 0)
             ()
-          _ca99 = do
+          do
             mut buf: Buffer = buf
             mut t: String = "Tasks: "
             mut s: Style = cyan
-            _ss98 = x + w
-            xx += put buf xx (y + l) t s (if (_ss98 > xx) == true then (_ss98 - xx) else 0)
+            lhs_val_3 = x + w
+            xx += put buf xx (y + l) t s (if (lhs_val_3 > xx) == true then (lhs_val_3 - xx) else 0)
             ()
-          _ca99
-          _ts100 = p["tasks"].as_i64 ?? 0
-          _ca102 = do
+          ts_val = p["tasks"].as_i64 ?? 0
+          do
             mut buf: Buffer = buf
-            mut t: String = "$_ts100"
+            mut t: String = "$ts_val"
             mut s: Style = bold
-            _ss101 = x + w
-            xx += put buf xx (y + l) t s (if (_ss101 > xx) == true then (_ss101 - xx) else 0)
+            lhs_val_4 = x + w
+            xx += put buf xx (y + l) t s (if (lhs_val_4 > xx) == true then (lhs_val_4 - xx) else 0)
             ()
-          _ca102
-          _fmt103 = p["threads"].as_i64 ?? 0
-          _fmt104 = p["kthreads"].as_i64 ?? 0
-          _ca106 = do
+          formatted_14 = p["threads"].as_i64 ?? 0
+          formatted_15 = p["kthreads"].as_i64 ?? 0
+          do
             mut buf: Buffer = buf
-            mut t: String = ", $_fmt103 thr, $_fmt104 kthr; "
+            mut t: String = ", $formatted_14 thr, $formatted_15 kthr; "
             mut s: Style = st theme.text
-            _ss105 = x + w
-            xx += put buf xx (y + l) t s (if (_ss105 > xx) == true then (_ss105 - xx) else 0)
+            lhs_val_5 = x + w
+            xx += put buf xx (y + l) t s (if (lhs_val_5 > xx) == true then (lhs_val_5 - xx) else 0)
             ()
-          _ca106
-          _fmt107 = p["running"].as_i64 ?? 0
-          _ca109 = do
+          formatted_16 = p["running"].as_i64 ?? 0
+          do
             mut buf: Buffer = buf
-            mut t: String = "$_fmt107 running"
+            mut t: String = "$formatted_16 running"
             mut s: Style = (st (hex theme.GREEN)).add_modifier Modifier.BOLD
-            _ss108 = x + w
-            xx += put buf xx (y + l) t s (if (_ss108 > xx) == true then (_ss108 - xx) else 0)
+            lhs_val_6 = x + w
+            xx += put buf xx (y + l) t s (if (lhs_val_6 > xx) == true then (lhs_val_6 - xx) else 0)
             ()
-          _ca109
           mut c = p["containers"].as_i64 ?? 0
           if c > 0
-            _ca111 = do
+            do
               mut buf: Buffer = buf
               mut t: String = "; "
               mut s: Style = st theme.text
-              _ss110 = x + w
-              xx += put buf xx (y + l) t s (if (_ss110 > xx) == true then (_ss110 - xx) else 0)
+              lhs_val_7 = x + w
+              xx += put buf xx (y + l) t s (if (lhs_val_7 > xx) == true then (lhs_val_7 - xx) else 0)
               ()
-            _ca111
-            _ca113 = do
+            do
               mut buf: Buffer = buf
               mut t: String = "$c containers"
               mut s: Style = (st (hex theme.MAGENTA)).add_modifier Modifier.BOLD
-              _ss112 = x + w
-              xx += put buf xx (y + l) t s (if (_ss112 > xx) == true then (_ss112 - xx) else 0)
+              lhs_val_8 = x + w
+              xx += put buf xx (y + l) t s (if (lhs_val_8 > xx) == true then (lhs_val_8 - xx) else 0)
               ()
-            _ca113
         l += 1
-        _ca114 = do
+        arg_val_10 = do
           mut l: u16 = l
           (y + l) < max_y
-        if (_ca114 and true)
+        if (arg_val_10 and true)
           mut xx = x
-          for _for115 in [("Load: ", cyan), ((layout.load s)[:], bold), ("  Up: ", cyan), ((format.uptime (n s["uptime"]))[:], bold)]
-            mut t = _for115.0
-            mut s = _for115.1
-            _ss116 = x + w
-            xx += put buf xx (y + l) t s (if (_ss116 > xx) == true then (_ss116 - xx) else 0)
+          for (mut t, mut s) in [("Load: ", cyan), ((layout.load s)[:], bold), ("  Up: ", cyan), ((format.uptime (n s["uptime"]))[:], bold)]
+            lhs_val_9 = x + w
+            xx += put buf xx (y + l) t s (if (lhs_val_9 > xx) == true then (lhs_val_9 - xx) else 0)
         l += 1
-        _ca117 = do
+        arg_val_11 = do
           mut l: u16 = l
           (y + l) < max_y
-        if (_ca117 and true)
+        if (arg_val_11 and true)
           mut xx = x + (put buf x (y + l) "Net: " cyan w)
           for i in (s["net"]["interfaces"].as_array ?? []).filter (fn (i) = i["physical"].as_bool == (Some true))
-            _ss118 = x + w
-            xx += put buf xx (y + l) (i["name"].as_str ?? "") bold (if (_ss118 > xx) == true then (_ss118 - xx) else 0)
-            _fmt119 = rate (n i["rx"])
-            _fmt120 = rate (n i["tx"])
-            _ss121 = x + w
-            xx += put buf xx (y + l) " ↓$_fmt119 ↑$_fmt120  " (st theme.text) (if (_ss121 > xx) == true then (_ss121 - xx) else 0)
+            lhs_val_10 = x + w
+            xx += put buf xx (y + l) (i["name"].as_str ?? "") bold (if (lhs_val_10 > xx) == true then (lhs_val_10 - xx) else 0)
+            formatted_17 = rate (n i["rx"])
+            formatted_18 = rate (n i["tx"])
+            lhs_val_11 = x + w
+            xx += put buf xx (y + l) " ↓$formatted_17 ↑$formatted_18  " (st theme.text) (if (lhs_val_11 > xx) == true then (lhs_val_11 - xx) else 0)
         l += 1
     "sensors" ->
       mut open = app.section_open "sensors"
       section_header buf g x y w "Sensors" open sum (Act.ToggleSection "sensors") None
       l += 1
       if (open and true)
-        for _for122 in layout.sensor_groups s
-          mut dev = _for122.0
-          mut items = _for122.1
+        for (mut dev, mut items) in layout.sensor_groups s
           mut parts: Array[(String, Style)] = [("$dev ", (st (hex theme.CYAN)).add_modifier Modifier.BOLD)]
           for it in items
             mut v = n it["value"]
             mut (val, col) = if (it["kind"] == "fan") == true then ("${format.fixed v 0}rpm", hex theme.BLUE) else ("${format.fixed v 0}°", hex (format.temp_color v))
-            _fmt123 = it["label"].as_str ?? ""
-            parts.push (" $_fmt123 ", st theme.dim)
+            formatted_19 = it["label"].as_str ?? ""
+            parts.push (" $formatted_19 ", st theme.dim)
             parts.push (val, (st col).add_modifier Modifier.BOLD)
           mut xx = x
-          for _for124 in parts
-            mut t = _for124.0
-            mut sty = _for124.1
+          for (mut t, mut sty) in parts
             mut tw = trunc_u16 (_ben_utf8_chars t).length
             if ((xx + tw) > (x + w)) and (xx > x)
               l += 1
               xx = x + 2
-            _ca125 = do
+            arg_val_12 = do
               mut l: u16 = l
               (y + l) < max_y
-            if (_ca125 and true)
-              _ss126 = x + w
-              xx += put buf xx (y + l) t sty (if (_ss126 > xx) == true then (_ss126 - xx) else 0)
+            if (arg_val_12 and true)
+              lhs_val_12 = x + w
+              xx += put buf xx (y + l) t sty (if (lhs_val_12 > xx) == true then (lhs_val_12 - xx) else 0)
           l += 1
     _ ->
       ()
@@ -756,14 +716,10 @@ def meters inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
     return 0
   mut shown = app.shown_gpus
   mut input = PlanInput { width: (trunc_i64 r.width) as f64, gap: 2.0, min_col: 38.0, core_col: 19.0, chars_per_unit: 1.0, snap: app.snap, cpu_combined: app.opts.cpu_combined, collapsed: app.opts.collapsed, shown_gpus: shown.length }
-  _le127 = input.plan
-  if _le127.is_none
+  let Some(mut plan) = input.plan else
     return 0
-  mut plan = (_le127.unwrap)
   mut tallest = 0
-  for _for128 in plan.columns.enumerate
-    mut ci = _for128.0
-    mut col = _for128.1
+  for (mut ci, mut col) in plan.columns.enumerate
     mut x = r.x + ((trunc_u16 ci) * ((trunc_u16 plan.col_w) + 2))
     mut y = r.y
     for name in col
@@ -771,11 +727,10 @@ def meters inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
         break
       mut used = section buf app g name x y (trunc_u16 plan.col_w) plan.core_cols (r.y + r.height)
       y += used
-    _mx129 = y - r.y
-    tallest = if (tallest > _mx129) == true then tallest else _mx129
-  _mn130 = r.height
-  _tv131 = if (tallest < _mn130) == true then tallest else _mn130
-  _tv131
+    max_val = y - r.y
+    tallest = if (tallest > max_val) == true then tallest else max_val
+  min_val = r.height
+  if (tallest < min_val) == true then tallest else min_val
 
 const IDLE_TIP: String = "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU."
 const IDLE_GUESS_TIP: String = "\n\nRight now no compute work is running, yet the GPU stays busy (and at full clock): ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. treetop hasn't seen which program ran work last, so this goes to the newest program holding queues — a guess until it sees one at work."
@@ -792,75 +747,70 @@ def gpu_panels inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
     g.hits.push (Rect.new r.x y 2 1, Hit.Act (Act.SetGpuShown e.pdev false))
     mut x = r.x + hn
     x += put buf x y "GPU${e.number} " ((st (hex theme.MAGENTA)).add_modifier Modifier.BOLD) r.width
-    _ss132 = r.width
-    _ss133 = x - r.x
-    x += put buf x y "${e.name}  " (st theme.text) (if (_ss132 > _ss133) == true then (_ss132 - _ss133) else 0)
-    _ts134 = gp["link"].as_str ?? ""
-    mut info = "$_ts134"
-    if let Some(_ifb135) = gp["perfLevel"].as_str.filter (fn (p) = not p.is_empty)
-      mut p = _ifb135
+    lhs_val = r.width
+    lhs_val_2 = x - r.x
+    x += put buf x y "${e.name}  " (st theme.text) (if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0)
+    ts_val = gp["link"].as_str ?? ""
+    mut info = "$ts_val"
+    if let Some(mut p) = gp["perfLevel"].as_str.filter (fn (p) = not p.is_empty)
       info += "  ·  dpm $p"
     info += "  ·  ${e.pdev}"
-    _ss136 = r.x + r.width
-    put buf x y info (st theme.dim) (if (_ss136 > x) == true then (_ss136 - x) else 0)
+    lhs_val_3 = r.x + r.width
+    put buf x y info (st theme.dim) (if (lhs_val_3 > x) == true then (lhs_val_3 - x) else 0)
     g.hits.push (Rect.new r.x y r.width 1, Hit.GpuCard e.pdev)
     y += 1
-    _mx137 = r.width / 3
-    _mx138 = 24
-    mut lw = if (_mx137 > _mx138) == true then _mx137 else _mx138
-    _mn139 = 28
-    _mn140 = r.width / 4
-    mut kw = if (_mn139 < _mn140) == true then _mn139 else _mn140
+    max_val = r.width / 3
+    max_val_2 = 24
+    mut lw = if (max_val > max_val_2) == true then max_val else max_val_2
+    min_val = 28
+    min_val_2 = r.width / 4
+    mut kw = if (min_val < min_val_2) == true then min_val else min_val_2
     mut gx = (r.x + lw) + 2
     mut sx = (gx + kw) + 2
     mut ly: u16 = trunc_u16 y
-    _tmp141 = fn (inout buf:Buffer, ly_in:u16, label:String, segs:Array[(f64, Color)], max:f64, text:String)
+    helper = fn (inout buf:Buffer, ly_in:u16, label:String, segs:Array[(f64, Color)], max:f64, text:String)
       mut ly = ly_in
       if ly < bottom
         meter buf r.x ly lw label 9 segs max text
       ly += 1
       ()
-    _ca142 = do
+    arg_val = do
       mut x: json.Json = gp["busy"]
       mut unit: String = "%"
       mut d: i64 = 0
       if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-    _ca143 = do
+    do
       mut buf: Buffer = buf
       mut ly: u16 = ly
       mut label: String = "Busy"
       mut segs: Array[(f64, Color)] = [(n gp["busy"], hex theme.MAGENTA)]
       mut max: f64 = 100.0
-      mut text: String = _ca142
+      mut text: String = arg_val
       if ly < bottom
         meter buf r.x ly lw label 9 segs max text
       ly += 1
       ()
-    _ca143
     if not gp["memBusy"].is_null
-      _ca144 = do
+      arg_val_2 = do
         mut x: json.Json = gp["memBusy"]
         mut unit: String = "%"
         mut d: i64 = 0
         if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-      _ca145 = do
+      do
         mut buf: Buffer = buf
         mut ly: u16 = ly
         mut label: String = "Mem bus"
         mut segs: Array[(f64, Color)] = [(n gp["memBusy"], hex theme.CYAN)]
         mut max: f64 = 100.0
-        mut text: String = _ca144
+        mut text: String = arg_val_2
         if ly < bottom
           meter buf r.x ly lw label 9 segs max text
         ly += 1
         ()
-      _ca145
-    for _for146 in names.enumerate
-      mut i = _for146.0
-      mut name = _for146.1
+    for (mut i, mut name) in names.enumerate
       mut val = n gp["engines"][i]
       mut shade = (Rgb.hex theme.MAGENTA).lighter (1.0 + (((trunc_i64 i) as f64) * 0.12))
-      _ca147 = do
+      do
         mut buf: Buffer = buf
         mut ly: u16 = ly
         mut label: String = name
@@ -871,7 +821,6 @@ def gpu_panels inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
           meter buf r.x ly lw label 9 segs max text
         ly += 1
         ()
-      _ca147
     mut rocm = gp["rocm"].as_array ?? []
     for x in rocm.take 4
       if ly >= bottom
@@ -879,157 +828,152 @@ def gpu_panels inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
       mut pct = n x["pct"]
       mut name = x["name"].as_str ?? ""
       mut idle = x["idle"].as_bool ?? false
-      _ifv148 = do
+      branch_val = do
         if not idle
           ""
         elif x["guess"].as_bool ?? false
           "idle? "
         else
           "idle "
-      _fmt149 = x["user"].as_str ?? ""
-      _fmt150 = bytes (n x["vram"])
-      _ca151 = do
+      formatted = x["user"].as_str ?? ""
+      formatted_2 = bytes (n x["vram"])
+      do
         mut buf: Buffer = buf
         mut ly: u16 = ly
         mut label: String = name
         mut segs: Array[(f64, Color)] = [(pct, hex theme.ORANGE)]
         mut max: f64 = 100.0
-        mut text: String = "ROCm $_fmt149 $_fmt150 $_ifv148${format.fixed pct 0}%"
+        mut text: String = "ROCm $formatted $formatted_2 $branch_val${format.fixed pct 0}%"
         if ly < bottom
           meter buf r.x ly lw label 9 segs max text
         ly += 1
         ()
-      _ca151
-      _ifv152 = do
+      branch_val_2 = do
         if not idle
           ""
         elif x["guess"].as_bool ?? false
           IDLE_GUESS_TIP
         else
           IDLE_TIP
-      _fmt153 = x["pid"]
-      _fmt154 = x["user"].as_str ?? ""
-      _fmt155 = bytes (n x["vram"])
-      g.hits.push (Rect.new r.x (ly - 1) lw 1, Hit.Tip "$name (PID $_fmt153, $_fmt154, $_fmt155 VRAM) holds ROCm compute queues on this GPU. The kernel doesn't time ROCm work per program, so this is an estimate: the GPU's busy time that timed work doesn't explain, split by how often each program's waves were on the GPU.$_ifv152")
+      formatted_3 = x["pid"]
+      formatted_4 = x["user"].as_str ?? ""
+      formatted_5 = bytes (n x["vram"])
+      g.hits.push (Rect.new r.x (ly - 1) lw 1, Hit.Tip "$name (PID $formatted_3, $formatted_4, $formatted_5 VRAM) holds ROCm compute queues on this GPU. The kernel doesn't time ROCm work per program, so this is an estimate: the GPU's busy time that timed work doesn't explain, split by how often each program's waves were on the GPU.$branch_val_2")
     mut un = n gp["unattributed"]
     if (un >= 20.0) and (ly < bottom)
       mut t = "⚠ ${format.fixed un 0}% of the busy time isn't from any process treetop can see"
       put buf r.x ly t (st (hex theme.RED)) (lw + kw)
-      _ifv158 = do
+      mut tip = do
         if rocm.is_empty
           "Other users' processes without root access, or a stuck GPU job."
         else
-          _fmt157 = (rocm.filter_map (fn (x) = x["name"].as_str)).join ", "
-          "None of the ROCm programs here ($_fmt157) had work on the GPU when sampled: other users' processes without root access, or a stuck GPU job."
-      mut tip = _ifv158
+          formatted_6 = (rocm.filter_map (fn (x) = x["name"].as_str)).join ", "
+          "None of the ROCm programs here ($formatted_6) had work on the GPU when sampled: other users' processes without root access, or a stuck GPU job."
       g.hits.push (Rect.new r.x ly lw 1, Hit.Tip tip)
       ly += 1
-    _mx159 = n gp["vramTotal"]
-    _mx160 = 1.0
-    _fmt161 = bytes (n gp["vramUsed"])
-    _fmt162 = bytes (n gp["vramTotal"])
-    _ca163 = do
+    max_val_3 = n gp["vramTotal"]
+    max_val_4 = 1.0
+    formatted_7 = bytes (n gp["vramUsed"])
+    formatted_8 = bytes (n gp["vramTotal"])
+    do
       mut buf: Buffer = buf
       mut ly: u16 = ly
       mut label: String = "VRAM"
       mut segs: Array[(f64, Color)] = [(n gp["vramUsed"], hex theme.PINK)]
-      mut max: f64 = if (_mx159 > _mx160) == true then _mx159 else _mx160
-      mut text: String = "$_fmt161/$_fmt162"
+      mut max: f64 = if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4
+      mut text: String = "$formatted_7/$formatted_8"
       if ly < bottom
         meter buf r.x ly lw label 9 segs max text
       ly += 1
       ()
-    _ca163
     if (n gp["gttTotal"]) > 0.0
-      _fmt164 = bytes (n gp["gttUsed"])
-      _fmt165 = bytes (n gp["gttTotal"])
-      _ca166 = do
+      formatted_9 = bytes (n gp["gttUsed"])
+      formatted_10 = bytes (n gp["gttTotal"])
+      do
         mut buf: Buffer = buf
         mut ly: u16 = ly
         mut label: String = "GTT"
         mut segs: Array[(f64, Color)] = [(n gp["gttUsed"], hex theme.CYAN)]
         mut max: f64 = n gp["gttTotal"]
-        mut text: String = "$_fmt164/$_fmt165"
+        mut text: String = "$formatted_9/$formatted_10"
         if ly < bottom
           meter buf r.x ly lw label 9 segs max text
         ly += 1
         ()
-      _ca166
-    _ifv175 = do
+    mut fan = do
       if gp["fanRpm"].is_null
         "—"
       else
-        _ca171 = do
+        arg_val_3 = do
           mut x: json.Json = gp["fanRpm"]
           mut unit: String = " rpm"
           mut d: i64 = 0
           if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-        _ifv174 = do
+        branch_val_3 = do
           if gp["fanPct"].is_null
             ""
           else
-            _ca173 = do
+            arg_val_4 = do
               mut x: json.Json = gp["fanPct"]
               mut unit: String = "%"
               mut d: i64 = 0
               if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-            " ($_ca173)"
-        "$_ca171$_ifv174"
-    mut fan = _ifv175
-    _ca176 = do
+            " ($arg_val_4)"
+        "$arg_val_3$branch_val_3"
+    arg_val_5 = do
       mut x: json.Json = gp["sclk"]
       mut unit: String = " MHz"
       mut d: i64 = 0
       if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-    _ca177 = do
+    arg_val_6 = do
       mut x: json.Json = gp["mclk"]
       mut unit: String = " MHz"
       mut d: i64 = 0
       if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-    _ca178 = do
+    arg_val_7 = do
       mut x: json.Json = gp["temp"]
       mut unit: String = "°C"
       mut d: i64 = 0
       if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-    _ca179 = do
+    arg_val_8 = do
       mut x: json.Json = gp["tempJunction"]
       mut unit: String = "°C"
       mut d: i64 = 0
       if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-    _ca180 = do
+    arg_val_9 = do
       mut x: json.Json = gp["tempMem"]
       mut unit: String = "°C"
       mut d: i64 = 0
       if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-    _ifv185 = do
+    branch_val_4 = do
       if gp["power"].is_null
         "—"
       else
-        _fmt183 = format.fixed (n gp["power"]) 0
-        _fmt184 = format.fixed (n gp["powerCap"]) 0
-        "$_fmt183 / $_fmt184 W"
-    _ca186 = do
+        formatted_11 = format.fixed (n gp["power"]) 0
+        formatted_12 = format.fixed (n gp["powerCap"]) 0
+        "$formatted_11 / $formatted_12 W"
+    arg_val_10 = do
       mut x: json.Json = gp["voltage"]
       mut unit: String = " mV"
       mut d: i64 = 0
       if (x.is_null) == true then "—" else "${format.fixed (n x) d}$unit"
-    mut pairs = [("Shader clock", _ca176), ("Memory clock", _ca177), ("Edge temp", _ca178), ("Junction", _ca179), ("Memory temp", _ca180), ("Power", _ifv185), ("Voltage", _ca186), ("Fan", fan)]
-    for _for187 in pairs.enumerate
-      mut i = _for187.0
-      mut k = (_for187.1).0
-      mut val = (_for187.1).1
+    mut pairs = [("Shader clock", arg_val_5), ("Memory clock", arg_val_6), ("Edge temp", arg_val_7), ("Junction", arg_val_8), ("Memory temp", arg_val_9), ("Power", branch_val_4), ("Voltage", arg_val_10), ("Fan", fan)]
+    for entry in pairs.enumerate
+      mut i = entry.0
+      mut k = (entry.1).0
+      mut val = (entry.1).1
       mut yy = y + (trunc_u16 i)
       if (yy < bottom) and (kw > 10)
         put buf gx yy k (st theme.dim) kw
         mut vw = trunc_u16 (_ben_utf8_chars val).length
         put buf (gx + (if (kw > vw) == true then (kw - vw) else 0)) yy val (st theme.text) vw
-    _mx188 = ly - y
-    _mx189 = trunc_u16 pairs.length
-    _mn190 = if (_mx188 > _mx189) == true then _mx188 else _mx189
-    _mn191 = if (bottom > y) == true then (bottom - y) else 0
-    mut h = if (_mn190 < _mn191) == true then _mn190 else _mn191
-    _ss192 = r.x + r.width
-    mut sw = if (_ss192 > sx) == true then (_ss192 - sx) else 0
+    max_val_5 = ly - y
+    max_val_6 = trunc_u16 pairs.length
+    min_val_3 = if (max_val_5 > max_val_6) == true then max_val_5 else max_val_6
+    min_val_4 = if (bottom > y) == true then (bottom - y) else 0
+    mut h = if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
+    lhs_val_4 = r.x + r.width
+    mut sw = if (lhs_val_4 > sx) == true then (lhs_val_4 - sx) else 0
     if (sw > 8) and (h > 1)
       mut empty: Array[f64] = []
       mut busy = (app.hist.gpu.get e.index) ?? empty
@@ -1050,15 +994,14 @@ def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
   tint buf 0 y w bg
   mut f = app.snap["procs"]["focus"]
   mut x: u16 = 1
-  _tmp194 = fn (inout buf:Buffer, g:Geometry, x_in:u16, t:String, s:Style, hit:Option[Hit])
+  helper = fn (inout buf:Buffer, g:Geometry, x_in:u16, t:String, s:Style, hit:Option[Hit])
     mut x = x_in
     mut n1 = put buf x y t (s.bg bg) (if (w > x) == true then (w - x) else 0)
-    if let Some(_ifb193) = hit
-      mut h = _ifb193
+    if let Some(mut h) = hit
       g.hits.push (Rect.new x y n1 1, h)
     x += n1
     ()
-  _ca196 = do
+  do
     mut buf: Buffer = buf
     mut g: Geometry = g
     mut x: u16 = x
@@ -1066,15 +1009,13 @@ def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
     mut s: Style = (st (hex theme.CYAN)).add_modifier Modifier.UNDERLINED
     mut hit: Option[Hit] = Some (Hit.Act (Act.Focus 0))
     mut n1 = put buf x y t (s.bg bg) (if (w > x) == true then (w - x) else 0)
-    if let Some(_ifb195) = hit
-      mut h = _ifb195
+    if let Some(mut h) = hit
       g.hits.push (Rect.new x y n1 1, h)
     x += n1
     ()
-  _ca196
   mut chain: Array[json.Json] = f["chain"].as_array ?? []
   for a in chain.rev
-    _ca198 = do
+    do
       mut buf: Buffer = buf
       mut g: Geometry = g
       mut x: u16 = x
@@ -1082,14 +1023,12 @@ def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
       mut s: Style = st theme.dim
       mut hit: Option[Hit] = None
       mut n1 = put buf x y t (s.bg bg) (if (w > x) == true then (w - x) else 0)
-      if let Some(_ifb197) = hit
-        mut h = _ifb197
+      if let Some(mut h) = hit
         g.hits.push (Rect.new x y n1 1, h)
       x += n1
       ()
-    _ca198
     mut pid = trunc_i32 (a["pid"].as_i64 ?? 0)
-    _ca200 = do
+    do
       mut buf: Buffer = buf
       mut g: Geometry = g
       mut x: u16 = x
@@ -1097,13 +1036,11 @@ def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
       mut s: Style = (st (hex theme.CYAN)).add_modifier Modifier.UNDERLINED
       mut hit: Option[Hit] = Some (Hit.Act (Act.Focus pid))
       mut n1 = put buf x y t (s.bg bg) (if (w > x) == true then (w - x) else 0)
-      if let Some(_ifb199) = hit
-        mut h = _ifb199
+      if let Some(mut h) = hit
         g.hits.push (Rect.new x y n1 1, h)
       x += n1
       ()
-    _ca200
-  _ca202 = do
+  do
     mut buf: Buffer = buf
     mut g: Geometry = g
     mut x: u16 = x
@@ -1111,17 +1048,15 @@ def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
     mut s: Style = st theme.dim
     mut hit: Option[Hit] = None
     mut n1 = put buf x y t (s.bg bg) (if (w > x) == true then (w - x) else 0)
-    if let Some(_ifb201) = hit
-      mut h = _ifb201
+    if let Some(mut h) = hit
       g.hits.push (Rect.new x y n1 1, h)
     x += n1
     ()
-  _ca202
-  _fmt203 = f["name"].as_str ?? ""
-  _fmt204 = f["pid"].as_i64 ?? 0
-  _fmt205 = f["count"].as_i64 ?? 0
-  mut me = "$_fmt203 (PID $_fmt204, $_fmt205 processes)"
-  _ca207 = do
+  formatted = f["name"].as_str ?? ""
+  formatted_2 = f["pid"].as_i64 ?? 0
+  formatted_3 = f["count"].as_i64 ?? 0
+  mut me = "$formatted (PID $formatted_2, $formatted_3 processes)"
+  do
     mut buf: Buffer = buf
     mut g: Geometry = g
     mut x: u16 = x
@@ -1129,15 +1064,13 @@ def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
     mut s: Style = (st theme.text).add_modifier Modifier.BOLD
     mut hit: Option[Hit] = None
     mut n1 = put buf x y t (s.bg bg) (if (w > x) == true then (w - x) else 0)
-    if let Some(_ifb206) = hit
-      mut h = _ifb206
+    if let Some(mut h) = hit
       g.hits.push (Rect.new x y n1 1, h)
     x += n1
     ()
-  _ca207
   mut exit = "✕ Show everything (Esc)"
-  _ss208 = (trunc_u16 (_ben_utf8_chars exit).length) + 1
-  mut ex = if (w > _ss208) == true then (w - _ss208) else 0
+  lhs_val = (trunc_u16 (_ben_utf8_chars exit).length) + 1
+  mut ex = if (w > lhs_val) == true then (w - lhs_val) else 0
   if ex > x
     put buf ex y exit ((st theme.text).bg bg) (w - ex)
     g.hits.push (Rect.new ex y (w - ex) 1, Hit.Act (Act.Focus 0))
@@ -1158,13 +1091,10 @@ impl Line
 
 def kind_style k:Kind bg:Rgb -> Style
   mut (c, a) = k.color true
-  _mv209 = do
-    match c
-      Some(c) ->
-        mut c = c
-        hex c
-      None -> theme.over (Rgb.hex theme.TEXT) bg a
-  mut fg = _mv209
+  mut fg = match c
+    Some(mut c) ->
+      hex c
+    None -> theme.over (Rgb.hex theme.TEXT) bg a
   mut s = st fg
   if k.bold
     s.add_modifier Modifier.BOLD
@@ -1185,19 +1115,18 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
   mut hs = trunc_u16 app.hscroll
   mut hy = r.y
   tint buf 0 hy r.width (hex theme.HEADER)
-  _tmp210 = fn (mx)
+  helper = fn (mx)
     mut cx = mx + hs
-    (g.cols.find (fn (_cp0) = (cx >= _cp0.1) and (cx < ((_cp0.1 + _cp0.2) + 1)))).map (fn (_cp0) = _cp0.0)
-  _call211 = (app.mouse.and_then (fn (_cp0) = if ((_cp0.1 == hy)) == true then Some _cp0.0 else None)).and_then fn (mx)
+    (g.cols.find (fn (pair) = (cx >= pair.1) and (cx < ((pair.1 + pair.2) + 1)))).map (fn (pair) = pair.0)
+  mut hover_key = (app.mouse.and_then (fn ((a, b)) = if ((b == hy)) == true then Some a else None)).and_then fn (mx)
     mut cx = mx + hs
-    (g.cols.find (fn (_cp0) = (cx >= _cp0.1) and (cx < ((_cp0.1 + _cp0.2) + 1)))).map (fn (_cp0) = _cp0.0)
-  mut hover_key = _call211
+    (g.cols.find (fn (pair) = (cx >= pair.1) and (cx < ((pair.1 + pair.2) + 1)))).map (fn (pair) = pair.0)
   mut r_header = Line { cells: [(" ", Style.default_val)] }
   mut spans: Array[(String, i64, i64)] = []
   for c in cols
     mut start = r_header.len
     mut sorted = c.key == app.opts.sort_key
-    _ifv212 = do
+    mut arrow = do
       if (sorted and true)
         if app.opts.sort_desc
           "▾"
@@ -1205,110 +1134,93 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
           "▴"
       else
         ""
-    mut arrow = _ifv212
     mut title = "${c.title}$arrow"
-    _ifv213 = do
+    mut bg = do
       if (sorted and true)
         hex theme.HEADER_SORTED
       elif (Some c.key) == hover_key
         hex theme.HEADER_HOVER
       else
         hex theme.HEADER
-    mut bg = _ifv213
     mut s = ((Style.default_val.fg (hex theme.HEADER_TEXT)).bg bg).add_modifier Modifier.BOLD
     if c.chars > 0
       r_header.push (format.pad title c.chars c.right) s
     else
       r_header.push title s
     spans.push (c.key, start, r_header.len)
-  for _for214 in r_header.cells.enumerate.skip (trunc_i64 hs)
-    mut i = _for214.0
-    mut ch = (_for214.1).0
-    mut s = (_for214.1).1
+  for entry in r_header.cells.enumerate.skip (trunc_i64 hs)
+    mut i = entry.0
+    mut ch = (entry.1).0
+    mut s = (entry.1).1
     mut sx = (trunc_u16 i) - hs
     if sx >= r.width
       break
     if ch != "\0"
       ((buf.cell_mut sx hy).set_char ch).set_style s
-  for _for215 in spans
-    mut k = _for215.0
-    mut a = _for215.1
-    mut b = _for215.2
-    _ss216 = trunc_u16 a
-    _ss217 = trunc_u16 b
-    mut (a, b) = (if (_ss216 > hs) == true then (_ss216 - hs) else 0, if (_ss217 > hs) == true then (_ss217 - hs) else 0)
+  for (mut k, mut a, mut b) in spans
+    lhs_val = trunc_u16 a
+    lhs_val_2 = trunc_u16 b
+    mut (a, b) = (if (lhs_val > hs) == true then (lhs_val - hs) else 0, if (lhs_val_2 > hs) == true then (lhs_val_2 - hs) else 0)
     if b > a
-      _ss218 = r.width
-      _mn219 = b - a
-      _mn220 = if (_ss218 > a) == true then (_ss218 - a) else 0
-      g.hits.push (Rect.new a hy (if (_mn219 < _mn220) == true then _mn219 else _mn220) 1, Hit.Header k)
-  for _for221 in g.cols
-    mut k = _for221.0
-    mut x = _for221.1
-    mut w = _for221.2
-    _ss222 = x + w
-    mut gx = if (_ss222 > hs) == true then (_ss222 - hs) else 0
+      lhs_val_3 = r.width
+      min_val = b - a
+      min_val_2 = if (lhs_val_3 > a) == true then (lhs_val_3 - a) else 0
+      g.hits.push (Rect.new a hy (if (min_val < min_val_2) == true then min_val else min_val_2) 1, Hit.Header k)
+  for (mut k, mut x, mut w) in g.cols
+    lhs_val_4 = x + w
+    mut gx = if (lhs_val_4 > hs) == true then (lhs_val_4 - hs) else 0
     if gx < r.width
       g.hits.push (Rect.new gx hy 1 1, Hit.Gap k)
   mut hidden = app.opts.hidden_cols.length
   mut btn = if (hidden > 0) == true then " ⋯ columns ($hidden hidden) " else " ⋯ columns "
   mut bw = trunc_u16 (_ben_utf8_chars btn).length
-  _ss223 = r.width
-  mut bx = if (_ss223 > bw) == true then (_ss223 - bw) else 0
+  lhs_val_5 = r.width
+  mut bx = if (lhs_val_5 > bw) == true then (lhs_val_5 - bw) else 0
   put buf bx hy btn (((Style.default_val.fg (hex theme.HEADER_TEXT)).bg (hex theme.HEADER)).add_modifier Modifier.BOLD) bw
   g.hits.push (Rect.new bx hy bw 1, Hit.Act Act.ColumnMenu)
-  _ifl224 = app.drag
-  mut _ifm225 = false
-  if not _ifm225
-    match _ifl224
-      Some(_vp226) ->
-        match _vp226
-          app.Drag.Column(_, mx) ->
-            _ifm225 = true
-            mut cx = mx + hs
-            mut at = ((g.cols.find (fn (_cp0) = cx < ((_cp0.1 + (_cp0.2 / 2)) + 1))).map (fn (_cp0) = _cp0.1)) ?? g.cmd_x
-            _ss227 = 1
-            _ss228 = if (at > _ss227) == true then (at - _ss227) else 0
-            mut sx = if (_ss228 > hs) == true then (_ss228 - hs) else 0
-            if sx < r.width
-              ((buf.cell_mut sx hy).set_char "▏").set_fg (hex theme.TAG)
-          _ -> ()
-      _ -> ()
+  if let Some(app.Drag.Column(_, mx)) = app.drag
+    mut cx = mx + hs
+    mut at = ((g.cols.find (fn (pair) = cx < ((pair.1 + (pair.2 / 2)) + 1))).map (fn (pair) = pair.1)) ?? g.cmd_x
+    lhs_val_6 = 1
+    lhs_val_7 = if (at > lhs_val_6) == true then (at - lhs_val_6) else 0
+    mut sx = if (lhs_val_7 > hs) == true then (lhs_val_7 - hs) else 0
+    if sx < r.width
+      ((buf.cell_mut sx hy).set_char "▏").set_fg (hex theme.TAG)
   mut full = Rect.new r.x (r.y + 1) r.width (r.height - 1)
-  _tmp233 = fn (row)
+  helper_2 = fn (row)
     mut badge = (row["container"].as_str.map (fn (c) = if (c.is_empty) == true then 0 else ((_ben_utf8_chars c).length + 6))) ?? 0
-    _tmp231 = fn (t)
-      _mn229 = (_ben_utf8_chars t).length
-      _mn230 = command.MAX_ROW_COMMAND + 2
-      if (_mn229 < _mn230) == true then _mn229 else _mn230
-    _call232 = row["cmdText"].as_str.map fn (t)
-      _mn229 = (_ben_utf8_chars t).length
-      _mn230 = command.MAX_ROW_COMMAND + 2
-      if (_mn229 < _mn230) == true then _mn229 else _mn230
-    ((((((trunc_i64 g.cmd_x) + 1) + ((row["prefix"].as_str.map (fn (p) = (_ben_utf8_chars p).length)) ?? 0)) + 2) + badge) + 6) + (_call232 ?? 0)
-  _call234 = app.rows.map fn (row)
+    helper_3 = fn (t)
+      min_val_3 = (_ben_utf8_chars t).length
+      min_val_4 = command.MAX_ROW_COMMAND + 2
+      if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
+    call_res = row["cmdText"].as_str.map fn (t)
+      min_val_3 = (_ben_utf8_chars t).length
+      min_val_4 = command.MAX_ROW_COMMAND + 2
+      if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
+    ((((((trunc_i64 g.cmd_x) + 1) + ((row["prefix"].as_str.map (fn (p) = (_ben_utf8_chars p).length)) ?? 0)) + 2) + badge) + 6) + (call_res ?? 0)
+  call_res_2 = app.rows.map fn (row)
     mut badge = (row["container"].as_str.map (fn (c) = if (c.is_empty) == true then 0 else ((_ben_utf8_chars c).length + 6))) ?? 0
-    _tmp231 = fn (t)
-      _mn229 = (_ben_utf8_chars t).length
-      _mn230 = command.MAX_ROW_COMMAND + 2
-      if (_mn229 < _mn230) == true then _mn229 else _mn230
-    _call232 = row["cmdText"].as_str.map fn (t)
-      _mn229 = (_ben_utf8_chars t).length
-      _mn230 = command.MAX_ROW_COMMAND + 2
-      if (_mn229 < _mn230) == true then _mn229 else _mn230
-    ((((((trunc_i64 g.cmd_x) + 1) + ((row["prefix"].as_str.map (fn (p) = (_ben_utf8_chars p).length)) ?? 0)) + 2) + badge) + 6) + (_call232 ?? 0)
-  mut widest = _call234.max ?? 0
-  _ss235 = full.width
-  _ss236 = 1
-  mut view_w = if (_ss235 > _ss236) == true then (_ss235 - _ss236) else 0
+    helper_3 = fn (t)
+      min_val_3 = (_ben_utf8_chars t).length
+      min_val_4 = command.MAX_ROW_COMMAND + 2
+      if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
+    call_res = row["cmdText"].as_str.map fn (t)
+      min_val_3 = (_ben_utf8_chars t).length
+      min_val_4 = command.MAX_ROW_COMMAND + 2
+      if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
+    ((((((trunc_i64 g.cmd_x) + 1) + ((row["prefix"].as_str.map (fn (p) = (_ben_utf8_chars p).length)) ?? 0)) + 2) + badge) + 6) + (call_res ?? 0)
+  mut widest = call_res_2.max ?? 0
+  lhs_val_8 = full.width
+  lhs_val_9 = 1
+  mut view_w = if (lhs_val_8 > lhs_val_9) == true then (lhs_val_8 - lhs_val_9) else 0
   mut need_h = (widest > (trunc_i64 view_w)) and (full.height > 2)
   mut body = Rect.new full.x full.y view_w (full.height - (trunc_u16 need_h))
-  _ss237 = trunc_i64 view_w
-  app.hmax = if (widest > _ss237) == true then (widest - _ss237) else 0
+  lhs_val_10 = trunc_i64 view_w
+  app.hmax = if (widest > lhs_val_10) == true then (widest - lhs_val_10) else 0
   app.view_w = trunc_i64 view_w
-  _mn238 = app.hscroll
-  _mn239 = app.hmax
-  app.hscroll = if (_mn238 < _mn239) == true then _mn238 else _mn239
+  min_val_5 = app.hscroll
+  min_val_6 = app.hmax
+  app.hscroll = if (min_val_5 < min_val_6) == true then min_val_5 else min_val_6
   g.table = body
   app.page = trunc_i64 body.height
   app.table_y = body.y
@@ -1318,9 +1230,9 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
   mut bar_track = theme.text_a 0.06
   mut bar_thumb = theme.text_a 0.35
   mut track = Rect.new view_w body.y 1 body.height
-  _mx240 = app.rows.length
-  _mx241 = 1
-  mut total = if (_mx240 > _mx241) == true then _mx240 else _mx241
+  max_val = app.rows.length
+  max_val_2 = 1
+  mut total = if (max_val > max_val_2) == true then max_val else max_val_2
   mut (vstart, vlen) = thumb track.height (trunc_i64 body.height) total app.top
   for yy in 0..track.height
     mut on = (yy >= vstart) and (yy < (vstart + vlen))
@@ -1338,9 +1250,7 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
   mut base = Rgb.hex theme.BG
   mut alt = Rgb.hex theme.ALT
   mut view = "${app.view}"
-  for _for242 in (app.top..app.rows.length).enumerate
-    mut vi = _for242.0
-    mut i = _for242.1
+  for (mut vi, mut i) in (app.top..app.rows.length).enumerate
     if vi >= (trunc_i64 body.height)
       break
     mut y = body.y + (trunc_u16 vi)
@@ -1350,7 +1260,7 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
     mut kernel = row["kernel"].as_bool ?? false
     mut container = row["container"].as_str ?? ""
     mut chip = format.container_color container
-    _ifv247 = do
+    mut row_bg: Rgb = do
       if (current and true)
         Rgb.hex theme.HIGHLIGHT
       elif (group and true)
@@ -1361,16 +1271,14 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
           (chip.unwrap).over b 0.06
         else
           b
-    mut row_bg: Rgb = _ifv247
     mut exited = row["exited"].as_bool ?? false
-    _ifv248 = do
+    mut fg = do
       if (current and true)
         hex theme.HIGHLIGHT_TEXT
       elif kernel or exited
         theme.dim
       else
         theme.text
-    mut fg = _ifv248
     mut line = Line { cells: [] }
     mut bgc = theme.c row_bg
     mut tagged = app.tagged.contains (trunc_i32 (row["pid"].as_i64 ?? 0))
@@ -1387,8 +1295,8 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
       line.push (format.pad text c.chars c.right) (st color)
     mut cmd_start = line.len
     line.push (if (chip.is_some and (not group)) == true then "▎" else " ") (st ((chip.map theme.c) ?? fg))
-    _ts249 = row["prefix"].as_str ?? ""
-    mut prefix = "$_ts249"
+    ts_val = row["prefix"].as_str ?? ""
+    mut prefix = "$ts_val"
     if ((view == "containers") and ((row["depth"].as_i64 ?? 0) > 0)) and prefix.is_empty
       prefix = "  "
     line.push prefix (st (if (current) == true then fg else theme.dim))
@@ -1418,21 +1326,15 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
       line.push t (st fg)
     else
       mut spans: Spans = command.spans_from_json row["cmd"]
-      for _for250 in spans
-        mut k = _for250.0
-        mut t = _for250.1
+      for (mut k, mut t) in spans
         line.push t (kind_style k row_bg)
-    _mx251 = line.len
-    _mx252 = (trunc_i64 r.width) + app.hscroll
-    mut bgs: Array[Rgb] = [row_bg; if (_mx251 > _mx252) == true then _mx251 else _mx252]
+    max_val_3 = line.len
+    max_val_4 = (trunc_i64 r.width) + app.hscroll
+    mut bgs: Array[Rgb] = [row_bg; if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4]
     if not current
-      for _for253 in g.cols
-        mut k = _for253.0
-        mut x = _for253.1
-        mut w = _for253.2
+      for (mut k, mut x, mut w) in g.cols
         if app.opts.tint
-          if let Some(_ifb254) = columns.tint k
-            mut tc = _ifb254
+          if let Some(mut tc) = columns.tint k
             mut c = (Rgb.hex tc).over row_bg (columns.tint_opacity k)
             mut bi = trunc_i64 x
             mut b_end = bi + (trunc_i64 w) + 1
@@ -1440,17 +1342,11 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
               if bi >= 0
                 bgs[bi] = c
               bi += 1
-    for _for255 in g.cols
-      mut k = _for255.0
-      mut x = _for255.1
-      mut w = _for255.2
-      _ifl256 = columns.usage_bar row k
-      if (_ifl256.is_some)
-        mut frac = ((_ifl256.unwrap)).0
-        mut color = ((_ifl256.unwrap)).1
-        _mx257 = (trunc_i32 (math_round (frac * ((trunc_i64 w) as f64)))) as i64
-        _mx258 = 1
-        mut cells_n = if (_mx257 > _mx258) == true then _mx257 else _mx258
+    for (mut k, mut x, mut w) in g.cols
+      if let Some((mut frac, mut color)) = columns.usage_bar row k
+        max_val_5 = (trunc_i32 (math_round (frac * ((trunc_i64 w) as f64)))) as i64
+        max_val_6 = 1
+        mut cells_n = if (max_val_5 > max_val_6) == true then max_val_5 else max_val_6
         mut a = if (current) == true then 0.55 else 0.32
         mut bi = trunc_i64 x
         mut b_end = bi + cells_n
@@ -1464,42 +1360,25 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
       mut bg = theme.c ((bgs.get li) ?? row_bg)
       mut cell = buf.cell_mut sx y
       cell.set_bg bg
-      _ifl259 = line.cells.get li
-      if (_ifl259.is_some)
-        mut ch = ((_ifl259.unwrap)).0
-        mut s = ((_ifl259.unwrap)).1
+      if let Some((mut ch, mut s)) = line.cells.get li
         if ch != "\0"
           cell.set_char ch
           cell.set_fg (s.fg ?? fg)
           _ = cell.set_modifier (s.add_modifier | strike)
-          if let Some(_ifb260) = s.bg
-            mut b = _ifb260
+          if let Some(mut b) = s.bg
             cell.set_bg b
     g.hits.push (Rect.new 0 y r.width 1, Hit.Row i)
-    _ifl267 = _row_hit_rect cmd_start (line.len - cmd_start) (trunc_i64 app.hscroll) r.width y
-    if (_ifl267.is_some)
-      mut rr = (_ifl267.unwrap)
+    if let Some(mut rr) = _row_hit_rect cmd_start (line.len - cmd_start) (trunc_i64 app.hscroll) r.width y
       g.hits.push (Rect.new rr.x y (r.width - rr.x) 1, Hit.Command i)
-    for _for268 in cut
-      mut k = _for268.0
-      mut at = _for268.1
-      mut w = _for268.2
-      _ifl272 = _row_hit_rect (trunc_i64 at) (trunc_i64 w) (trunc_i64 app.hscroll) r.width y
-      if (_ifl272.is_some)
-        mut rr = (_ifl272.unwrap)
+    for (mut k, mut at, mut w) in cut
+      if let Some(mut rr) = _row_hit_rect (trunc_i64 at) (trunc_i64 w) (trunc_i64 app.hscroll) r.width y
         g.hits.push (rr, Hit.Cell i k)
-    if let Some(_ifb273) = sigma
-      mut at = _ifb273
-      _ifl277 = _row_hit_rect at (_ben_utf8_chars "×$agg").length (trunc_i64 app.hscroll) r.width y
-      if (_ifl277.is_some)
-        mut rr = (_ifl277.unwrap)
+    if let Some(mut at) = sigma
+      if let Some(mut rr) = _row_hit_rect at (_ben_utf8_chars "×$agg").length (trunc_i64 app.hscroll) r.width y
         g.hits.push (rr, Hit.Total i)
-    if let Some(_ifb278) = exp
-      mut at = _ifb278
+    if let Some(mut at) = exp
       mut r_from = cmd_start + 1
-      _ifl282 = _row_hit_rect r_from ((at + 2) - r_from) (trunc_i64 app.hscroll) r.width y
-      if (_ifl282.is_some)
-        mut rr = (_ifl282.unwrap)
+      if let Some(mut rr) = _row_hit_rect r_from ((at + 2) - r_from) (trunc_i64 app.hscroll) r.width y
         g.hits.push (rr, Hit.Expander i)
 
 ## A scrollbar thumb: (start, length) on a track `len` cells long showing
@@ -1507,45 +1386,41 @@ def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
 pub def thumb len:u16 view:i64 total:i64 pos:i64 -> (u16, u16)
   if (total <= view) or (len == 0)
     return (0, len)
-  _cl283 = trunc_u16 (math_round ((((trunc_i64 view) as f64) / ((trunc_i64 total) as f64)) * ((trunc_i64 len) as f64)))
-  mut l = if (_cl283 < 1) == true then 1 else (if (_cl283 > len) == true then len else _cl283)
+  clamped_in = trunc_u16 (math_round ((((trunc_i64 view) as f64) / ((trunc_i64 total) as f64)) * ((trunc_i64 len) as f64)))
+  mut l = if (clamped_in < 1) == true then 1 else (if (clamped_in > len) == true then len else clamped_in)
   mut max_pos = (trunc_i64 (total - view)) as f64
-  _mn284 = ((trunc_i64 pos) as f64) / max_pos
-  _mn285 = 1.0
-  mut start = trunc_u16 (math_round ((if (_mn284 < _mn285) == true then _mn284 else _mn285) * ((trunc_i64 (len - l)) as f64)))
+  min_val = ((trunc_i64 pos) as f64) / max_pos
+  min_val_2 = 1.0
+  mut start = trunc_u16 (math_round ((if (min_val < min_val_2) == true then min_val else min_val_2) * ((trunc_i64 (len - l)) as f64)))
   (start, l)
 
 ## The scroll position for a thumb dragged to `start`.
 pub def thumb_pos len:u16 thumb_len:u16 view:i64 total:i64 start:i32 -> i64
   if (total <= view) or (len <= thumb_len)
     return 0
-  _mx286 = 0
-  _mn287 = ((trunc_i64 (if (start > _mx286) == true then start else _mx286)) as f64) / ((trunc_i64 (len - thumb_len)) as f64)
-  _mn288 = 1.0
-  mut f = if (_mn287 < _mn288) == true then _mn287 else _mn288
+  max_val = 0
+  min_val = ((trunc_i64 (if (start > max_val) == true then start else max_val)) as f64) / ((trunc_i64 (len - thumb_len)) as f64)
+  min_val_2 = 1.0
+  mut f = if (min_val < min_val_2) == true then min_val else min_val_2
   (trunc_i32 (math_round (f * ((trunc_i64 (total - view)) as f64)))) as i64
 
 def footer inout buf:Buffer inout app:App inout g:Geometry y:u16 w:u16 -> ()
   tint buf 0 y w (hex theme.FOOTER_BG)
   mut x = 0
-  for _for289 in keys.footer Frontend.Terminal app.view
-    mut k = _for289.0
-    mut label = _for289.1
-    mut act = _for289.2
+  for (mut k, mut label, mut act) in keys.footer Frontend.Terminal app.view
     mut kn = put buf x y k (((st theme.text).bg (hex theme.FOOTER_BG)).add_modifier Modifier.BOLD) (if (w > x) == true then (w - x) else 0)
-    _ss290 = x + kn
-    mut ln = put buf (x + kn) y " $label " ((Style.default_val.fg (hex theme.HEADER_TEXT)).bg (hex theme.HEADER)) (if (w > _ss290) == true then (w - _ss290) else 0)
+    lhs_val = x + kn
+    mut ln = put buf (x + kn) y " $label " ((Style.default_val.fg (hex theme.HEADER_TEXT)).bg (hex theme.HEADER)) (if (w > lhs_val) == true then (w - lhs_val) else 0)
     g.hits.push (Rect.new x y (kn + ln) 1, Hit.Footer act)
     x += kn + ln
   mut right = ""
   if app.held
     right += "‖ held · Space resumes   "
-  if let Some(_ifb291) = app.status_text
-    mut s = _ifb291
+  if let Some(mut s) = app.status_text
     right += s
   if not right.is_empty
-    _ss292 = x + 1
-    mut max = trunc_i64 (if (w > _ss292) == true then (w - _ss292) else 0)
+    lhs_val_2 = x + 1
+    mut max = trunc_i64 (if (w > lhs_val_2) == true then (w - lhs_val_2) else 0)
     mut n1 = (_ben_utf8_chars right).length
     mut full = (right.replacen "   " "\n" 1).trim
     mut t: String = if (n1 > max) == true then ((["…"].chain ((_ben_utf8_chars right).skip ((n1 - max) + 1))).string.join "") else right
@@ -1571,78 +1446,69 @@ def boxed inout buf:Buffer r:Rect title:String -> ()
   (buf.cell_mut r.x ((r.y + r.height) - 1)).set_char "╰"
   (buf.cell_mut ((r.x + r.width) - 1) ((r.y + r.height) - 1)).set_char "╯"
   if not title.is_empty
-    _ss293 = r.width
-    _ss294 = 4
-    put buf (r.x + 2) r.y " $title " (((st theme.text).add_modifier Modifier.BOLD).bg (hex "#2a2e32")) (if (_ss293 > _ss294) == true then (_ss293 - _ss294) else 0)
+    lhs_val = r.width
+    lhs_val_2 = 4
+    put buf (r.x + 2) r.y " $title " (((st theme.text).add_modifier Modifier.BOLD).bg (hex "#2a2e32")) (if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0)
 
 def popups inout buf:Buffer inout app:App inout g:Geometry area:Rect -> ()
-  _le295 = app.popup
-  if _le295.is_none
+  let Some(mut p) = app.popup else
     return ()
-  mut p = (_le295.unwrap)
   match p
-    Popup.Menus(stack) ->
-      mut stack = stack
+    Popup.Menus(mut stack) ->
       mut px = 0
       mut py = 0
-      for _for296 in stack.enumerate
-        mut level = _for296.0
-        mut m = _for296.1
-        _tmp299 = fn (i)
-          mut _mr297: Option[bool] = Some false
-          mut _mm298 = false
-          if not _mm298
+      for (mut level, mut m) in stack.enumerate
+        helper = fn (i)
+          mut match_result: Option[bool] = Some false
+          mut matched = false
+          if not matched
             match i
               Item.Sub ->
-                _mm298 = true
-                _mr297 = Some (true)
+                matched = true
+                match_result = Some (true)
               _ -> ()
-          ((_ben_utf8_chars i.label).length + (if (_mr297 ?? false) == true then 3 else 0)) + 2
-        _call300 = m.items.map fn (i)
-          mut _mr297: Option[bool] = Some false
-          mut _mm298 = false
-          if not _mm298
+          ((_ben_utf8_chars i.label).length + (if (match_result ?? false) == true then 3 else 0)) + 2
+        call_res = m.items.map fn (i)
+          mut match_result: Option[bool] = Some false
+          mut matched = false
+          if not matched
             match i
               Item.Sub ->
-                _mm298 = true
-                _mr297 = Some (true)
+                matched = true
+                match_result = Some (true)
               _ -> ()
-          ((_ben_utf8_chars i.label).length + (if (_mr297 ?? false) == true then 3 else 0)) + 2
-        mut w = (trunc_u16 (_call300.max ?? 10)) + 4
+          ((_ben_utf8_chars i.label).length + (if (match_result ?? false) == true then 3 else 0)) + 2
+        mut w = (trunc_u16 (call_res.max ?? 10)) + 4
         mut h = (trunc_u16 m.items.length) + 2
-        _mn301 = area.width
-        mut w = if (w < _mn301) == true then w else _mn301
-        _mn302 = area.height
-        mut h = if (h < _mn302) == true then h else _mn302
-        _ifv306 = do
+        min_val = area.width
+        mut w = if (w < min_val) == true then w else min_val
+        min_val_2 = area.height
+        mut h = if (h < min_val_2) == true then h else min_val_2
+        mut x = do
           if level > 0
             px
           elif m.x == 65535
-            _ss303 = area.width
-            _ss304 = w + 1
-            _tv305 = if (_ss303 > _ss304) == true then (_ss303 - _ss304) else 0
-            _tv305
+            lhs_val = area.width
+            lhs_val_2 = w + 1
+            if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
           elif m.x == (65535 - 1)
             area.width / 3
           else
             m.x
-        mut x = _ifv306
         mut y = if (level > 0) == true then py else m.y
         if (x + w) > area.width
-          _ss307 = area.width
-          x = if (_ss307 > w) == true then (_ss307 - w) else 0
+          lhs_val_3 = area.width
+          x = if (lhs_val_3 > w) == true then (lhs_val_3 - w) else 0
         if (y + h) > area.height
-          _ss308 = area.height
-          y = if (_ss308 > h) == true then (_ss308 - h) else 0
+          lhs_val_4 = area.height
+          y = if (lhs_val_4 > h) == true then (lhs_val_4 - h) else 0
         m.x = x
         m.y = y
         stack[level] = m
         mut r = Rect.new x y w h
         boxed buf r ""
         g.hits.push (r, Hit.Popup)
-        for _for309 in m.items.enumerate
-          mut i = _for309.0
-          mut it = _for309.1
+        for (mut i, mut it) in m.items.enumerate
           mut iy = (y + 1) + (trunc_u16 i)
           if iy >= ((y + h) - 1)
             break
@@ -1653,328 +1519,285 @@ def popups inout buf:Buffer inout app:App inout g:Geometry area:Rect -> ()
             Item.Sep ->
               for xx in (x + 1)..((x + w) - 1)
                 ((buf.cell_mut xx iy).set_char "─").set_fg (theme.text_a 0.2)
-            Item.Title(t) ->
-              mut t = t
+            Item.Title(mut t) ->
               put buf (x + 2) iy t ((st theme.dim).bg bg) (w - 3)
             _ ->
               mut fgc = if (it.selectable) == true then theme.text else theme.dim
               mut label = it.label
-              _so310 = label
-              _dlm311 = "\t"
-              _soi312 = str_index_of _so310 _dlm311
-              mut (text, keys) = (if _soi312 >= 0 then Some (_so310[0:_soi312], _so310[(_soi312 + _dlm311.length):]) else None) ?? (label, "")
+              split_src = label
+              delim = "\t"
+              split_idx = str_index_of split_src delim
+              mut (text, keys) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None) ?? (label, "")
               put buf (x + 2) iy text ((st fgc).bg bg) (w - 4)
               if not keys.is_empty
                 mut kw = trunc_u16 (_ben_utf8_chars keys).length
-                mut _mr313: Option[bool] = Some false
-                mut _mm314 = false
-                if not _mm314
+                mut match_result_2: Option[bool] = Some false
+                mut matched_2 = false
+                if not matched_2
                   match it
                     Item.Sub ->
-                      _mm314 = true
-                      _mr313 = Some (true)
+                      matched_2 = true
+                      match_result_2 = Some (true)
                     _ -> ()
-                put buf ((((x + w) - 2) - kw) - (if (_mr313 ?? false) == true then 2 else 0)) iy keys ((st theme.dim).bg bg) kw
-              mut _mr315: Option[bool] = Some false
-              mut _mm316 = false
-              if not _mm316
+                put buf ((((x + w) - 2) - kw) - (if (match_result_2 ?? false) == true then 2 else 0)) iy keys ((st theme.dim).bg bg) kw
+              mut match_result_3: Option[bool] = Some false
+              mut matched_3 = false
+              if not matched_3
                 match it
                   Item.Sub ->
-                    _mm316 = true
-                    _mr315 = Some (true)
+                    matched_3 = true
+                    match_result_3 = Some (true)
                   _ -> ()
-              if _mr315 ?? false
+              if match_result_3 ?? false
                 put buf ((x + w) - 3) iy "▸" ((st fgc).bg bg) 1
               g.hits.push (Rect.new (x + 1) iy (w - 2) 1, Hit.Menu level i)
         px = (x + w) - 1
         py = (y + 1) + (trunc_u16 m.sel)
       app.popup = Some (Popup.Menus stack)
-    Popup.Help(scroll) ->
-      mut scroll = scroll
+    Popup.Help(mut scroll) ->
       mut text = keys.help_text Frontend.Terminal
       mut lines: Array[String] = str_lines text
-      _mn317 = (trunc_u16 ((lines.map (fn (l) = (_ben_utf8_chars l).length)).max ?? 40)) + 4
-      _mn318 = area.width
-      mut w = if (_mn317 < _mn318) == true then _mn317 else _mn318
-      _mn319 = (trunc_u16 lines.length) + 2
-      _mn320 = area.height
-      mut h = if (_mn319 < _mn320) == true then _mn319 else _mn320
+      min_val_3 = (trunc_u16 ((lines.map (fn (l) = (_ben_utf8_chars l).length)).max ?? 40)) + 4
+      min_val_4 = area.width
+      mut w = if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
+      min_val_5 = (trunc_u16 lines.length) + 2
+      min_val_6 = area.height
+      mut h = if (min_val_5 < min_val_6) == true then min_val_5 else min_val_6
       mut r = Rect.new ((area.width - w) / 2) ((area.height - h) / 2) w h
       boxed buf r "treetop keys"
       g.hits.push (r, Hit.Popup)
-      _ss321 = lines.length
-      _ss322 = (trunc_i64 h) - 2
-      _mn323 = if (_ss321 > _ss322) == true then (_ss321 - _ss322) else 0
-      scroll = if (scroll < _mn323) == true then scroll else _mn323
+      lhs_val_5 = lines.length
+      lhs_val_6 = (trunc_i64 h) - 2
+      min_val_7 = if (lhs_val_5 > lhs_val_6) == true then (lhs_val_5 - lhs_val_6) else 0
+      scroll = if (scroll < min_val_7) == true then scroll else min_val_7
       app.popup = Some (Popup.Help scroll)
-      for _for324 in (lines.skip scroll).enumerate
-        mut i = _for324.0
-        mut l = _for324.1
+      for (mut i, mut l) in (lines.skip scroll).enumerate
         if (trunc_u16 i) >= (h - 2)
           break
         put buf (r.x + 2) ((r.y + 1) + (trunc_u16 i)) l ((st theme.text).bg (hex "#2a2e32")) (w - 4)
-    Popup.Details(d) ->
-      mut d = d
+    Popup.Details(mut d) ->
       details buf d g area
       app.popup = Some (Popup.Details d)
 
 def details inout buf:Buffer inout d:Details inout g:Geometry area:Rect -> ()
-  _ss325 = area.width
-  _ss326 = 8
-  _mn327 = if (_ss325 > _ss326) == true then (_ss325 - _ss326) else 0
-  _mn328 = 120
-  _mn329 = 40
-  _mn330 = area.width
-  _mx331 = if (_mn327 < _mn328) == true then _mn327 else _mn328
-  _mx332 = if (_mn329 < _mn330) == true then _mn329 else _mn330
-  mut w = if (_mx331 > _mx332) == true then _mx331 else _mx332
-  _ss333 = area.height
-  _ss334 = 4
-  _mn335 = if (_ss333 > _ss334) == true then (_ss333 - _ss334) else 0
-  _mn336 = 44
-  _mn337 = 10
-  _mn338 = area.height
-  _mx339 = if (_mn335 < _mn336) == true then _mn335 else _mn336
-  _mx340 = if (_mn337 < _mn338) == true then _mn337 else _mn338
-  mut h = if (_mx339 > _mx340) == true then _mx339 else _mx340
+  lhs_val = area.width
+  lhs_val_2 = 8
+  min_val = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
+  min_val_2 = 120
+  min_val_3 = 40
+  min_val_4 = area.width
+  max_val = if (min_val < min_val_2) == true then min_val else min_val_2
+  max_val_2 = if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
+  mut w = if (max_val > max_val_2) == true then max_val else max_val_2
+  lhs_val_3 = area.height
+  lhs_val_4 = 4
+  min_val_5 = if (lhs_val_3 > lhs_val_4) == true then (lhs_val_3 - lhs_val_4) else 0
+  min_val_6 = 44
+  min_val_7 = 10
+  min_val_8 = area.height
+  max_val_3 = if (min_val_5 < min_val_6) == true then min_val_5 else min_val_6
+  max_val_4 = if (min_val_7 < min_val_8) == true then min_val_7 else min_val_8
+  mut h = if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4
   mut r = Rect.new ((area.width - w) / 2) ((area.height - h) / 2) w h
   mut info = d.info
-  _fmt341 = info["name"].as_str ?? ""
-  boxed buf r "PID ${d.pid} — $_fmt341"
+  formatted = info["name"].as_str ?? ""
+  boxed buf r "PID ${d.pid} — $formatted"
   g.hits.push (r, Hit.Popup)
   mut bg = hex "#2a2e32"
   mut env = info["environ"].as_array
   mut files = info["files"].as_array
   mut tabs = ["Overview", (env.map (fn (e) = "Environment (${e.length})")) ?? "Environment", (files.map (fn (f) = "Open files (${f.length})")) ?? "Open files"]
   mut x = r.x + 2
-  for _for342 in tabs.enumerate
-    mut i = _for342.0
-    mut t = _for342.1
+  for (mut i, mut t) in tabs.enumerate
     mut on = i == d.tab
     mut s = if (on) == true then (((Style.default_val.fg theme.text).bg (theme.over_bg theme.HIGHLIGHT 0.4)).add_modifier Modifier.BOLD) else ((st theme.dim).bg bg)
-    _ss343 = r.width
-    _ss344 = (x - r.x) + 1
-    mut n1 = put buf x (r.y + 1) " $t " s (if (_ss343 > _ss344) == true then (_ss343 - _ss344) else 0)
+    lhs_val_5 = r.width
+    lhs_val_6 = (x - r.x) + 1
+    mut n1 = put buf x (r.y + 1) " $t " s (if (lhs_val_5 > lhs_val_6) == true then (lhs_val_5 - lhs_val_6) else 0)
     g.hits.push (Rect.new x (r.y + 1) n1 1, Hit.DetailsTab i)
     x += n1 + 1
-  _ss345 = r.width
-  _ss346 = 18
-  put buf (r.x + (if (_ss345 > _ss346) == true then (_ss345 - _ss346) else 0)) (r.y + 1) "Esc closes · ←→ tabs" ((st theme.dim).bg bg) 17
+  lhs_val_7 = r.width
+  lhs_val_8 = 18
+  put buf (r.x + (if (lhs_val_7 > lhs_val_8) == true then (lhs_val_7 - lhs_val_8) else 0)) (r.y + 1) "Esc closes · ←→ tabs" ((st theme.dim).bg bg) 17
   mut body = Rect.new (r.x + 2) (r.y + 3) (r.width - 4) (r.height - 4)
   mut lines: Array[Spans] = []
   mut s = fn (t:String) = t
-  _tmp347 = fn (lines:Array[Spans], k:String, v:String)
+  helper = fn (lines:Array[Spans], k:String, v:String)
     lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
     ()
-  mut kv = _tmp347
-  _m348 = d.tab
-  match _m348
+  mut kv = helper
+  match d.tab
     0 ->
       mut cmd = command.pretty (info["command"].as_str ?? "") (info["exe"].as_str ?? "")
-      for _for349 in cmd.enumerate
-        mut i = _for349.0
-        mut l = _for349.1
-        _ifv352 = do
+      for (mut i, mut l) in cmd.enumerate
+        branch_val = do
           if i == 0
-            _fmt351 = "Command"
-            "$_fmt351"
+            formatted_2 = "Command"
+            "$formatted_2"
           else
             " ".string.repeat 18
-        mut v = [(Kind.Dir, _ifv352)]
+        mut v = [(Kind.Dir, branch_val)]
         v.extend l
         lines.push v
-      _ca353 = do
+      arg_val = do
         mut t: String = info["exe"].as_str ?? ""
         t
-      _ca354 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Executable"
-        mut v: String = _ca353
+        mut v: String = arg_val
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca354
-      _ca355 = do
+      arg_val_2 = do
         mut t: String = info["cwd"].as_str ?? ""
         t
-      _ca356 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Working dir"
-        mut v: String = _ca355
+        mut v: String = arg_val_2
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca356
-      _ca357 = do
+      arg_val_3 = do
         mut t: String = info["state"].as_str ?? ""
         t
-      _ca358 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "State"
-        mut v: String = _ca357
+        mut v: String = arg_val_3
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca358
-      _ca359 = do
+      arg_val_4 = do
         mut t: String = info["ppid"].as_str ?? ""
         t
-      _ca360 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Parent PID"
-        mut v: String = _ca359
+        mut v: String = arg_val_4
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca360
-      _ca361 = do
+      arg_val_5 = do
         mut t: String = info["threads"].as_str ?? ""
         t
-      _ca362 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Threads"
-        mut v: String = _ca361
+        mut v: String = arg_val_5
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca362
       mut fds = info["fds"].as_i64 ?? -1
-      _mv366 = do
-        _ms363 = (files, fds)
-        mut _mf364 = false
-        mut _mres365: Option[String] = None
-        if not _mf364
-          if ((_ms363.0.is_some))
-            mut f = (_ms363.0.unwrap)
-            _mf364 = true
-            _mres365 = Some ("${f.length} files")
-        if not _mf364
-          if ((_ms363.0.is_none))
-            mut n1 = _ms363.1
-            if (n1 >= 0)
-              _mf364 = true
-              _mres365 = Some ("$n1 descriptors")
-        if not _mf364
-          _mf364 = true
-          _mres365 = Some ("(needs root)")
-        _mres365.unwrap
-      mut of = _mv366
-      _ca367 = do
+      mut of = match (files, fds)
+        (Some(mut f), _) -> "${f.length} files"
+        (None, mut n1) if n1 >= 0 -> "$n1 descriptors"
+        _ -> "(needs root)"
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Open files"
         mut v: String = of
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca367
-      _ca368 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "UIDs"
         mut v: String = (info["uid"].as_str ?? "").split_whitespace.join "  "
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca368
-      _fmt369 = info["vmPeak"].as_str ?? ""
-      _fmt370 = info["vmSwap"].as_str ?? ""
-      _ca371 = do
+      formatted_3 = info["vmPeak"].as_str ?? ""
+      formatted_4 = info["vmSwap"].as_str ?? ""
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Peak VM / swap"
-        mut v: String = "$_fmt369 / $_fmt370"
+        mut v: String = "$formatted_3 / $formatted_4"
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca371
-      _ifv376 = do
+      branch_val_2 = do
         if info["readBytes"].is_null
           "(needs root)"
         else
-          _fmt374 = bytes (n info["readBytes"])
-          _fmt375 = bytes (n info["writeBytes"])
-          "$_fmt374 / $_fmt375"
-      _ca377 = do
+          formatted_5 = bytes (n info["readBytes"])
+          formatted_6 = bytes (n info["writeBytes"])
+          "$formatted_5 / $formatted_6"
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Disk read / write"
-        mut v: String = _ifv376
+        mut v: String = branch_val_2
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca377
-      _fmt378 = info["ctxtVoluntary"].as_str ?? ""
-      _fmt379 = info["ctxtInvoluntary"].as_str ?? ""
-      _ca380 = do
+      formatted_7 = info["ctxtVoluntary"].as_str ?? ""
+      formatted_8 = info["ctxtInvoluntary"].as_str ?? ""
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Context switches"
-        mut v: String = "$_fmt378 voluntary, $_fmt379 forced"
+        mut v: String = "$formatted_7 voluntary, $formatted_8 forced"
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca380
-      _ca381 = do
+      arg_val_6 = do
         mut t: String = info["cgroup"].as_str ?? ""
         t
-      _ca382 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "cgroup"
-        mut v: String = _ca381
+        mut v: String = arg_val_6
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca382
-      _tmp384 = fn (c)
-        _fmt383 = info["engine"].as_str ?? ""
-        "$c ($_fmt383)"
-      _call385 = info["containerName"].as_str.map fn (c)
-        _fmt383 = info["engine"].as_str ?? ""
-        "$c ($_fmt383)"
-      mut cname = _call385 ?? "—"
-      _ca386 = do
+      helper_2 = fn (c)
+        formatted_9 = info["engine"].as_str ?? ""
+        "$c ($formatted_9)"
+      call_res = info["containerName"].as_str.map fn (c)
+        formatted_9 = info["engine"].as_str ?? ""
+        "$c ($formatted_9)"
+      mut cname = call_res ?? "—"
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Container"
         mut v: String = cname
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca386
-      _ca387 = do
+      arg_val_7 = do
         mut t: String = info["containerImage"].as_str ?? "—"
         t
-      _ca388 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Image"
-        mut v: String = _ca387
+        mut v: String = arg_val_7
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca388
-      _ca389 = do
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "Container ID"
         mut v: String = (info["containerId"].as_str.map (fn (c) = (_ben_arr_take_str (_ben_utf8_chars c) (12 as i64)).string.join "")) ?? "—"
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca389
-      _tmp390 = fn (a)
+      helper_3 = fn (a)
         (a.map (fn (v) = "${format.fixed (n v) 0}%")).join " / "
-      _call391 = info["gpuEngines"].as_array.map fn (a)
+      call_res_2 = info["gpuEngines"].as_array.map fn (a)
         (a.map (fn (v) = "${format.fixed (n v) 0}%")).join " / "
-      mut eng = _call391 ?? ""
+      mut eng = call_res_2 ?? ""
       mut gpus = info["gpus"].as_str ?? ""
-      _ifv396 = do
+      branch_val_3 = do
         if gpus.is_empty
           "—"
         else
-          _fmt394 = bytes (n info["vram"])
-          _fmt395 = bytes (n info["gtt"])
-          "GPU$gpus · VRAM $_fmt394 · GTT $_fmt395 · GFX/CMP/DMA/DEC/ENC $eng"
-      _ca397 = do
+          formatted_10 = bytes (n info["vram"])
+          formatted_11 = bytes (n info["gtt"])
+          "GPU$gpus · VRAM $formatted_10 · GTT $formatted_11 · GFX/CMP/DMA/DEC/ENC $eng"
+      do
         mut lines: Array[Spans] = lines
         mut k: String = "GPU"
-        mut v: String = _ifv396
+        mut v: String = branch_val_3
         lines.push [(Kind.Dir, "$k"), (Kind.Plain, v)]
         ()
-      _ca397
     1 ->
       match env
-        Some(e) ->
-          mut e = e
+        Some(mut e) ->
           mut fy = body.y
           mut fbg = if (d.editing_filter) == true then (theme.over_bg theme.HIGHLIGHT 0.25) else theme.track
           tint buf body.x fy body.width fbg
-          _ifv400 = do
+          mut ft = do
             if d.env_filter.is_empty and (not d.editing_filter)
               "Filter (/)"
             else
-              _fmt399 = if (d.editing_filter) == true then "▏" else ""
-              "${d.env_filter}$_fmt399"
-          mut ft = _ifv400
+              formatted_12 = if (d.editing_filter) == true then "▏" else ""
+              "${d.env_filter}$formatted_12"
           put buf (body.x + 1) fy ft ((st (if (d.env_filter.is_empty) == true then theme.dim else theme.text)).bg fbg) (body.width - 2)
           g.hits.push (Rect.new body.x fy body.width 1, Hit.EnvFilter)
           mut f = d.env_filter.to_lower
@@ -1987,70 +1810,61 @@ def details inout buf:Buffer inout d:Details inout g:Geometry area:Rect -> ()
           needs_root lines
     _ ->
       match files
-        Some(f) ->
-          mut f = f
+        Some(mut f) ->
           for x in f
             mut kind = x["kind"].as_str ?? ""
-            _mv401 = do
-              match kind
-                "socket" -> Kind.Flag
-                "pipe" -> Kind.Value
-                "device" -> Kind.Number
-                "anon" -> Kind.Dir
-                "memfd" -> Kind.Dir
-                _ -> Kind.Prog
-            mut k = _mv401
-            _fmt402 = (x["fd"].as_i64.map (fn (v) = "$v")) ?? ""
-            _ts403 = x["target"].as_str ?? ""
-            lines.push [(Kind.Dir, "$_fmt402  "), (k, "$kind "), (Kind.Plain, "$_ts403")]
+            mut k = match kind
+              "socket" -> Kind.Flag
+              "pipe" -> Kind.Value
+              "device" -> Kind.Number
+              "anon" -> Kind.Dir
+              "memfd" -> Kind.Dir
+              _ -> Kind.Prog
+            formatted_13 = (x["fd"].as_i64.map (fn (v) = "$v")) ?? ""
+            ts_val = x["target"].as_str ?? ""
+            lines.push [(Kind.Dir, "$formatted_13  "), (k, "$kind "), (Kind.Plain, "$ts_val")]
         None ->
           needs_root lines
   mut top = if ((d.tab == 1) and env.is_some) == true then 1 else 0
-  _tmp404 = fn (l)
-    (l.map (fn (_cp0) = (_ben_utf8_chars _cp0.1).length)).sum
-  _call405 = lines.map fn (l)
-    (l.map (fn (_cp0) = (_ben_utf8_chars _cp0.1).length)).sum
-  mut widest = _call405.max ?? 0
-  _ss406 = body.width
-  _ss407 = 1
-  mut lw = if (_ss406 > _ss407) == true then (_ss406 - _ss407) else 0
+  helper_4 = fn (l)
+    (l.map (fn (pair) = (_ben_utf8_chars pair.1).length)).sum
+  call_res_3 = lines.map fn (l)
+    (l.map (fn (pair) = (_ben_utf8_chars pair.1).length)).sum
+  mut widest = call_res_3.max ?? 0
+  lhs_val_9 = body.width
+  lhs_val_10 = 1
+  mut lw = if (lhs_val_9 > lhs_val_10) == true then (lhs_val_9 - lhs_val_10) else 0
   mut need_h = widest > (trunc_i64 lw)
-  _ss408 = body.height
-  _ss409 = top + (trunc_u16 need_h)
-  mut list = Rect.new body.x (body.y + top) lw (if (_ss408 > _ss409) == true then (_ss408 - _ss409) else 0)
+  lhs_val_11 = body.height
+  lhs_val_12 = top + (trunc_u16 need_h)
+  mut list = Rect.new body.x (body.y + top) lw (if (lhs_val_11 > lhs_val_12) == true then (lhs_val_11 - lhs_val_12) else 0)
   mut rows = trunc_i64 list.height
   mut scroll = d.scroll[d.tab]
-  _ss410 = lines.length
-  _mn411 = if (_ss410 > rows) == true then (_ss410 - rows) else 0
-  scroll = if (scroll < _mn411) == true then scroll else _mn411
+  lhs_val_13 = lines.length
+  min_val_9 = if (lhs_val_13 > rows) == true then (lhs_val_13 - rows) else 0
+  scroll = if (scroll < min_val_9) == true then scroll else min_val_9
   mut hs = d.hscroll[d.tab]
-  _ss412 = trunc_i64 lw
-  _mn413 = if (widest > _ss412) == true then (widest - _ss412) else 0
-  hs = if (hs < _mn413) == true then hs else _mn413
+  lhs_val_14 = trunc_i64 lw
+  min_val_10 = if (widest > lhs_val_14) == true then (widest - lhs_val_14) else 0
+  hs = if (hs < min_val_10) == true then hs else min_val_10
   mut (scroll, hs) = (scroll, hs)
   g.dsize = (rows, lines.length, trunc_i64 lw, widest)
   mut panel = Rgb.hex "#2a2e32"
-  for _for414 in (lines.skip scroll).enumerate
-    mut i = _for414.0
-    mut l = _for414.1
+  for (mut i, mut l) in (lines.skip scroll).enumerate
     if i >= rows
       break
     mut y = list.y + (trunc_u16 i)
     mut cells: Array[(String, Style)] = []
-    for _for415 in l
-      mut k = _for415.0
-      mut t = _for415.1
+    for (mut k, mut t) in l
       mut sty = (kind_style k panel).bg bg
       if k == Kind.Plain
         sty = sty.fg theme.text
       cells.extend ((_ben_utf8_chars t).map (fn (c) = (clean c, sty)))
     mut shown: Array[(String, Style)] = (cells.skip hs).take (trunc_i64 lw)
     mut xx = list.x
-    for _for416 in shown
-      mut c = _for416.0
-      mut sty = _for416.1
+    for (mut c, mut sty) in shown
       xx += put buf xx y c sty 1
-    if l.first.is_some_and (fn (_cp0) = _cp0.1 == "[ Read as root… ]")
+    if l.first.is_some_and (fn (pair) = pair.1 == "[ Read as root… ]")
       if d.waiting_root
         put buf list.x y "[ Waiting for authorization… ]" ((st theme.dim).bg bg) 30
       g.hits.push (Rect.new list.x y 30 1, Hit.DetailsRoot)
@@ -2096,16 +1910,11 @@ def wrap text:String w:i64 -> Array[String]
 def tooltip inout buf:Buffer app:App g:Geometry area:Rect -> ()
   if app.popup.is_some or app.drag.is_some
     return ()
-  _le417 = app.mouse
-  if _le417.is_none
+  let Some((mut mx, mut my)) = app.mouse else
     return ()
-  mut mx = ((_le417.unwrap)).0
-  mut my = ((_le417.unwrap)).1
   mut since = (os_monotonic_ms ()) - app.mouse_moved
-  _le418 = g.at mx my
-  if _le418.is_none
+  let Some(mut hit) = g.at mx my else
     return ()
-  mut hit = (_le418.unwrap)
   mut tip_hit: Option[Hit] = None
   for _hp in g.hits.rev
     r_hit = _hp.0
@@ -2123,10 +1932,8 @@ def tooltip inout buf:Buffer app:App g:Geometry area:Rect -> ()
       if is_tip
         tip_hit = Some _hp.1
         break
-  _le422 = tip_hit.r_or (Some hit)
-  if _le422.is_none
+  let Some(mut h) = tip_hit.r_or (Some hit) else
     return ()
-  mut h = (_le422.unwrap)
   match h
     Hit.Command(i) ->
       if not ((app.rows.get i).is_none_or (fn (r) = r["group"].as_bool == (Some true)))
@@ -2134,57 +1941,51 @@ def tooltip inout buf:Buffer app:App g:Geometry area:Rect -> ()
       return ()
     _ -> ()
   mut empty_tip: Array[(String, Style)] = []
-  _mv423 = do
-    match h
-      Hit.Tip(t) ->
-        mut t = t
-        (600, (wrap t 60).map (fn (l) = (l, st theme.text)))
-      Hit.Header(k) ->
-        mut k = k
-        mut c = (columns.COLUMNS.find (fn (c) = c.key == k)).unwrap
-        mut v = [("${c.title}", (st theme.text).add_modifier Modifier.BOLD)]
-        v.extend ((wrap c.tip 60).map (fn (l) = (l, st theme.text)))
-        v.push ("", st theme.text)
-        v.push ("Click to sort, drag to move, right-click to choose columns.", st theme.dim)
-        (600, v)
-      Hit.Gap(_) -> (600, [("Drag to resize · double-click to fit all columns", st theme.text)])
-      Hit.Expander(_) -> (600, [("Collapse/Expand · Shift+click: everything below · keys: +/− ←/→, Ctrl+→/← everything below", st theme.text)])
-      Hit.Total(i) ->
-        mut i = i
-        mut n1 = ((app.rows.get i).and_then (fn (r) = r["aggCount"].as_i64)) ?? 0
-        (500, (wrap "×$n1: the values on this folded row are totals for $n1 processes (it and everything below it). Expand it to see each one." 60).map (fn (l) = (l, st theme.text)))
-      Hit.Cell(i, k) ->
-        mut i = i
-        mut k = k
-        mut c = (columns.COLUMNS.find (fn (c) = c.key == k)).unwrap
-        mut text = ((app.rows.get i).map (fn (r) = columns.cell_text r k)) ?? ""
-        (400, [("${c.title}: $text", st theme.text)])
-      _ -> (0, empty_tip)
-  mut (delay, lines) = _mv423
+  match_val = match h
+    Hit.Tip(mut t) ->
+      (600, (wrap t 60).map (fn (l) = (l, st theme.text)))
+    Hit.Header(mut k) ->
+      mut c = (columns.COLUMNS.find (fn (c) = c.key == k)).unwrap
+      mut v = [("${c.title}", (st theme.text).add_modifier Modifier.BOLD)]
+      v.extend ((wrap c.tip 60).map (fn (l) = (l, st theme.text)))
+      v.push ("", st theme.text)
+      v.push ("Click to sort, drag to move, right-click to choose columns.", st theme.dim)
+      (600, v)
+    Hit.Gap(_) -> (600, [("Drag to resize · double-click to fit all columns", st theme.text)])
+    Hit.Expander(_) -> (600, [("Collapse/Expand · Shift+click: everything below · keys: +/− ←/→, Ctrl+→/← everything below", st theme.text)])
+    Hit.Total(mut i) ->
+      mut n1 = ((app.rows.get i).and_then (fn (r) = r["aggCount"].as_i64)) ?? 0
+      (500, (wrap "×$n1: the values on this folded row are totals for $n1 processes (it and everything below it). Expand it to see each one." 60).map (fn (l) = (l, st theme.text)))
+    Hit.Cell(mut i, mut k) ->
+      mut c = (columns.COLUMNS.find (fn (c) = c.key == k)).unwrap
+      mut text = ((app.rows.get i).map (fn (r) = columns.cell_text r k)) ?? ""
+      (400, [("${c.title}: $text", st theme.text)])
+    _ -> (0, empty_tip)
+  mut (delay, lines) = match_val
   if lines.is_empty or (since < delay)
     return ()
   draw_tip_box buf lines mx my area
 
 def draw_tip_box inout buf:Buffer lines:Array[(String, Style)] mx:u16 my:u16 area:Rect -> ()
-  _mn424 = (trunc_u16 ((lines.map (fn (_cp0) = (_ben_utf8_chars _cp0.0).length)).max ?? 0)) + 4
-  _mn425 = area.width
-  mut w = if (_mn424 < _mn425) == true then _mn424 else _mn425
-  _mn426 = (trunc_u16 lines.length) + 2
-  _mn427 = area.height
-  mut h = if (_mn426 < _mn427) == true then _mn426 else _mn427
+  min_val = (trunc_u16 ((lines.map (fn (pair) = (_ben_utf8_chars pair.0).length)).max ?? 0)) + 4
+  min_val_2 = area.width
+  mut w = if (min_val < min_val_2) == true then min_val else min_val_2
+  min_val_3 = (trunc_u16 lines.length) + 2
+  min_val_4 = area.height
+  mut h = if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
   mut x = mx + 2
   mut y = my + 1
   if (x + w) > area.width
-    _ss428 = area.width
-    x = if (_ss428 > w) == true then (_ss428 - w) else 0
+    lhs_val = area.width
+    x = trunc_u16 (if (lhs_val > w) == true then (lhs_val - w) else 0)
   if (y + h) > area.height
     y = if (my > h) == true then (my - h) else 0
   mut r = Rect.new x y w h
   boxed buf r ""
-  for _for429 in lines.enumerate
-    mut i = _for429.0
-    mut l = (_for429.1).0
-    mut s = (_for429.1).1
+  for entry in lines.enumerate
+    mut i = entry.0
+    mut l = (entry.1).0
+    mut s = (entry.1).1
     if (trunc_u16 i) >= (h - 2)
       break
     put buf (x + 2) ((y + 1) + (trunc_u16 i)) l (s.bg (hex "#2a2e32")) (w - 4)
@@ -2194,42 +1995,37 @@ def draw_command_tip inout buf:Buffer app:App i:i64 mx:u16 my:u16 area:Rect sinc
     return ()
   mut r = app.rows[i]
   mut lines = command.pretty (r["command"].as_str ?? "") (r["exe"].as_str ?? "")
-  _fmt430 = r["pid"]
-  _fmt431 = r["user"].as_str ?? ""
-  mut who = "PID $_fmt430 · $_fmt431"
-  if let Some(_ifb432) = r["container"].as_str.filter (fn (c) = (not c.is_empty) and (c != "Host"))
-    mut c = _ifb432
+  formatted = r["pid"]
+  formatted_2 = r["user"].as_str ?? ""
+  mut who = "PID $formatted · $formatted_2"
+  if let Some(mut c) = r["container"].as_str.filter (fn (c) = (not c.is_empty) and (c != "Host"))
     who += " · ⬢ $c"
-  _mx433 = (lines.map (fn (l) = (_ben_utf8_chars (command.text l)).length)).max ?? 0
-  _mx434 = (_ben_utf8_chars who).length
-  mut maxw = if (_mx433 > _mx434) == true then _mx433 else _mx434
-  _mn435 = (trunc_u16 maxw) + 4
-  _mn436 = area.width
-  mut w = if (_mn435 < _mn436) == true then _mn435 else _mn436
-  _mn437 = (trunc_u16 lines.length) + 4
-  _mn438 = area.height
-  mut h = if (_mn437 < _mn438) == true then _mn437 else _mn438
+  max_val = (lines.map (fn (l) = (_ben_utf8_chars (command.text l)).length)).max ?? 0
+  max_val_2 = (_ben_utf8_chars who).length
+  mut maxw = if (max_val > max_val_2) == true then max_val else max_val_2
+  min_val = (trunc_u16 maxw) + 4
+  min_val_2 = area.width
+  mut w = if (min_val < min_val_2) == true then min_val else min_val_2
+  min_val_3 = (trunc_u16 lines.length) + 4
+  min_val_4 = area.height
+  mut h = if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
   mut x = mx + 2
   mut y = my + 1
   if (x + w) > area.width
-    _ss439 = area.width
-    x = if (_ss439 > w) == true then (_ss439 - w) else 0
+    lhs_val = area.width
+    x = trunc_u16 (if (lhs_val > w) == true then (lhs_val - w) else 0)
   if (y + h) > area.height
     y = if (my > h) == true then (my - h) else 0
   mut rr = Rect.new x y w h
   boxed buf rr ""
   mut panel = Rgb.hex "#2a2e32"
-  for _for440 in lines.enumerate
-    mut li = _for440.0
-    mut l = _for440.1
+  for (mut li, mut l) in lines.enumerate
     if (trunc_u16 li) >= (h - 4)
       break
     mut xx = x + 2
-    for _for441 in l
-      mut k = _for441.0
-      mut t = _for441.1
-      _ss442 = (x + w) - 2
-      xx += put buf xx ((y + 1) + (trunc_u16 li)) t ((kind_style k panel).bg (hex "#2a2e32")) (if (_ss442 > xx) == true then (_ss442 - xx) else 0)
+    for (mut k, mut t) in l
+      lhs_val_2 = (x + w) - 2
+      xx += put buf xx ((y + 1) + (trunc_u16 li)) t ((kind_style k panel).bg (hex "#2a2e32")) (if (lhs_val_2 > xx) == true then (lhs_val_2 - xx) else 0)
   put buf (x + 2) ((y + h) - 2) who ((st theme.dim).bg (hex "#2a2e32")) (w - 4)
 
 def fixture -> json.Json
@@ -2239,26 +2035,25 @@ def fixture -> json.Json
 
 def render inout app:App -> String
   mut t = (Terminal.new (TestBackend.new 160 40)).unwrap
-  _tmp443 = fn (inout f)
+  helper = fn (inout f)
     draw f app
     ()
-  _call444 = t.draw fn (inout f)
+  call_res = t.draw fn (inout f)
     draw f app
     ()
-  _call444.unwrap
+  call_res.unwrap
   mut buf = t.backend.buffer
-  _tmp445 = fn (y)
+  helper_2 = fn (y)
     (((0..160).map (fn (x) = "${(buf.cell_mut x y).symbol}")).string.join "") + "\n"
-  _call446 = (0..40).map fn (y)
+  (0..40).map fn (y)
     (((0..160).map (fn (x) = "${(buf.cell_mut x y).symbol}")).string.join "") + "\n"
-  _call446
 
 @test
 def test_draws_the_main_screen_menus_and_details -> ()
   mut dir = env.temp_dir.join "treetop-tui-test-${process.id}"
   env.set_var "XDG_CONFIG_HOME" dir
-  _ch447 = make_chan[Msg] 8
-  mut (tx, _rx) = (_ch447, _ch447)
+  chan = make_chan[Msg] 8
+  mut (tx, _rx) = (chan, chan)
   mut app = App.new Engine.new tx
   app.on_msg (Msg.Update fixture)
   mut s = render app
@@ -2274,23 +2069,7 @@ def test_draws_the_main_screen_menus_and_details -> ()
   app.set_view "gpu"
   mut s = render app
   assert ((s.contains "Shader clock") and (s.contains "Compute"))
-  _ms448 = app.popup
-  mut _mr449: Option[bool] = Some false
-  mut _mm450 = false
-  if not _mm450
-    if (_ms448.is_none)
-      _mm450 = true
-      _mr449 = Some (true)
-  if not _mm450
-    match _ms448
-      Some(_vp451) ->
-        match _vp451
-          Popup.Help(_) ->
-            _mm450 = true
-            _mr449 = Some (true)
-          _ -> ()
-      _ -> ()
-  assert (_mr449 ?? false)
+  assert (app.popup is None | Some(Popup.Help(_)))
   fs.remove_dir_all dir
 
 test "draws_the_main_screen_menus_and_details"

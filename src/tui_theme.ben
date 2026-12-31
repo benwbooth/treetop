@@ -6,13 +6,13 @@ from format import Rgb
 
 static mut TRUECOLOR: Option[bool] = None
 pub def truecolor -> bool
-  _tmp0 = fn ()
+  helper = fn ()
     mut ct = ((env.get "COLORTERM") ?? "").to_lower
     ((((ct.contains "truecolor") or (ct.contains "24bit")) or ((env.get "TERM").is_ok_and (fn (t) = (t.contains "direct") or (t == "xterm-kitty")))) or (env.get "KONSOLE_VERSION").is_some) or (env.get "WT_SESSION").is_some
-  _blk1 = do
+  block_val = do
     mut ct = ((env.get "COLORTERM") ?? "").to_lower
     ((((ct.contains "truecolor") or (ct.contains "24bit")) or ((env.get "TERM").is_ok_and (fn (t) = (t.contains "direct") or (t == "xterm-kitty")))) or (env.get "KONSOLE_VERSION").is_some) or (env.get "WT_SESSION").is_some
-  TRUECOLOR ?? _blk1
+  TRUECOLOR ?? block_val
 
 ## An RGB colour as the terminal can show it.
 pub def c rgb:Rgb -> Color
@@ -26,14 +26,14 @@ pub def hex s:String -> Color
   c (Rgb.hex s)
 
 def nearest256 r:u8 g:u8 b:u8 -> u8
-  _tmp2 = fn (v:u8)
+  helper = fn (v:u8)
     if v < 48
       0
     elif v < 115
       1
     else
       (v - 35) / 40
-  _ca3 = do
+  arg_val = do
     mut v: u8 = r
     if v < 48
       0
@@ -41,7 +41,7 @@ def nearest256 r:u8 g:u8 b:u8 -> u8
       1
     else
       (v - 35) / 40
-  _ca4 = do
+  arg_val_2 = do
     mut v: u8 = g
     if v < 48
       0
@@ -49,7 +49,7 @@ def nearest256 r:u8 g:u8 b:u8 -> u8
       1
     else
       (v - 35) / 40
-  _ca5 = do
+  arg_val_3 = do
     mut v: u8 = b
     if v < 48
       0
@@ -57,31 +57,31 @@ def nearest256 r:u8 g:u8 b:u8 -> u8
       1
     else
       (v - 35) / 40
-  mut (qr, qg, qb) = (_ca3, _ca4, _ca5)
-  _ca6 = do
+  mut (qr, qg, qb) = (arg_val, arg_val_2, arg_val_3)
+  arg_val_4 = do
     mut i: u8 = trunc_u8 qr
     if (i == 0) == true then 0 else (55 + ((trunc_i32 i) * 40))
-  _ca7 = do
+  arg_val_5 = do
     mut i: u8 = trunc_u8 qg
     if (i == 0) == true then 0 else (55 + ((trunc_i32 i) * 40))
-  _ca8 = do
+  arg_val_6 = do
     mut i: u8 = trunc_u8 qb
     if (i == 0) == true then 0 else (55 + ((trunc_i32 i) * 40))
-  mut cube = (_ca6, _ca7, _ca8)
+  mut cube = (arg_val_4, arg_val_5, arg_val_6)
   mut avg = (((trunc_i32 r) + (trunc_i32 g)) + (trunc_i32 b)) / 3
-  _mx9 = avg - 8
-  _mx10 = 0
-  _mn11 = (if (_mx9 > _mx10) == true then _mx9 else _mx10) / 10
-  _mn12 = 23
-  mut gi = if (_mn11 < _mn12) == true then _mn11 else _mn12
+  max_val = avg - 8
+  max_val_2 = 0
+  min_val = (if (max_val > max_val_2) == true then max_val else max_val_2) / 10
+  min_val_2 = 23
+  mut gi = if (min_val < min_val_2) == true then min_val else min_val_2
   mut grey = 8 + (gi * 10)
-  _ca13 = do
+  arg_val_7 = do
     mut a: (i32, i32, i32) = (grey, grey, grey)
     (((a.0 - (trunc_i32 r)).pow 2) + ((a.1 - (trunc_i32 g)).pow 2)) + ((a.2 - (trunc_i32 b)).pow 2)
-  _ca14 = do
+  arg_val_8 = do
     mut a: (i32, i32, i32) = cube
     (((a.0 - (trunc_i32 r)).pow 2) + ((a.1 - (trunc_i32 g)).pow 2)) + ((a.2 - (trunc_i32 b)).pow 2)
-  if _ca13 < _ca14
+  if arg_val_7 < arg_val_8
     232 + (trunc_u8 gi)
   else
     ((16 + (36 * qr)) + (6 * qg)) + qb

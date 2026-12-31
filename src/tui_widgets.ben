@@ -81,115 +81,104 @@ pub def sparkline inout buf:Buffer r:Rect series:Array[(Array[f64], Color)] max:
   if (r.width == 0) or (r.height == 0)
     return ()
   mut n = trunc_i64 r.width
-  _tmp1 = fn (v:Array[f64])
-    _ss0 = v.length
-    mut s = v[if (_ss0 > n) == true then (_ss0 - n) else 0:]
+  helper = fn (v:Array[f64])
+    lhs_val = v.length
+    mut s = v[if (lhs_val > n) == true then (lhs_val - n) else 0:]
     mut out = [0.0 / 0.0; n - s.length]
     out.extend_from_slice s
     out
-  _tmp2 = fn (v:Array[f64])
+  helper_2 = fn (v:Array[f64])
     (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
   if mirror and (series.length >= 2)
-    _ca4 = do
+    mut a = do
       mut v: Array[f64] = series[0].0
-      _ss3 = v.length
-      mut s = v[if (_ss3 > n) == true then (_ss3 - n) else 0:]
+      lhs_val_2 = v.length
+      mut s = v[if (lhs_val_2 > n) == true then (lhs_val_2 - n) else 0:]
       mut out = [0.0 / 0.0; n - s.length]
       out.extend_from_slice s
       out
-    mut a = _ca4
-    _ca6 = do
+    mut b = do
       mut v: Array[f64] = series[1].0
-      _ss5 = v.length
-      mut s = v[if (_ss5 > n) == true then (_ss5 - n) else 0:]
+      lhs_val_3 = v.length
+      mut s = v[if (lhs_val_3 > n) == true then (lhs_val_3 - n) else 0:]
       mut out = [0.0 / 0.0; n - s.length]
       out.extend_from_slice s
       out
-    mut b = _ca6
-    _tmp11 = fn ()
-      _ca7 = do
+    helper_3 = fn ()
+      arg_val = do
         mut v: Array[f64] = a
         (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
-      _ca8 = do
+      arg_val_2 = do
         mut v: Array[f64] = b
         (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
-      _mx9 = (if (_ca7 > _ca8) == true then _ca7 else _ca8) * 1.15
-      _mx10 = 1.0
-      if (_mx9 > _mx10) == true then _mx9 else _mx10
-    _ca12 = do
+      max_val = (if (arg_val > arg_val_2) == true then arg_val else arg_val_2) * 1.15
+      max_val_2 = 1.0
+      if (max_val > max_val_2) == true then max_val else max_val_2
+    arg_val_3 = do
       mut v: Array[f64] = a
       (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
-    _ca13 = do
+    arg_val_4 = do
       mut v: Array[f64] = b
       (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
-    _mx14 = (if (_ca12 > _ca13) == true then _ca12 else _ca13) * 1.15
-    _mx15 = 1.0
-    mut m = max ?? (if (_mx14 > _mx15) == true then _mx14 else _mx15)
+    max_val_3 = (if (arg_val_3 > arg_val_4) == true then arg_val_3 else arg_val_4) * 1.15
+    max_val_4 = 1.0
+    mut m = max ?? (if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4)
     mut up_rows = r.height.div_ceil 2
     mut down_rows = r.height - up_rows
-    mut _su16 = r
-    _su16.height = up_rows
-    bars buf _su16 [(a, series[0].1)] m
+    mut updated = r
+    updated.height = up_rows
+    bars buf updated [(a, series[0].1)] m
     if down_rows > 0
-      mut _su17 = r
-      _su17.y = r.y + up_rows
-      _su17.height = down_rows
-      hang buf _su17 b m series[1].1
+      mut updated_2 = r
+      updated_2.y = r.y + up_rows
+      updated_2.height = down_rows
+      hang buf updated_2 b m series[1].1
     return ()
-  _tmp20 = fn (_cp0)
-    mut v = _cp0.0
-    mut c = _cp0.1
-    _ca19 = do
+  helper_4 = fn ((mut v, mut c))
+    arg_val_5 = do
       mut v: Array[f64] = v
-      _ss18 = v.length
-      mut s = v[if (_ss18 > n) == true then (_ss18 - n) else 0:]
+      lhs_val_4 = v.length
+      mut s = v[if (lhs_val_4 > n) == true then (lhs_val_4 - n) else 0:]
       mut out = [0.0 / 0.0; n - s.length]
       out.extend_from_slice s
       out
-    (_ca19, c)
-  _call21 = series.map fn (_cp0)
-    mut v = _cp0.0
-    mut c = _cp0.1
-    _ca19 = do
+    (arg_val_5, c)
+  mut cols: Array[(Array[f64], Color)] = series.map fn ((mut v, mut c))
+    arg_val_5 = do
       mut v: Array[f64] = v
-      _ss18 = v.length
-      mut s = v[if (_ss18 > n) == true then (_ss18 - n) else 0:]
+      lhs_val_4 = v.length
+      mut s = v[if (lhs_val_4 > n) == true then (lhs_val_4 - n) else 0:]
       mut out = [0.0 / 0.0; n - s.length]
       out.extend_from_slice s
       out
-    (_ca19, c)
-  mut cols: Array[(Array[f64], Color)] = _call21
-  _tmp27 = fn ()
-    _tmp23 = fn (_cp0)
-      mut v = _cp0.0
-      _ca22 = do
+    (arg_val_5, c)
+  helper_5 = fn ()
+    helper_6 = fn (pair)
+      mut v = pair.0
+      do
         mut v: Array[f64] = v
         (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
-      _ca22
-    _call24 = cols.map fn (_cp0)
-      mut v = _cp0.0
-      _ca22 = do
+    call_res = cols.map fn (pair)
+      mut v = pair.0
+      do
         mut v: Array[f64] = v
         (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
-      _ca22
-    _mx25 = (_call24.fold 0.0 f64.max) * 1.15
-    _mx26 = 1.0
-    if (_mx25 > _mx26) == true then _mx25 else _mx26
-  _tmp29 = fn (_cp0)
-    mut v = _cp0.0
-    _ca28 = do
+    max_val_5 = (call_res.fold 0.0 f64.max) * 1.15
+    max_val_6 = 1.0
+    if (max_val_5 > max_val_6) == true then max_val_5 else max_val_6
+  helper_7 = fn (pair)
+    mut v = pair.0
+    do
       mut v: Array[f64] = v
       (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
-    _ca28
-  _call30 = cols.map fn (_cp0)
-    mut v = _cp0.0
-    _ca28 = do
+  call_res_2 = cols.map fn (pair)
+    mut v = pair.0
+    do
       mut v: Array[f64] = v
       (v.filter (fn (x) = (x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))).fold 0.0 f64.max
-    _ca28
-  _mx31 = (_call30.fold 0.0 f64.max) * 1.15
-  _mx32 = 1.0
-  mut m = max ?? (if (_mx31 > _mx32) == true then _mx31 else _mx32)
+  max_val_7 = (call_res_2.fold 0.0 f64.max) * 1.15
+  max_val_8 = 1.0
+  mut m = max ?? (if (max_val_7 > max_val_8) == true then max_val_7 else max_val_8)
   bars buf r cols m
 
 const EIGHTHS: Array[String] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
@@ -197,47 +186,39 @@ const EIGHTHS: Array[String] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "
 def bars inout buf:Buffer r:Rect series:Array[(Array[f64], Color)] max:f64 -> ()
   mut rows = trunc_i64 r.height
   for cx in 0..(trunc_i64 r.width)
-    _tmp35 = fn (_cp0)
-      mut v = _cp0.0
-      mut c = _cp0.1
+    helper = fn ((mut v, mut c))
       mut x = (v.get cx) ?? (0.0 / 0.0)
       if (not ((x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))) or (x <= 0.0)
         return None
-      _cl33 = x / max
-      mut h = (trunc_i32 (math_round ((if (_cl33 < 0.0) == true then 0.0 else (if (_cl33 > 1.0) == true then 1.0 else _cl33)) * ((trunc_i64 (rows * 8)) as f64)))) as i64
-      _mx34 = 1
-      Some (if (h > _mx34) == true then h else _mx34, c)
-    _call36 = series.filter_map fn (_cp0)
-      mut v = _cp0.0
-      mut c = _cp0.1
+      clamped_in = x / max
+      mut h = (trunc_i32 (math_round ((if (clamped_in < 0.0) == true then 0.0 else (if (clamped_in > 1.0) == true then 1.0 else clamped_in)) * ((trunc_i64 (rows * 8)) as f64)))) as i64
+      max_val = 1
+      Some (if (h > max_val) == true then h else max_val, c)
+    mut hs: Array[(i64, Color)] = series.filter_map fn ((mut v, mut c))
       mut x = (v.get cx) ?? (0.0 / 0.0)
       if (not ((x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))) or (x <= 0.0)
         return None
-      _cl33 = x / max
-      mut h = (trunc_i32 (math_round ((if (_cl33 < 0.0) == true then 0.0 else (if (_cl33 > 1.0) == true then 1.0 else _cl33)) * ((trunc_i64 (rows * 8)) as f64)))) as i64
-      _mx34 = 1
-      Some (if (h > _mx34) == true then h else _mx34, c)
-    mut hs: Array[(i64, Color)] = _call36
+      clamped_in = x / max
+      mut h = (trunc_i32 (math_round ((if (clamped_in < 0.0) == true then 0.0 else (if (clamped_in > 1.0) == true then 1.0 else clamped_in)) * ((trunc_i64 (rows * 8)) as f64)))) as i64
+      max_val = 1
+      Some (if (h > max_val) == true then h else max_val, c)
     hs.sort_by (fn (a, b) = if (b.0 < a.0) == true then -1 else (if (b.0 > a.0) == true then 1 else 0))
     mut x = r.x + (trunc_u16 cx)
     mut under: Array[Option[Color]] = [None; rows]
-    for _for37 in hs
-      mut h = _for37.0
-      mut color = _for37.1
+    for (mut h, mut color) in hs
       for row in 0..rows
         mut from_bottom = (rows - 1) - row
-        _ss38 = from_bottom * 8
-        _mn39 = if (h > _ss38) == true then (h - _ss38) else 0
-        _mn40 = 8
-        mut fill = if (_mn39 < _mn40) == true then _mn39 else _mn40
+        lhs_val = from_bottom * 8
+        min_val = if (h > lhs_val) == true then (h - lhs_val) else 0
+        min_val_2 = 8
+        mut fill = if (min_val < min_val_2) == true then min_val else min_val_2
         if fill == 0
           continue
         mut cell = buf.cell_mut x (r.y + (trunc_u16 row))
         cell.set_char EIGHTHS[fill]
         cell.set_fg color
         if fill < 8
-          if let Some(_ifb41) = under[row]
-            mut b = _ifb41
+          if let Some(mut b) = under[row]
             cell.set_bg b
         else
           under[row] = Some color
@@ -245,20 +226,18 @@ def bars inout buf:Buffer r:Rect series:Array[(Array[f64], Color)] max:f64 -> ()
 ## Bars hanging down from the top of `r`, in half blocks.
 def hang inout buf:Buffer r:Rect v:Array[f64] max:f64 color:Color -> ()
   mut rows = trunc_i64 r.height
-  for _for42 in v.enumerate.take (trunc_i64 r.width)
-    mut cx = _for42.0
-    mut x = _for42.1
+  for (mut cx, mut x) in v.enumerate.take (trunc_i64 r.width)
     if (not ((x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308))) or (x <= 0.0)
       continue
-    _cl43 = x / max
-    _mx44 = (trunc_i32 (math_round ((if (_cl43 < 0.0) == true then 0.0 else (if (_cl43 > 1.0) == true then 1.0 else _cl43)) * ((trunc_i64 (rows * 2)) as f64)))) as i64
-    _mx45 = 1
-    mut h = if (_mx44 > _mx45) == true then _mx44 else _mx45
+    clamped_in = x / max
+    max_val = (trunc_i32 (math_round ((if (clamped_in < 0.0) == true then 0.0 else (if (clamped_in > 1.0) == true then 1.0 else clamped_in)) * ((trunc_i64 (rows * 2)) as f64)))) as i64
+    max_val_2 = 1
+    mut h = if (max_val > max_val_2) == true then max_val else max_val_2
     for row in 0..rows
-      _ss46 = row * 2
-      _mn47 = if (h > _ss46) == true then (h - _ss46) else 0
-      _mn48 = 2
-      mut fill = if (_mn47 < _mn48) == true then _mn47 else _mn48
+      lhs_val = row * 2
+      min_val = if (h > lhs_val) == true then (h - lhs_val) else 0
+      min_val_2 = 2
+      mut fill = if (min_val < min_val_2) == true then min_val else min_val_2
       if fill == 0
         break
       mut cell = buf.cell_mut (r.x + (trunc_u16 cx)) (r.y + (trunc_u16 row))
@@ -275,22 +254,18 @@ pub def meter inout buf:Buffer x:u16 y:u16 w:u16 label:String label_w:u16 segs:A
     return ()
   tint buf bx y bw theme.track
   mut acc = 0.0
-  for _for49 in segs
-    mut v = _for49.0
-    mut color = _for49.1
-    _cl50 = (acc / max) * ((trunc_i64 bw) as f64)
-    mut start = if (_cl50 < 0.0) == true then 0.0 else (if (_cl50 > ((trunc_i64 bw) as f64)) == true then ((trunc_i64 bw) as f64) else _cl50)
-    _mx51 = 0.0
-    acc += if (v > _mx51) == true then v else _mx51
-    _cl52 = (acc / max) * ((trunc_i64 bw) as f64)
-    mut r_end = if (_cl52 < 0.0) == true then 0.0 else (if (_cl52 > ((trunc_i64 bw) as f64)) == true then ((trunc_i64 bw) as f64) else _cl52)
+  for (mut v, mut color) in segs
+    clamped_in = (acc / max) * ((trunc_i64 bw) as f64)
+    mut start = if (clamped_in < 0.0) == true then 0.0 else (if (clamped_in > ((trunc_i64 bw) as f64)) == true then ((trunc_i64 bw) as f64) else clamped_in)
+    max_val = 0.0
+    acc += if (v > max_val) == true then v else max_val
+    clamped_in_2 = (acc / max) * ((trunc_i64 bw) as f64)
+    mut r_end = if (clamped_in_2 < 0.0) == true then 0.0 else (if (clamped_in_2 > ((trunc_i64 bw) as f64)) == true then ((trunc_i64 bw) as f64) else clamped_in_2)
     mut (s, e) = (trunc_u16 (math_round start), trunc_u16 (math_round r_end))
     tint buf (bx + s) y (if (e > s) == true then (e - s) else 0) color
   mut t: String = (((_ben_utf8_chars text).map app_ui.clean).take (trunc_i64 bw)).string.join ""
   mut tx = (bx + bw) - (trunc_u16 (_ben_utf8_chars t).length)
-  for _for53 in (_ben_utf8_chars t).enumerate
-    mut i = _for53.0
-    mut ch = _for53.1
+  for (mut i, mut ch) in (_ben_utf8_chars t).enumerate
     mut cell = buf.cell_mut (tx + (trunc_u16 i)) y
     cell.set_char ch
     cell.set_fg theme.text

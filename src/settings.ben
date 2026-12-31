@@ -104,52 +104,27 @@ pub def decode raw:String -> String
       "\"" ->
         ()
       "\\" ->
-        _m0 = chars.next
-        mut _mf1 = false
-        if not _mf1
-          if ((_m0.is_some) and ((_m0.unwrap) == "n"))
-            _mf1 = true
-            out += "\n"
-        if not _mf1
-          if ((_m0.is_some) and ((_m0.unwrap) == "t"))
-            _mf1 = true
-            out += "\t"
-        if not _mf1
-          if ((_m0.is_some) and ((_m0.unwrap) == "r"))
-            _mf1 = true
-            out += "\r"
-        if not _mf1
-          if ((_m0.is_some) and ((_m0.unwrap) == "0"))
-            _mf1 = true
-            out += "\0"
-        if not _mf1
-          if ((_m0.is_some) and ((_m0.unwrap) == "x"))
-            _mf1 = true
+        match chars.next
+          Some("n") -> out += "\n"
+          Some("t") -> out += "\t"
+          Some("r") -> out += "\r"
+          Some("0") -> out += "\0"
+          Some("x") ->
             mut hex = ""
-            while let Some(h) = chars.peek.filter (fn (h) = ((h >= 48) and (h <= 57)) or ((h >= 65) and (h <= 70)) or ((h >= 97) and (h <= 102)))
+            while let Some(h) = chars.peek.filter (fn (h) = (((if h.is_empty then -1 else str_byte_at h 0) >= 48) and ((if h.is_empty then -1 else str_byte_at h 0) <= 57)) or (((if h.is_empty then -1 else str_byte_at h 0) >= 65) and ((if h.is_empty then -1 else str_byte_at h 0) <= 70)) or (((if h.is_empty then -1 else str_byte_at h 0) >= 97) and ((if h.is_empty then -1 else str_byte_at h 0) <= 102)))
               hex += h
               chars.next
               if hex.length == 4
                 break
-            if let Some(_ifb2) = (_ben_from_str_radix_u32 hex (16 as i64)).ok.and_then char.from_u32
-              mut ch = _ifb2
+            if let Some(mut ch) = (_ben_from_str_radix_u32 hex (16 as i64)).ok.and_then char.from_u32
               out += ch
-        if not _mf1
-          if (_m0.is_some)
-            mut o = (_m0.unwrap)
-            _mf1 = true
-            out += o
-        if not _mf1
-          if (_m0.is_none)
-            _mf1 = true
-            ()
+          Some(mut o) -> out += o
+          None -> ()
       _ ->
         out += c
-  _sp3 = out
-  _pfx4 = "@@"
-  _ifl5 = if (_sp3.starts_with _pfx4) == true then Some _sp3[_pfx4.length:] else None
-  if (_ifl5.is_some)
-    mut rest = (_ifl5.unwrap)
+  text = out
+  prefix_str = "@@"
+  if let Some(mut rest) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
     return "@$rest"
   out
 
@@ -160,39 +135,39 @@ pub def encode v:String -> String
   mut needs = (v.contains [",", ";", "=", "\"", "\\", "#"]) or (v.starts_with char.is_whitespace) or (v.ends_with char.is_whitespace) or ((_ben_utf8_chars v).any (fn (c) = c.is_control))
   mut out = ""
   for c in _ben_utf8_chars v
-    mut _mf6 = false
-    if not _mf6
+    mut matched = false
+    if not matched
       if (c == "\"")
-        _mf6 = true
+        matched = true
         out += "\\\""
-    if not _mf6
+    if not matched
       if (c == "\\")
-        _mf6 = true
+        matched = true
         out += "\\\\"
-    if not _mf6
+    if not matched
       if (c == "\n")
-        _mf6 = true
+        matched = true
         out += "\\n"
-    if not _mf6
+    if not matched
       if (c == "\t")
-        _mf6 = true
+        matched = true
         out += "\\t"
-    if not _mf6
+    if not matched
       if (c == "\r")
-        _mf6 = true
+        matched = true
         out += "\\r"
-    if not _mf6
+    if not matched
       if (c == "\0")
-        _mf6 = true
+        matched = true
         out += "\\0"
-    if not _mf6
+    if not matched
       mut c = c
       if (c.is_control)
-        _mf6 = true
+        matched = true
         out += "\\x${_ben_fmt_hex ((trunc_u32 c) as i64) 4 false}"
-    if not _mf6
+    if not matched
       mut c = c
-      _mf6 = true
+      matched = true
       out += c
   if (needs and true)
     "\"$out\""
@@ -236,49 +211,41 @@ impl Settings
         self.groups.push ("${t[1:t.length - 1]}", [])
         cur = Some (self.groups.length - 1)
         continue
-      _so7 = t
-      _dlm8 = "="
-      _soi9 = str_index_of _so7 _dlm8
-      _le10 = if _soi9 >= 0 then Some (_so7[0:_soi9], _so7[(_soi9 + _dlm8.length):]) else None
-      if _le10.is_none
+      split_src = t
+      delim = "="
+      split_idx = str_index_of split_src delim
+      let Some((mut k, mut v)) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None else
         continue
-      mut k = ((_le10.unwrap)).0
-      mut v = ((_le10.unwrap)).1
-      _mv11 = do
-        match cur
-          Some(i) ->
-            mut i = i
-            i
-          None ->
-            self.groups.push ("General", [])
-            mut i = self.groups.length - 1
-            cur = Some i
-            i
-      mut idx = _mv11
+      mut idx = match cur
+        Some(mut i) ->
+          i
+        None ->
+          self.groups.push ("General", [])
+          mut i = self.groups.length - 1
+          cur = Some i
+          i
       self.groups[idx].1.push (k.trim, v.trim)
 
   def general self -> Option[Array[(String, String)]]
-    (self.groups.find (fn (_cp0) = _cp0.0 == "General")).map (fn (_cp0) = _cp0.1)
+    (self.groups.find (fn (pair) = pair.0 == "General")).map (fn (pair) = pair.1)
 
   ## A key's value as written in the file (still encoded).
   pub def raw self key:String -> Option[String]
-    (self.general?.find (fn (_cp0) = _cp0.0 == key)).map (fn (_cp0) = _cp0.1)
+    (self.general?.find (fn (pair) = pair.0 == key)).map (fn (pair) = pair.1)
 
   ## Sets an already-encoded value.
   pub def set_raw inout self key:String raw:String -> ()
     if self.general.is_none
       self.groups.insert 0 ("General", [])
-    mut g = (self.groups.find (fn (_cp0) = _cp0.0 == "General")).unwrap.1
-    _m12 = g.find (fn (_cp0) = _cp0.0 == key)
-    match _m12
-      Some(e) ->
-        mut e = e
+    mut g = (self.groups.find (fn (pair) = pair.0 == "General")).unwrap.1
+    match g.find (fn (pair) = pair.0 == key)
+      Some(mut e) ->
         e.1 = raw
       None ->
         g.push (key, raw)
 
   pub def get self key:String -> Option[String]
-    (self.general?.find (fn (_cp0) = _cp0.0 == key)).map (fn (_cp0) = decode _cp0.1)
+    (self.general?.find (fn (pair) = pair.0 == key)).map (fn (pair) = decode pair.1)
 
   pub def str_or self key:String default:String -> String
     (self.get key) ?? default
@@ -307,23 +274,10 @@ impl Settings
     (def_w, def_h)
 
   pub def bool_or self key:String default:bool -> bool
-    _mv16 = do
-      _ms13 = (self.get key).as_deref
-      mut _mf14 = false
-      mut _mres15: Option[bool] = None
-      if not _mf14
-        if ((_ms13.is_some) and ((_ms13.unwrap) == "true"))
-          _mf14 = true
-          _mres15 = Some (true)
-      if not _mf14
-        if ((_ms13.is_some) and ((_ms13.unwrap) == "false"))
-          _mf14 = true
-          _mres15 = Some (false)
-      if not _mf14
-        _mf14 = true
-        _mres15 = Some (default)
-      _mres15.unwrap
-    _mv16
+    match (self.get key).as_deref
+      Some("true") -> true
+      Some("false") -> false
+      _ -> default
 
   pub def f64_or self key:String default:f64 -> f64
     ((self.get key).and_then (fn (v) = v.parse[i64].ok)) ?? default
@@ -341,11 +295,9 @@ impl Settings
     mut enc = encode value
     if self.general.is_none
       self.groups.insert 0 ("General", [])
-    mut g = (self.groups.find (fn (_cp0) = _cp0.0 == "General")).unwrap.1
-    _m17 = g.find (fn (_cp0) = _cp0.0 == key)
-    match _m17
-      Some(e) ->
-        mut e = e
+    mut g = (self.groups.find (fn (pair) = pair.0 == "General")).unwrap.1
+    match g.find (fn (pair) = pair.0 == key)
+      Some(mut e) ->
         e.1 = enc
       None ->
         g.push (key, enc)
@@ -365,24 +317,21 @@ impl Settings
 
   pub def to_text self -> String
     mut out = ""
-    for _for18 in self.groups.enumerate
-      mut i = _for18.0
-      mut g = (_for18.1).0
-      mut kv = (_for18.1).1
+    for entry in self.groups.enumerate
+      mut i = entry.0
+      mut g = (entry.1).0
+      mut kv = (entry.1).1
       if i > 0
         out += "\n"
       out += "[$g]\n"
-      for _for19 in kv
-        mut k = _for19.0
-        mut v = _for19.1
+      for (mut k, mut v) in kv
         out += "$k=$v\n"
     out
 
   ## Writes the file (atomically: a temp file renamed over it). To keep
   ## the other app's newer values, change settings through `update`.
   pub def save inout self -> Result[(), String]
-    if let Some(_ifb20) = Some (self.path.parent)
-      mut dir = _ifb20
+    if let Some(mut dir) = Some (self.path.parent)
       (fs.mkdir_p dir)?
     mut tmp = self.path.with_extension "conf.tmp"
     (fs.write_text tmp self.to_text)?
@@ -404,8 +353,7 @@ def session_paths name:String -> (Path, Path)
 pub def begin_session name:String -> Path
   end_session name
   mut (private, base) = session_paths name
-  if let Some(_ifb21) = Some (private.parent)
-    mut dir = _ifb21
+  if let Some(mut dir) = Some (private.parent)
     fs.mkdir_p dir
   mut text = (fs.read_text (path ())) ?? ""
   fs.write_text base text
@@ -419,19 +367,16 @@ pub def end_session name:String -> ()
     return ()
   mut mine = Settings.load_from private
   mut before = Settings.load_from base
-  _tmp22 = fn (kv)
-    kv.filter (fn (_cp0) = (before.raw _cp0.0) != (Some _cp0.1))
-  _call23 = mine.general.map fn (kv)
-    kv.filter (fn (_cp0) = (before.raw _cp0.0) != (Some _cp0.1))
-  mut changed: Array[(String, String)] = _call23 ?? []
+  helper = fn (kv)
+    kv.filter (fn ((a, b)) = (before.raw a) != (Some b))
+  call_res = mine.general.map fn (kv)
+    kv.filter (fn ((a, b)) = (before.raw a) != (Some b))
+  mut changed: Array[(String, String)] = call_res ?? []
   if not changed.is_empty
-    _call25 = update fn (s)
-      for _for24 in changed
-        mut k = _for24.0
-        mut v = _for24.1
+    update fn (s)
+      for (mut k, mut v) in changed
         s.set_raw k v
       ()
-    _call25
   fs.remove_file private
   fs.remove_file base
 
@@ -442,8 +387,8 @@ def alive_path -> Path
 
 pub def mark_alive visible:bool -> ()
   mut t = ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = (trunc_i64 d) as f64)) ?? 0.0
-  _ts26 = Dict { "t": t, "visible": visible }
-  fs.write_text alive_path "$_ts26"
+  ts_val = Dict { "t": t, "visible": visible }
+  fs.write_text alive_path "$ts_val"
 
 pub def last_alive -> json.Json
   ((fs.read_text alive_path).ok.and_then (fn (t) = (json.try_parse t).ok)) ?? (Dict { "t": 0, "visible": true })

@@ -104,56 +104,56 @@ impl CpuShare
 
 
 def share prev:CpuTimes cur:CpuTimes -> CpuShare
-  _ss0 = cur.total
-  _ss1 = prev.total
-  mut dt = (trunc_i64 (if (_ss0 > _ss1) == true then (_ss0 - _ss1) else 0)) as f64
+  lhs_val = cur.total
+  lhs_val_2 = prev.total
+  mut dt = (trunc_i64 (if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0)) as f64
   if dt <= 0.0
     return CpuShare.default_val
-  _ca2 = do
+  arg_val = do
     mut a: u64 = cur.user
     mut b: u64 = prev.user
     (((trunc_i64 (if (a > b) == true then (a - b) else 0)) as f64) / dt) * 100.0
-  _ca3 = do
+  arg_val_2 = do
     mut a: u64 = cur.nice
     mut b: u64 = prev.nice
     (((trunc_i64 (if (a > b) == true then (a - b) else 0)) as f64) / dt) * 100.0
-  _ca4 = do
+  arg_val_3 = do
     mut a: u64 = cur.system
     mut b: u64 = prev.system
     (((trunc_i64 (if (a > b) == true then (a - b) else 0)) as f64) / dt) * 100.0
-  _ca5 = do
+  arg_val_4 = do
     mut a: u64 = ((cur.irq + cur.softirq) + cur.steal) + cur.iowait
     mut b: u64 = ((prev.irq + prev.softirq) + prev.steal) + prev.iowait
     (((trunc_i64 (if (a > b) == true then (a - b) else 0)) as f64) / dt) * 100.0
-  CpuShare { user: _ca2, nice: _ca3, system: _ca4, other: _ca5 }
+  CpuShare { user: arg_val, nice: arg_val_2, system: arg_val_3, other: arg_val_4 }
 
 def parse_cpu_line line:String -> CpuTimes
   mut v: Array[u64] = (line.split_whitespace.skip 1).map (fn (x) = x.parse[i64] ?? 0)
-  _ca6 = do
+  arg_val = do
     mut i: i64 = 0
     (v.get i) ?? 0
-  _ca7 = do
+  arg_val_2 = do
     mut i: i64 = 1
     (v.get i) ?? 0
-  _ca8 = do
+  arg_val_3 = do
     mut i: i64 = 2
     (v.get i) ?? 0
-  _ca9 = do
+  arg_val_4 = do
     mut i: i64 = 3
     (v.get i) ?? 0
-  _ca10 = do
+  arg_val_5 = do
     mut i: i64 = 4
     (v.get i) ?? 0
-  _ca11 = do
+  arg_val_6 = do
     mut i: i64 = 5
     (v.get i) ?? 0
-  _ca12 = do
+  arg_val_7 = do
     mut i: i64 = 6
     (v.get i) ?? 0
-  _ca13 = do
+  arg_val_8 = do
     mut i: i64 = 7
     (v.get i) ?? 0
-  CpuTimes { user: _ca6, nice: _ca7, system: _ca8, idle: _ca9, iowait: _ca10, irq: _ca11, softirq: _ca12, steal: _ca13 }
+  CpuTimes { user: arg_val, nice: arg_val_2, system: arg_val_3, idle: arg_val_4, iowait: arg_val_5, irq: arg_val_6, softirq: arg_val_7, steal: arg_val_8 }
 
 @derive(Default)
 pub struct Gpu
@@ -223,90 +223,85 @@ def lspci_name pdev:String -> Option[String]
   mut line = "${out.stdout}"
   mut fields: Array[String] = (line.split "\"").filter (fn (f) = not f.trim.is_empty)
   mut dev = "${(fields.get 3)?}"
-  _so14 = dev
-  _dlm15 = "["
-  _soi16 = str_index_of _so14 _dlm15
-  mut pretty = (((if _soi16 >= 0 then Some (_so14[0:_soi16], _so14[(_soi16 + _dlm15.length):]) else None).and_then (fn (_cp0) = (_cp0.1.split "]").next)).map (fn (s) = "$s")) ?? dev
+  split_src = dev
+  delim = "["
+  split_idx = str_index_of split_src delim
+  mut pretty = (((if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None).and_then (fn (pair) = (pair.1.split "]").next)).map (fn (s) = "$s")) ?? dev
   Some pretty
 
 def amd_cards -> Array[AmdCard]
   mut cards = []
-  _le17 = fs.read_dir "/sys/class/drm"
-  if _le17.is_err
+  let Ok(mut entries) = fs.read_dir "/sys/class/drm" else
     return cards
-  mut entries = (_le17.unwrap)
-  _tmp22 = fn (n)
-    mut _sc21 = (n.starts_with "card")
-    if _sc21
-      _tmp19 = fn (c)
-        _asc18 = c
-        ((if (_asc18.is_empty) == true then -1 else (str_byte_at _asc18 0)) >= 48) and ((if (_asc18.is_empty) == true then -1 else (str_byte_at _asc18 0)) <= 57)
-      _call20 = (_ben_utf8_chars n[4:]).all fn (c)
-        _asc18 = c
-        ((if (_asc18.is_empty) == true then -1 else (str_byte_at _asc18 0)) >= 48) and ((if (_asc18.is_empty) == true then -1 else (str_byte_at _asc18 0)) <= 57)
-      _sc21 = _call20
-    _sc21
-  _call23 = (entries.flatten.map (fn (e) = e.file_name.to_string_lossy)).filter fn (n)
-    mut _sc21 = (n.starts_with "card")
-    if _sc21
-      _tmp19 = fn (c)
-        _asc18 = c
-        ((if (_asc18.is_empty) == true then -1 else (str_byte_at _asc18 0)) >= 48) and ((if (_asc18.is_empty) == true then -1 else (str_byte_at _asc18 0)) <= 57)
-      _call20 = (_ben_utf8_chars n[4:]).all fn (c)
-        _asc18 = c
-        ((if (_asc18.is_empty) == true then -1 else (str_byte_at _asc18 0)) >= 48) and ((if (_asc18.is_empty) == true then -1 else (str_byte_at _asc18 0)) <= 57)
-      _sc21 = _call20
-    _sc21
-  mut names: Array[String] = _call23
+  helper = fn (n)
+    mut cond = (n.starts_with "card")
+    if cond
+      helper_2 = fn (c)
+        ch = c
+        ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+      cond = (_ben_utf8_chars n[4:]).all fn (c)
+        ch = c
+        ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+    cond
+  mut names: Array[String] = (entries.flatten.map (fn (e) = e.file_name.to_string_lossy)).filter fn (n)
+    mut cond = (n.starts_with "card")
+    if cond
+      helper_2 = fn (c)
+        ch = c
+        ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+      cond = (_ben_utf8_chars n[4:]).all fn (c)
+        ch = c
+        ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+    cond
   names.sort
   for n in names
     mut device = ((Path "/sys/class/drm").join n).join "device"
     if not (device.join "gpu_busy_percent").exists
       continue
-    _tmp24 = fn (d_in)
+    helper_3 = fn (d_in)
       mut d = d_in
       d.next
-    _call25 = (fs.read_dir (device.join "hwmon")).ok.and_then fn (d_in)
+    call_res = (fs.read_dir (device.join "hwmon")).ok.and_then fn (d_in)
       mut d = d_in
       d.next
-    mut hwmon = (_call25.and_then (fn (e) = e.ok)).map (fn (e) = e.path)
+    mut hwmon = (call_res.and_then (fn (e) = e.ok)).map (fn (e) = e.path)
     mut vram = (read_u64 (device.join "mem_info_vram_total")) ?? 0
-    _tmp26 = fn (p)
+    helper_4 = fn (p)
       p.file_name.map (fn (f) = f.to_string_lossy)
-    _call27 = (fs.read_link device).ok.and_then fn (p)
+    call_res_2 = (fs.read_link device).ok.and_then fn (p)
       p.file_name.map (fn (f) = f.to_string_lossy)
-    mut pci = _call27 ?? ""
-    _ts28 = ((pci.splitn 2 ":").nth 1) ?? pci
-    mut short = "$_ts28"
+    mut pci = call_res_2 ?? ""
+    ts_val = ((pci.splitn 2 ":").nth 1) ?? pci
+    mut short = "$ts_val"
     mut kind = if (vram >= (2 << 30)) == true then "AMD dGPU" else "AMD iGPU"
     mut name = (((((read (device.join "product_name")).map (fn (s) = s.trim)).filter (fn (s) = not s.is_empty)).or_else (fn () = lspci_name pci)).map (fn (n) = if (vram >= (2 << 30)) == true then n else "$n (integrated)")) ?? "$kind $short"
     cards.push (AmdCard { drm: n, device: device, hwmon: hwmon, name: name, pdev: pci, vram: vram })
-  _tmp30 = fn (a, b)
-    _ord29 = if ((drives_display b.drm) < (drives_display a.drm)) == true then -1 else (if ((drives_display b.drm) > (drives_display a.drm)) == true then 1 else 0)
-    if (_ord29 != 0) == true then _ord29 else (if (b.vram < a.vram) == true then -1 else (if (b.vram > a.vram) == true then 1 else 0))
+  helper_5 = fn (a, b)
+    cmp_ord = if ((drives_display b.drm) < (drives_display a.drm)) == true then -1 else (if ((drives_display b.drm) > (drives_display a.drm)) == true then 1 else 0)
+    if (cmp_ord != 0) == true then cmp_ord else (if (b.vram < a.vram) == true then -1 else (if (b.vram > a.vram) == true then 1 else 0))
   cards.sort_by fn (a, b)
-    _ord29 = if ((drives_display b.drm) < (drives_display a.drm)) == true then -1 else (if ((drives_display b.drm) > (drives_display a.drm)) == true then 1 else 0)
-    if (_ord29 != 0) == true then _ord29 else (if (b.vram < a.vram) == true then -1 else (if (b.vram > a.vram) == true then 1 else 0))
+    cmp_ord = if ((drives_display b.drm) < (drives_display a.drm)) == true then -1 else (if ((drives_display b.drm) > (drives_display a.drm)) == true then 1 else 0)
+    if (cmp_ord != 0) == true then cmp_ord else (if (b.vram < a.vram) == true then -1 else (if (b.vram > a.vram) == true then 1 else 0))
   cards
 
 ## Whether a DRM card has a connected, enabled display connector.
 def drives_display drm:String -> bool
   mut prefix = "$drm-"
-  _tmp32 = fn (d)
-    _tmp31 = fn (e)
+  helper = fn (d)
+    helper_2 = fn (e)
       mut name = e.file_name.to_string_lossy
       ((name.starts_with prefix) and (((read (e.path.join "status")).map (fn (s) = s.trim == "connected")) ?? false)) and (((read (e.path.join "enabled")).map (fn (s) = s.trim != "disabled")) ?? true)
     d.flatten.any fn (e)
       mut name = e.file_name.to_string_lossy
       ((name.starts_with prefix) and (((read (e.path.join "status")).map (fn (s) = s.trim == "connected")) ?? false)) and (((read (e.path.join "enabled")).map (fn (s) = s.trim != "disabled")) ?? true)
-  _call33 = (fs.read_dir "/sys/class/drm").map fn (d)
-    _tmp31 = fn (e)
+  call_res = (fs.read_dir "/sys/class/drm").map fn (d)
+    helper_2 = fn (e)
       mut name = e.file_name.to_string_lossy
       ((name.starts_with prefix) and (((read (e.path.join "status")).map (fn (s) = s.trim == "connected")) ?? false)) and (((read (e.path.join "enabled")).map (fn (s) = s.trim != "disabled")) ?? true)
     d.flatten.any fn (e)
       mut name = e.file_name.to_string_lossy
       ((name.starts_with prefix) and (((read (e.path.join "status")).map (fn (s) = s.trim == "connected")) ?? false)) and (((read (e.path.join "enabled")).map (fn (s) = s.trim != "disabled")) ?? true)
-  _call33 ?? false
+  call_res ?? false
 
 def _amd_temp card:AmdCard label:String -> Option[f64]
   for i in 1..=4
@@ -328,75 +323,57 @@ def _amd_freq card:AmdCard label:String -> Option[f64]
 
 def amd_sample card:AmdCard -> Gpu
   mut d = card.device
-  _mv51 = do
-    _ms47 = (read (d.join "current_link_speed"), read (d.join "current_link_width"))
-    mut _mf48 = false
-    mut _mres49: Option[String] = None
-    if not _mf48
-      if ((_ms47.0.is_some) and (_ms47.1.is_some))
-        mut s = (_ms47.0.unwrap)
-        mut w = (_ms47.1.unwrap)
-        _mf48 = true
-        _fmt50 = _ben_trim_end_matches s.trim " PCIe"
-        _mres49 = Some ("PCIe $_fmt50 x${w.trim}")
-    if not _mf48
-      _mf48 = true
-      _mres49 = Some ("")
-    _mres49.unwrap
-  mut link = _mv51
-  _ca52 = do
+  mut link = match (read (d.join "current_link_speed"), read (d.join "current_link_width"))
+    (Some(mut s), Some(mut w)) ->
+      formatted = _ben_trim_end_matches s.trim " PCIe"
+      "PCIe $formatted x${w.trim}"
+    _ -> ""
+  arg_val = do
     mut f: String = "pwm1"
     card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-  _ca53 = do
+  arg_val_2 = do
     mut f: String = "pwm1_max"
     card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-  _tmp55 = fn (_cp0)
-    mut p = _cp0.0
-    mut m = _cp0.1
-    _mx54 = 1
-    (((trunc_i64 p) as f64) / ((trunc_i64 (if (m > _mx54) == true then m else _mx54)) as f64)) * 100.0
-  _call56 = (_ca52.zip (_ca53.r_or (Some 255))).map fn (_cp0)
-    mut p = _cp0.0
-    mut m = _cp0.1
-    _mx54 = 1
-    (((trunc_i64 p) as f64) / ((trunc_i64 (if (m > _mx54) == true then m else _mx54)) as f64)) * 100.0
-  mut pwm = _call56
-  _ca62 = _amd_temp card "edge"
-  _call65 = _ca62.or_else fn ()
-    _ca63 = do
+  helper = fn ((mut p, mut m))
+    max_val = 1
+    (((trunc_i64 p) as f64) / ((trunc_i64 (if (m > max_val) == true then m else max_val)) as f64)) * 100.0
+  mut pwm = (arg_val.zip (arg_val_2.r_or (Some 255))).map fn ((mut p, mut m))
+    max_val = 1
+    (((trunc_i64 p) as f64) / ((trunc_i64 (if (m > max_val) == true then m else max_val)) as f64)) * 100.0
+  arg_val_3 = _amd_temp card "edge"
+  call_res = arg_val_3.or_else fn ()
+    arg_val_4 = do
       mut f: String = "temp1_input"
       card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-    _ca63.map (fn (m) = ((trunc_i64 m) as f64) / 1000.0)
-  _ca71 = _amd_temp card "junction"
-  _ca77 = _amd_temp card "mem"
-  _ca78 = do
+    arg_val_4.map (fn (m) = ((trunc_i64 m) as f64) / 1000.0)
+  arg_val_5 = _amd_temp card "junction"
+  arg_val_6 = _amd_temp card "mem"
+  arg_val_7 = do
     mut f: String = "power1_average"
     card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-  _tmp80 = fn ()
-    _ca79 = do
+  helper_2 = fn ()
+    do
       mut f: String = "power1_input"
       card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-    _ca79
-  _call81 = _ca78.or_else fn ()
-    _ca79 = do
+  call_res_2 = arg_val_7.or_else fn ()
+    do
       mut f: String = "power1_input"
       card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-    _ca79
-  _ca82 = do
+  arg_val_8 = do
     mut f: String = "power1_cap"
     card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-  _ca88 = _amd_freq card "sclk"
-  _ca94 = _amd_freq card "mclk"
-  _ca95 = do
+  arg_val_9 = _amd_freq card "sclk"
+  arg_val_10 = _amd_freq card "mclk"
+  arg_val_11 = do
     mut f: String = "in0_input"
     card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-  _ca96 = do
+  arg_val_12 = do
     mut f: String = "fan1_input"
     card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-  _ca97 = do
+  arg_val_13 = do
     mut f: String = "fan1_max"
     card.hwmon.and_then (fn (h) = read_u64 (h.join f))
-  Gpu { name: card.name, pdev: card.pdev, busy: (trunc_i64 ((read_u64 (d.join "gpu_busy_percent")) ?? 0)) as f64, mem_busy: (read_u64 (d.join "mem_busy_percent")).map (fn (v) = (trunc_i64 v) as f64), vram_used: (read_u64 (d.join "mem_info_vram_used")) ?? 0, vram_total: (read_u64 (d.join "mem_info_vram_total")) ?? 0, gtt_used: (read_u64 (d.join "mem_info_gtt_used")) ?? 0, gtt_total: (read_u64 (d.join "mem_info_gtt_total")) ?? 0, temp_c: _call65, temp_junction: _ca71, temp_mem: _ca77, power_w: _call81.map (fn (u) = ((trunc_i64 u) as f64) / 1.0e6), power_cap_w: _ca82.map (fn (u) = ((trunc_i64 u) as f64) / 1.0e6), sclk_mhz: _ca88, mclk_mhz: _ca94, voltage_mv: _ca95.map (fn (v) = (trunc_i64 v) as f64), fan_rpm: _ca96.map (fn (v) = (trunc_i64 v) as f64), fan_max_rpm: _ca97.map (fn (v) = (trunc_i64 v) as f64), fan_pct: pwm, link: link, perf_level: ((read (d.join "power_dpm_force_performance_level")).map (fn (s) = s.trim)) ?? "", display: drives_display card.drm }
+  Gpu { name: card.name, pdev: card.pdev, busy: (trunc_i64 ((read_u64 (d.join "gpu_busy_percent")) ?? 0)) as f64, mem_busy: (read_u64 (d.join "mem_busy_percent")).map (fn (v) = (trunc_i64 v) as f64), vram_used: (read_u64 (d.join "mem_info_vram_used")) ?? 0, vram_total: (read_u64 (d.join "mem_info_vram_total")) ?? 0, gtt_used: (read_u64 (d.join "mem_info_gtt_used")) ?? 0, gtt_total: (read_u64 (d.join "mem_info_gtt_total")) ?? 0, temp_c: call_res, temp_junction: arg_val_5, temp_mem: arg_val_6, power_w: call_res_2.map (fn (u) = ((trunc_i64 u) as f64) / 1.0e6), power_cap_w: arg_val_8.map (fn (u) = ((trunc_i64 u) as f64) / 1.0e6), sclk_mhz: arg_val_9, mclk_mhz: arg_val_10, voltage_mv: arg_val_11.map (fn (v) = (trunc_i64 v) as f64), fan_rpm: arg_val_12.map (fn (v) = (trunc_i64 v) as f64), fan_max_rpm: arg_val_13.map (fn (v) = (trunc_i64 v) as f64), fan_pct: pwm, link: link, perf_level: ((read (d.join "power_dpm_force_performance_level")).map (fn (s) = s.trim)) ?? "", display: drives_display card.drm }
 
 ## NVIDIA has no sysfs counters, so nvidia-smi is polled off the UI thread.
 def spawn_nvidia_poller -> Option[Mutex[Array[Gpu]]]
@@ -404,57 +381,55 @@ def spawn_nvidia_poller -> Option[Mutex[Array[Gpu]]]
   mut out = Mutex.new []
   mut shared = out
   spawn fn ()
-    mut _lres98: Option[i64] = None
+    mut match_result: Option[i64] = None
     while true
       mut res = ((process.Command.new smi).args ["--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits"]).output
-      if let Ok(_ifb99) = res
-        mut o = _ifb99
-        _tmp107 = fn (l)
+      if let Ok(mut o) = res
+        helper = fn (l)
           mut f: Array[String] = (l.split ",").map (fn (_s) = _s.trim)
-          _tmp100 = fn (i:i64)
+          helper_2 = fn (i:i64)
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ts101 = f.first ?? "NVIDIA"
-          _ca102 = do
+          ts_val = f.first ?? "NVIDIA"
+          arg_val = do
             mut i: i64 = 1
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ca103 = do
+          arg_val_2 = do
             mut i: i64 = 2
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ca104 = do
+          arg_val_3 = do
             mut i: i64 = 3
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ca105 = do
+          arg_val_4 = do
             mut i: i64 = 4
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ca106 = do
+          arg_val_5 = do
             mut i: i64 = 5
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          Gpu { name: "$_ts101", pdev: "", busy: _ca102 ?? 0.0, mem_busy: None, vram_used: trunc_u64 (trunc_i32 ((_ca103 ?? 0.0) * 1048576.0)), vram_total: trunc_u64 (trunc_i32 ((_ca104 ?? 0.0) * 1048576.0)), gtt_used: 0, gtt_total: 0, temp_c: _ca105, temp_junction: None, temp_mem: None, power_w: _ca106, power_cap_w: None, sclk_mhz: None, mclk_mhz: None, voltage_mv: None, fan_rpm: None, fan_max_rpm: None, fan_pct: None, link: "", perf_level: "", display: false }
-        _call108 = (str_lines o.stdout).map fn (l)
+          Gpu { name: "$ts_val", pdev: "", busy: arg_val ?? 0.0, mem_busy: None, vram_used: trunc_u64 (trunc_i32 ((arg_val_2 ?? 0.0) * 1048576.0)), vram_total: trunc_u64 (trunc_i32 ((arg_val_3 ?? 0.0) * 1048576.0)), gtt_used: 0, gtt_total: 0, temp_c: arg_val_4, temp_junction: None, temp_mem: None, power_w: arg_val_5, power_cap_w: None, sclk_mhz: None, mclk_mhz: None, voltage_mv: None, fan_rpm: None, fan_max_rpm: None, fan_pct: None, link: "", perf_level: "", display: false }
+        mut gpus = (str_lines o.stdout).map fn (l)
           mut f: Array[String] = (l.split ",").map (fn (_s) = _s.trim)
-          _tmp100 = fn (i:i64)
+          helper_2 = fn (i:i64)
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ts101 = f.first ?? "NVIDIA"
-          _ca102 = do
+          ts_val = f.first ?? "NVIDIA"
+          arg_val = do
             mut i: i64 = 1
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ca103 = do
+          arg_val_2 = do
             mut i: i64 = 2
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ca104 = do
+          arg_val_3 = do
             mut i: i64 = 3
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ca105 = do
+          arg_val_4 = do
             mut i: i64 = 4
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          _ca106 = do
+          arg_val_5 = do
             mut i: i64 = 5
             (f.get i).and_then (fn (v) = v.parse[f64].ok)
-          Gpu { name: "$_ts101", pdev: "", busy: _ca102 ?? 0.0, mem_busy: None, vram_used: trunc_u64 (trunc_i32 ((_ca103 ?? 0.0) * 1048576.0)), vram_total: trunc_u64 (trunc_i32 ((_ca104 ?? 0.0) * 1048576.0)), gtt_used: 0, gtt_total: 0, temp_c: _ca105, temp_junction: None, temp_mem: None, power_w: _ca106, power_cap_w: None, sclk_mhz: None, mclk_mhz: None, voltage_mv: None, fan_rpm: None, fan_max_rpm: None, fan_pct: None, link: "", perf_level: "", display: false }
-        mut gpus = _call108
+          Gpu { name: "$ts_val", pdev: "", busy: arg_val ?? 0.0, mem_busy: None, vram_used: trunc_u64 (trunc_i32 ((arg_val_2 ?? 0.0) * 1048576.0)), vram_total: trunc_u64 (trunc_i32 ((arg_val_3 ?? 0.0) * 1048576.0)), gtt_used: 0, gtt_total: 0, temp_c: arg_val_4, temp_junction: None, temp_mem: None, power_w: arg_val_5, power_cap_w: None, sclk_mhz: None, mclk_mhz: None, voltage_mv: None, fan_rpm: None, fan_max_rpm: None, fan_pct: None, link: "", perf_level: "", display: false }
         shared.set gpus
       sync.sleep_ms 1500
-    _lres98.unwrap
+    match_result.unwrap
   Some out
 
 @derive(Default)
@@ -493,9 +468,9 @@ impl System
     if stat.is_empty and meminfo.is_empty
       return ()
     mut now = os_monotonic_ms ()
-    _mx109 = (self.last.map (fn (l) = ((now - l) as f64) / 1000.0)) ?? 1.0
-    _mx110 = 0.05
-    mut dt = if (_mx109 > _mx110) == true then _mx109 else _mx110
+    max_val = (self.last.map (fn (l) = ((now - l) as f64) / 1000.0)) ?? 1.0
+    max_val_2 = 0.05
+    mut dt = if (max_val > max_val_2) == true then max_val else max_val_2
     self.interval = dt
     self.last = Some now
     mut cpus = []
@@ -507,84 +482,73 @@ impl System
       elif line.starts_with "cpu"
         cpus.push (parse_cpu_line line)
       else
-        _sp111 = line
-        _pfx112 = "ctxt "
-        _ifl113 = if (_sp111.starts_with _pfx112) == true then Some _sp111[_pfx112.length:] else None
-        if (_ifl113.is_some)
-          mut v = (_ifl113.unwrap)
+        text = line
+        prefix_str = "ctxt "
+        if let Some(mut v) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
           ctxt = v.trim.parse[i64] ?? 0
         else
-          _sp114 = line
-          _pfx115 = "procs_running "
-          _ifl116 = if (_sp114.starts_with _pfx115) == true then Some _sp114[_pfx115.length:] else None
-          if (_ifl116.is_some)
-            mut v = (_ifl116.unwrap)
+          text_2 = line
+          prefix_str_2 = "procs_running "
+          if let Some(mut v) = if (text_2.starts_with prefix_str_2) == true then Some text_2[prefix_str_2.length:] else None
             procs_running = v.trim.parse[i64] ?? 0
     ctxt
     if self.prev_cpus.length == cpus.length
-      self.cores = (cpus.zip self.prev_cpus).map (fn (_cp0) = share _cp0.1 _cp0.0)
+      self.cores = (cpus.zip self.prev_cpus).map (fn ((a, b)) = share b a)
       self.total = share self.prev_total total
     else
       self.cores = [CpuShare.default_val; cpus.length]
     self.prev_cpus = cpus
     self.prev_total = total
-    _tmp117 = fn (i)
+    helper = fn (i)
       ((trunc_i64 ((read_u64 "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq") ?? 0)) as f64) / 1000.0
-    _call118 = (0..self.cores.length).map fn (i)
+    mut freqs: Array[f64] = (0..self.cores.length).map fn (i)
       ((trunc_i64 ((read_u64 "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq") ?? 0)) as f64) / 1000.0
-    mut freqs: Array[f64] = _call118
     mut cpu_temp = cpu_temperature
     mut mem: Dict[String, u64] = Dict {}
     for line in str_lines meminfo
       mut it = line.split_whitespace
-      _ifl119 = (it.next, it.next)
-      if ((_ifl119.0.is_some) and (_ifl119.1.is_some))
-        mut k = (_ifl119.0.unwrap)
-        mut v = (_ifl119.1.unwrap)
+      if let (Some(mut k), Some(mut v)) = (it.next, it.next)
         mem.insert (_ben_trim_end_matches k ":") ((v.parse[u64] ?? 0) * 1024)
-    _ca120 = do
+    arg_val = do
       mut k: String = "MemTotal"
       (mem.get k) ?? 0
-    _mx121 = 1
-    mut mem_total = if (_ca120 > _mx121) == true then _ca120 else _mx121
+    max_val_3 = 1
+    mut mem_total = if (arg_val > max_val_3) == true then arg_val else max_val_3
     self.mem_total = mem_total
-    _ca122 = do
+    arg_val_2 = do
       mut k: String = "Cached"
       (mem.get k) ?? 0
-    _ca123 = do
+    arg_val_3 = do
       mut k: String = "SReclaimable"
       (mem.get k) ?? 0
-    _ca124 = do
+    arg_val_4 = do
       mut k: String = "Shmem"
       (mem.get k) ?? 0
-    _ca125 = do
+    arg_val_5 = do
       mut k: String = "Cached"
       (mem.get k) ?? 0
-    _ca126 = do
+    arg_val_6 = do
       mut k: String = "SReclaimable"
       (mem.get k) ?? 0
-    _mn127 = _ca125 + _ca126
-    mut cached = (_ca122 + _ca123) - (if (_ca124 < _mn127) == true then _ca124 else _mn127)
-    _ca128 = do
+    min_val = arg_val_5 + arg_val_6
+    mut cached = (arg_val_2 + arg_val_3) - (if (arg_val_4 < min_val) == true then arg_val_4 else min_val)
+    mut buffers = do
       mut k: String = "Buffers"
       (mem.get k) ?? 0
-    mut buffers = _ca128
-    _ca129 = do
+    arg_val_7 = do
       mut k: String = "MemFree"
       (mem.get k) ?? 0
-    _ss130 = (_ca129 + cached) + buffers
-    mut used = if (mem_total > _ss130) == true then (mem_total - _ss130) else 0
-    _ca131 = do
+    lhs_val = (arg_val_7 + cached) + buffers
+    mut used = if (mem_total > lhs_val) == true then (mem_total - lhs_val) else 0
+    mut swap_total = do
       mut k: String = "SwapTotal"
       (mem.get k) ?? 0
-    mut swap_total = _ca131
-    _ca132 = do
+    arg_val_8 = do
       mut k: String = "SwapFree"
       (mem.get k) ?? 0
-    mut swap_used = if (swap_total > _ca132) == true then (swap_total - _ca132) else 0
+    mut swap_used = if (swap_total > arg_val_8) == true then (swap_total - arg_val_8) else 0
     mut gpus: Array[Gpu] = self.amd.map amd_sample
-    if let Some(_ifb133) = self.nvidia
-      mut n = _ifb133
+    if let Some(mut n) = self.nvidia
       gpus.extend n.get
     mut disk_parts: Array[String] = []
     mut (rd_total, wr_total) = (0.0, 0.0)
@@ -599,12 +563,12 @@ impl System
         continue
       mut cur = Counter { a: (f[5].parse[u64] ?? 0) * 512, b: (f[9].parse[u64] ?? 0) * 512 }
       mut prev = (self.prev_disk.insert "$name" cur) ?? cur
-      _ss134 = cur.a
-      _ss135 = prev.a
-      mut r = ((trunc_i64 (if (_ss134 > _ss135) == true then (_ss134 - _ss135) else 0)) as f64) / dt
-      _ss136 = cur.b
-      _ss137 = prev.b
-      mut w = ((trunc_i64 (if (_ss136 > _ss137) == true then (_ss136 - _ss137) else 0)) as f64) / dt
+      lhs_val_2 = cur.a
+      lhs_val_3 = prev.a
+      mut r = ((trunc_i64 (if (lhs_val_2 > lhs_val_3) == true then (lhs_val_2 - lhs_val_3) else 0)) as f64) / dt
+      lhs_val_4 = cur.b
+      lhs_val_5 = prev.b
+      mut w = ((trunc_i64 (if (lhs_val_4 > lhs_val_5) == true then (lhs_val_4 - lhs_val_5) else 0)) as f64) / dt
       rd_total += r
       wr_total += w
       disk_parts.push "{\"name\":${json.quote name},\"read\":$r,\"write\":$w}"
@@ -619,23 +583,17 @@ impl System
         continue
       if (((mnt.starts_with "/nix/store") or (mnt.starts_with "/ben/store")) or (mnt.starts_with "/var/lib/docker")) or (not (seen.insert "$dev"))
         continue
-      _ifl138 = statvfs mnt
-      if (_ifl138.is_some)
-        mut used = ((_ifl138.unwrap)).0
-        mut total = ((_ifl138.unwrap)).1
+      if let Some((mut used, mut total)) = statvfs mnt
         if total > 0
           fs_parts.push "{\"mount\":${json.quote mnt},\"device\":${json.quote dev},\"type\":${json.quote fstype},\"used\":$used,\"total\":$total}"
     mut iface_parts: Array[String] = []
     mut (rx_total, tx_total) = (0.0, 0.0)
     for line in (str_lines ((read "/proc/net/dev") ?? "")).skip 2
-      _so139 = line
-      _dlm140 = ":"
-      _soi141 = str_index_of _so139 _dlm140
-      _le142 = if _soi141 >= 0 then Some (_so139[0:_soi141], _so139[(_soi141 + _dlm140.length):]) else None
-      if _le142.is_none
+      split_src = line
+      delim = ":"
+      split_idx = str_index_of split_src delim
+      let Some((mut name, mut rest)) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None else
         continue
-      mut name = ((_le142.unwrap)).0
-      mut rest = ((_le142.unwrap)).1
       mut name = name.trim
       if name == "lo"
         continue
@@ -644,12 +602,12 @@ impl System
         continue
       mut cur = Counter { a: f[0], b: f[8] }
       mut prev = (self.prev_net.insert name cur) ?? cur
-      _ss143 = cur.a
-      _ss144 = prev.a
-      mut rx = ((trunc_i64 (if (_ss143 > _ss144) == true then (_ss143 - _ss144) else 0)) as f64) / dt
-      _ss145 = cur.b
-      _ss146 = prev.b
-      mut tx = ((trunc_i64 (if (_ss145 > _ss146) == true then (_ss145 - _ss146) else 0)) as f64) / dt
+      lhs_val_6 = cur.a
+      lhs_val_7 = prev.a
+      mut rx = ((trunc_i64 (if (lhs_val_6 > lhs_val_7) == true then (lhs_val_6 - lhs_val_7) else 0)) as f64) / dt
+      lhs_val_8 = cur.b
+      lhs_val_9 = prev.b
+      mut tx = ((trunc_i64 (if (lhs_val_8 > lhs_val_9) == true then (lhs_val_8 - lhs_val_9) else 0)) as f64) / dt
       mut physical = ((((Path "/sys/class/net").join name).join "device").exists or (name.starts_with "wg")) or (name.starts_with "tailscale")
       mut up = ((read "/sys/class/net/$name/operstate").map (fn (s) = s.trim == "up")) ?? false
       if (physical and true)
@@ -658,12 +616,12 @@ impl System
       if (physical or (rx > 0.0)) or (tx > 0.0)
         iface_parts.push "{\"name\":${json.quote name},\"rx\":$rx,\"tx\":$tx,\"physical\":$physical,\"up\":$up}"
     mut load: Array[f64] = (((read "/proc/loadavg") ?? "").split_whitespace.take 3).map (fn (x) = x.parse[f64] ?? 0.0)
-    _tmp147 = fn (s)
+    helper_2 = fn (s)
       s.split_whitespace.next.and_then (fn (x) = x.parse[f64].ok)
-    _call148 = (read "/proc/uptime").and_then fn (s)
+    call_res = (read "/proc/uptime").and_then fn (s)
       s.split_whitespace.next.and_then (fn (x) = x.parse[f64].ok)
-    mut uptime = _call148 ?? 0.0
-    _ca149 = do
+    mut uptime = call_res ?? 0.0
+    arg_val_9 = do
       mut k: String = "MemAvailable"
       (mem.get k) ?? 0
     ## Build the snapshot JSON directly rather than round-tripping nested
@@ -686,7 +644,7 @@ impl System
     mem_parts.push "\"used\":$used"
     mem_parts.push "\"buffers\":$buffers"
     mem_parts.push "\"cached\":$cached"
-    mem_parts.push "\"available\":$_ca149"
+    mem_parts.push "\"available\":$arg_val_9"
     mem_parts.push "\"swapTotal\":$swap_total"
     mem_parts.push "\"swapUsed\":$swap_used"
     mut gpu_parts: Array[String] = []
@@ -763,123 +721,60 @@ def hwmon_index n:String -> u32
 
 def sensors gpu_order:Array[String] -> Array[json.Json]
   mut out = []
-  _le150 = fs.read_dir "/sys/class/hwmon"
-  if _le150.is_err
+  let Ok(mut entries) = fs.read_dir "/sys/class/hwmon" else
     return out
-  mut entries = (_le150.unwrap)
   mut dirs: Array[Path] = entries.flatten.map (fn (e) = e.path)
   dirs.sort
   mut (ram, nvme_n) = (0, 0)
   for h in dirs
     mut chip = ((read (h.join "name")).map (fn (s) = s.trim)) ?? ""
-    _mv166 = do
-      _ms151 = chip
-      mut _mf152 = false
-      mut _mres153: Option[String] = None
-      if not _mf152
-        if (_ms151 == "k10temp")
-          _mf152 = true
-          _mres153 = Some ("CPU")
-      if not _mf152
-        if (_ms151 == "coretemp")
-          _mf152 = true
-          _mres153 = Some ("CPU")
-      if not _mf152
-        if (_ms151 == "zenpower")
-          _mf152 = true
-          _mres153 = Some ("CPU")
-      if not _mf152
-        if (_ms151 == "cpu_thermal")
-          _mf152 = true
-          _mres153 = Some ("CPU")
-      if not _mf152
-        if (_ms151 == "amdgpu")
-          _mf152 = true
-          _tmp154 = fn (p)
-            p.file_name.map (fn (f) = f.to_string_lossy)
-          _call155 = (fs.canonicalize (h.join "device")).ok.and_then fn (p)
-            p.file_name.map (fn (f) = f.to_string_lossy)
-          mut pci = _call155 ?? ""
-          _mv157 = do
-            _m156 = gpu_order.position (fn (g) = g == pci)
-            match _m156
-              Some(i) ->
-                mut i = i
-                "GPU${i + 1}"
-              None -> "GPU"
-          _mres153 = Some (_mv157)
-      if not _mf152
-        if (_ms151 == "nouveau")
-          _mf152 = true
-          _tmp158 = fn (p)
-            p.file_name.map (fn (f) = f.to_string_lossy)
-          _call159 = (fs.canonicalize (h.join "device")).ok.and_then fn (p)
-            p.file_name.map (fn (f) = f.to_string_lossy)
-          mut pci = _call159 ?? ""
-          _mv161 = do
-            _m160 = gpu_order.position (fn (g) = g == pci)
-            match _m160
-              Some(i) ->
-                mut i = i
-                "GPU${i + 1}"
-              None -> "GPU"
-          _mres153 = Some (_mv161)
-      if not _mf152
-        if (_ms151 == "radeon")
-          _mf152 = true
-          _tmp162 = fn (p)
-            p.file_name.map (fn (f) = f.to_string_lossy)
-          _call163 = (fs.canonicalize (h.join "device")).ok.and_then fn (p)
-            p.file_name.map (fn (f) = f.to_string_lossy)
-          mut pci = _call163 ?? ""
-          _mv165 = do
-            _m164 = gpu_order.position (fn (g) = g == pci)
-            match _m164
-              Some(i) ->
-                mut i = i
-                "GPU${i + 1}"
-              None -> "GPU"
-          _mres153 = Some (_mv165)
-      if not _mf152
-        if (_ms151 == "nvme")
-          _mf152 = true
-          nvme_n += 1
-          _mres153 = Some ((((read (h.join "device/model")).map (fn (m) = m.trim)).filter (fn (m) = not m.is_empty)) ?? "NVMe $nvme_n")
-      if not _mf152
-        if (_ms151 == "spd5118")
-          _mf152 = true
-          ram += 1
-          _mres153 = Some ("RAM $ram")
-      if not _mf152
-        if (_ms151 == "jc42")
-          _mf152 = true
-          ram += 1
-          _mres153 = Some ("RAM $ram")
-      if not _mf152
-        mut c = _ms151
-        if (((c.starts_with "iwlwifi") or (c.starts_with "mt7")) or (c.starts_with "ath"))
-          _mf152 = true
-          _mres153 = Some ("Wi-Fi")
-      if not _mf152
-        mut c = _ms151
-        if (c.starts_with "steam")
-          _mf152 = true
-          _mres153 = Some ("Steam controller")
-      if not _mf152
-        mut c = _ms151
-        if (((((c.starts_with "nct6") or (c.starts_with "it87")) or (c.starts_with "it86")) or (c.starts_with "f718")) or (c.starts_with "w836"))
-          _mf152 = true
-          _mres153 = Some ("Motherboard")
-      if not _mf152
-        mut c = _ms151
-        _mf152 = true
-        _mres153 = Some ("$c")
-      _mres153.unwrap
-    mut dev = _mv166
-    _le167 = fs.read_dir h
-    if _le167.is_err
+    mut dev = match chip
+      "k10temp" | "coretemp" | "zenpower" | "cpu_thermal" -> "CPU"
+      "amdgpu" ->
+        helper = fn (p)
+          p.file_name.map (fn (f) = f.to_string_lossy)
+        call_res = (fs.canonicalize (h.join "device")).ok.and_then fn (p)
+          p.file_name.map (fn (f) = f.to_string_lossy)
+        mut pci = call_res ?? ""
+        match gpu_order.position (fn (g) = g == pci)
+          Some(mut i) ->
+            "GPU${i + 1}"
+          None -> "GPU"
+      "nouveau" ->
+        helper_2 = fn (p)
+          p.file_name.map (fn (f) = f.to_string_lossy)
+        call_res_2 = (fs.canonicalize (h.join "device")).ok.and_then fn (p)
+          p.file_name.map (fn (f) = f.to_string_lossy)
+        mut pci = call_res_2 ?? ""
+        match gpu_order.position (fn (g) = g == pci)
+          Some(mut i) ->
+            "GPU${i + 1}"
+          None -> "GPU"
+      "radeon" ->
+        helper_3 = fn (p)
+          p.file_name.map (fn (f) = f.to_string_lossy)
+        call_res_3 = (fs.canonicalize (h.join "device")).ok.and_then fn (p)
+          p.file_name.map (fn (f) = f.to_string_lossy)
+        mut pci = call_res_3 ?? ""
+        match gpu_order.position (fn (g) = g == pci)
+          Some(mut i) ->
+            "GPU${i + 1}"
+          None -> "GPU"
+      "nvme" ->
+        nvme_n += 1
+        (((read (h.join "device/model")).map (fn (m) = m.trim)).filter (fn (m) = not m.is_empty)) ?? "NVMe $nvme_n"
+      "spd5118" ->
+        ram += 1
+        "RAM $ram"
+      "jc42" ->
+        ram += 1
+        "RAM $ram"
+      mut c if ((c.starts_with "iwlwifi") or (c.starts_with "mt7")) or (c.starts_with "ath") -> "Wi-Fi"
+      mut c if c.starts_with "steam" -> "Steam controller"
+      mut c if ((((c.starts_with "nct6") or (c.starts_with "it87")) or (c.starts_with "it86")) or (c.starts_with "f718")) or (c.starts_with "w836") -> "Motherboard"
+      mut c -> "$c"
+    let Ok(mut files) = fs.read_dir h else
       continue
-    mut files = (_le167.unwrap)
     ## Only the temp*/fan* input files matter (some hwmon chips expose
     ## hundreds of other attributes); filter before the numeric sort so the
     ## sampler doesn't allocate/shape every attribute on each sample.
@@ -887,38 +782,32 @@ def sensors gpu_order:Array[String] -> Array[json.Json]
       n.ends_with "_input" and (n.starts_with "temp" or n.starts_with "fan")
     names.sort_by_key fn (n) = (hwmon_index n, n)
     for n in names
-      _ifv178 = do
-        _ss172 = n
-        _sfx173 = "_input"
-        _ifl174 = (if (_ss172.ends_with _sfx173) == true then Some _ss172[0:(_ss172.length - _sfx173.length)] else None).filter (fn (b) = b.starts_with "temp")
-        if (_ifl174.is_some)
-          mut b = (_ifl174.unwrap)
+      branch_val = do
+        lhs_val = n
+        suffix_str = "_input"
+        if let Some(mut b) = (if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None).filter (fn (b) = b.starts_with "temp")
           ("temp", "$b")
         else
-          _ss175 = n
-          _sfx176 = "_input"
-          _ifl177 = (if (_ss175.ends_with _sfx176) == true then Some _ss175[0:(_ss175.length - _sfx176.length)] else None).filter (fn (b) = b.starts_with "fan")
-          if (_ifl177.is_some)
-            mut b = (_ifl177.unwrap)
+          lhs_val_2 = n
+          suffix_str_2 = "_input"
+          if let Some(mut b) = (if (lhs_val_2.ends_with suffix_str_2) == true then Some lhs_val_2[0:(lhs_val_2.length - suffix_str_2.length)] else None).filter (fn (b) = b.starts_with "fan")
             ("fan", "$b")
           else
             continue
             ()
-      mut (kind, base) = _ifv178
-      _le179 = read_u64 (h.join n)
-      if _le179.is_none
+      mut (kind, base) = branch_val
+      let Some(mut raw) = read_u64 (h.join n) else
         continue
-      mut raw = (_le179.unwrap)
       mut label = ((read (h.join "${base}_label")).map (fn (l) = l.trim)) ?? base
       mut num = _ben_trim_start_matches label kind
-      _ifv183 = do
-        _tmp181 = fn (c)
-          _asc180 = c
-          ((if (_asc180.is_empty) == true then -1 else (str_byte_at _asc180 0)) >= 48) and ((if (_asc180.is_empty) == true then -1 else (str_byte_at _asc180 0)) <= 57)
-        _call182 = (_ben_utf8_chars num).all fn (c)
-          _asc180 = c
-          ((if (_asc180.is_empty) == true then -1 else (str_byte_at _asc180 0)) >= 48) and ((if (_asc180.is_empty) == true then -1 else (str_byte_at _asc180 0)) <= 57)
-        if (_call182 and true)
+      mut label = do
+        helper_4 = fn (c)
+          ch = c
+          ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+        call_res_4 = (_ben_utf8_chars num).all fn (c)
+          ch = c
+          ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+        if (call_res_4 and true)
           if (kind == "fan") and (not num.is_empty)
             "Fan $num"
           else
@@ -936,12 +825,11 @@ def sensors gpu_order:Array[String] -> Array[json.Json]
             _ ->
               mut l = label
               l
-      mut label = _ifv183
       mut value = if (kind == "temp") == true then (((trunc_i64 raw) as f64) / 1000.0) else ((trunc_i64 raw) as f64)
       if ((kind == "fan") and (value <= 0.0)) or ((kind == "temp") and ((value <= 0.0) or (value > 200.0)))
         continue
       out.push (Dict { "dev": dev, "label": label, "kind": kind, "value": value })
-  _tmp184 = fn (d:String)
+  helper_5 = fn (d:String)
     if d == "CPU"
       0
     elif d == "Motherboard"
@@ -956,9 +844,9 @@ def sensors gpu_order:Array[String] -> Array[json.Json]
       4
     else
       5
-  _tmp189 = fn (a, b)
+  helper_6 = fn (a, b)
     mut (da, db) = (a["dev"].as_str ?? "", b["dev"].as_str ?? "")
-    _ca185 = do
+    arg_val = do
       mut d: String = da
       if d == "CPU"
         0
@@ -974,7 +862,7 @@ def sensors gpu_order:Array[String] -> Array[json.Json]
         4
       else
         5
-    _ca186 = do
+    arg_val_2 = do
       mut d: String = db
       if d == "CPU"
         0
@@ -990,12 +878,11 @@ def sensors gpu_order:Array[String] -> Array[json.Json]
         4
       else
         5
-    _ord187 = if (_ca185 < _ca186) == true then -1 else (if (_ca185 > _ca186) == true then 1 else 0)
-    _tv188 = if (_ord187 != 0) == true then _ord187 else (if (da < db) == true then -1 else (if (da > db) == true then 1 else 0))
-    _tv188
+    cmp_ord = if (arg_val < arg_val_2) == true then -1 else (if (arg_val > arg_val_2) == true then 1 else 0)
+    if (cmp_ord != 0) == true then cmp_ord else (if (da < db) == true then -1 else (if (da > db) == true then 1 else 0))
   out.sort_by fn (a, b)
     mut (da, db) = (a["dev"].as_str ?? "", b["dev"].as_str ?? "")
-    _ca185 = do
+    arg_val = do
       mut d: String = da
       if d == "CPU"
         0
@@ -1011,7 +898,7 @@ def sensors gpu_order:Array[String] -> Array[json.Json]
         4
       else
         5
-    _ca186 = do
+    arg_val_2 = do
       mut d: String = db
       if d == "CPU"
         0
@@ -1027,9 +914,8 @@ def sensors gpu_order:Array[String] -> Array[json.Json]
         4
       else
         5
-    _ord187 = if (_ca185 < _ca186) == true then -1 else (if (_ca185 > _ca186) == true then 1 else 0)
-    _tv188 = if (_ord187 != 0) == true then _ord187 else (if (da < db) == true then -1 else (if (da > db) == true then 1 else 0))
-    _tv188
+    cmp_ord = if (arg_val < arg_val_2) == true then -1 else (if (arg_val > arg_val_2) == true then 1 else 0)
+    if (cmp_ord != 0) == true then cmp_ord else (if (da < db) == true then -1 else (if (da > db) == true then 1 else 0))
   out
 
 def cpu_temperature -> Option[f64]
@@ -1037,10 +923,8 @@ def cpu_temperature -> Option[f64]
   for e in entries.flatten
     mut p = e.path
     mut name = (read (p.join "name")) ?? ""
-    _ms190 = name.trim
-    if (_ms190 == "k10temp") or (_ms190 == "coretemp") or (_ms190 == "zenpower") or (_ms190 == "cpu_thermal")
-      if let Some(_ifb191) = read_u64 (p.join "temp1_input")
-        mut v = _ifb191
+    if name.trim is "k10temp" | "coretemp" | "zenpower" | "cpu_thermal"
+      if let Some(mut v) = read_u64 (p.join "temp1_input")
         return Some (((trunc_i64 v) as f64) / 1000.0)
   None
 

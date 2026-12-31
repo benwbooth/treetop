@@ -21,7 +21,7 @@ pub def signal_list_json -> json.Json
     arr.push e
   json.from_array arr
 def signal_name sig:i32 -> String
-  ((SIGNALS.find (fn (_cp0) = _cp0.1 == sig)).map (fn (_cp0) = "${_cp0.0}")) ?? "$sig"
+  ((SIGNALS.find (fn (pair) = pair.1 == sig)).map (fn (pair) = "${pair.0}")) ?? "$sig"
 
 impl Actions
   pub def new root:Mutex[Option[Helper]] -> Actions
@@ -30,7 +30,7 @@ impl Actions
 
   ## A message for the status line.
   pub def notify self msg:String -> ()
-    self.tx.with_lock (fn (_mg0) = _mg0.send msg)
+    self.tx.with_lock (fn (guard) = guard.send msg)
 
   ## Runs a signal/renice through the root helper if it's running.
   def via_helper self what:String request:String -> Option[String]
@@ -42,69 +42,38 @@ impl Actions
     self.root.set (Some h)
     mut reply = rep_opt?
     mut ok = reply["ok"].as_u64 ?? 0
-    _tmp3 = fn (a)
-      _tmp1 = fn (e)
+    helper = fn (a)
+      helper_2 = fn (e)
         e.map (fn (_s) = "$_s")
-      _call2 = a.filter_map fn (e)
+      a.filter_map fn (e)
         e.map (fn (_s) = "$_s")
-      _call2
-    _call4 = reply["errors"].as_array.map fn (a)
-      _tmp1 = fn (e)
+    call_res = reply["errors"].as_array.map fn (a)
+      helper_2 = fn (e)
         e.map (fn (_s) = "$_s")
-      _call2 = a.filter_map fn (e)
+      a.filter_map fn (e)
         e.map (fn (_s) = "$_s")
-      _call2
-    mut errors: Array[String] = _call4 ?? []
+    mut errors: Array[String] = call_res ?? []
     mut s = "$what: done as root on $ok"
     if not errors.is_empty
-      _fmt5 = errors.join "; "
-      s += "; $_fmt5"
+      formatted = errors.join "; "
+      s += "; $formatted"
     Some s
 
   ## Messages finished since the last call (results of elevated actions).
   pub def drain self -> Array[String]
-    self.rx.with_lock (fn (_mg6) = _mg6.try_iter)
+    self.rx.with_lock (fn (guard) = guard.try_iter)
 
   def elevate self what:String args:Array[String] -> String
     mut tx = self.tx.get
     mut pending = "$what: asking for authorization…"
     spawn fn ()
       mut res = (root.pkexec.args args).output
-      _mv10 = do
-        _ms7 = res
-        mut _mf8 = false
-        mut _mres9: Option[String] = None
-        if not _mf8
-          if (_ms7.is_ok)
-            mut o = (_ms7.unwrap)
-            if (o.status.success)
-              _mf8 = true
-              _mres9 = Some ("$what: done (as root)")
-        if not _mf8
-          if (_ms7.is_ok)
-            mut o = (_ms7.unwrap)
-            if (o.status.code == (Some 126))
-              _mf8 = true
-              _mres9 = Some ("$what: authorization cancelled")
-        if not _mf8
-          if (_ms7.is_ok)
-            mut o = (_ms7.unwrap)
-            if (o.status.code == (Some 127))
-              _mf8 = true
-              _mres9 = Some ("$what: not authorized")
-        if not _mf8
-          if (_ms7.is_ok)
-            mut o = (_ms7.unwrap)
-            _mf8 = true
-            _mres9 = Some ("$what: failed: ${o.stderr.trim}")
-        if not _mf8
-          match _ms7
-            Err(e) ->
-              _mf8 = true
-              _mres9 = Some ("$what: could not run pkexec: $e")
-            _ -> ()
-        _mres9.unwrap
-      mut msg = _mv10
+      mut msg = match res
+        Ok(mut o) if o.status.success -> "$what: done (as root)"
+        Ok(mut o) if o.status.code == (Some 126) -> "$what: authorization cancelled"
+        Ok(mut o) if o.status.code == (Some 127) -> "$what: not authorized"
+        Ok(mut o) -> "$what: failed: ${o.stderr.trim}"
+        Err(e) -> "$what: could not run pkexec: $e"
       tx.send msg
       ()
     pending
@@ -121,27 +90,17 @@ impl Actions
       if (libc.kill pid sig) == 0
         ok += 1
       else
-        _m11 = Some libc.errno
-        mut _mf12 = false
-        if not _mf12
-          if ((_m11.is_some) and ((_m11.unwrap) == libc.EPERM))
-            _mf12 = true
-            denied.push pid
-        if not _mf12
-          if ((_m11.is_some) and ((_m11.unwrap) == libc.ESRCH))
-            _mf12 = true
-            errors.push "$pid already exited"
-        if not _mf12
-          _mf12 = true
-          errors.push "$pid: ${libc.strerror libc.errno}"
+        match Some libc.errno
+          Some(libc.EPERM) -> denied.push pid
+          Some(libc.ESRCH) -> errors.push "$pid already exited"
+          _ -> errors.push "$pid: ${libc.strerror libc.errno}"
     mut parts = []
     if ok > 0
-      _fmt13 = if (ok == 1) == true then "" else "es"
-      parts.push "SIG$name sent to $ok process$_fmt13"
+      formatted = if (ok == 1) == true then "" else "es"
+      parts.push "SIG$name sent to $ok process$formatted"
     mut list_args = (denied.map (fn (p) = "$p")).join " "
     if not denied.is_empty
-      if let Some(_ifb14) = self.via_helper "SIG$name" "signal $sig $list_args"
-        mut r = _ifb14
+      if let Some(mut r) = self.via_helper "SIG$name" "signal $sig $list_args"
         parts.push r
         parts.extend errors
         return parts.join "; "
@@ -166,8 +125,7 @@ impl Actions
       parts.push "nice $nice set on $ok"
     mut list_args = (denied.map (fn (p) = "$p")).join " "
     if not denied.is_empty
-      if let Some(_ifb15) = self.via_helper "renice $nice" "renice $nice $list_args"
-        mut r = _ifb15
+      if let Some(mut r) = self.via_helper "renice $nice" "renice $nice $list_args"
         parts.push r
         return parts.join "; "
       mut args = [which "renice", "-n", "$nice", "-p"]

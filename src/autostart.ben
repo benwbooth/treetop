@@ -24,20 +24,18 @@ def entry_path -> Path
 ## else whatever `treetop` is on PATH (the Nix wrapper), else this binary.
 def launch_command -> String
   mut launcher = (data_home.join "applications").join ID
-  if let Ok(_ifb0) = fs.read_text launcher
-    mut text = _ifb0
+  if let Ok(mut text) = fs.read_text launcher
     if (str_lines text).any (fn (l) = l.trim == "X-Devloop=true")
-      _tmp3 = fn (l)
-        _sp1 = l
-        _pfx2 = "Exec="
-        if (_sp1.starts_with _pfx2) == true then Some _sp1[_pfx2.length:] else None
-      _call4 = (str_lines text).find_map fn (l)
-        _sp1 = l
-        _pfx2 = "Exec="
-        if (_sp1.starts_with _pfx2) == true then Some _sp1[_pfx2.length:] else None
-      _ifl5 = _call4
-      if (_ifl5.is_some)
-        mut exec = (_ifl5.unwrap)
+      helper = fn (l)
+        text_2 = l
+        prefix_str = "Exec="
+        if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
+      target = (str_lines text).find_map fn (l)
+        text_2 = l
+        prefix_str = "Exec="
+        if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None
+      if (target.is_some)
+        mut exec = (target.unwrap)
         return _ben_trim_end_matches (_ben_trim_end_matches exec " %U") " %u"
   mut on_path = ((((env.get "PATH") ?? "").split ":").map (fn (d) = (Path d).join "treetop")).find (fn (p) = p.exists)
   ((on_path.or_else (fn () = env.current_exe.ok)).map (fn (p) = "${p.display}")) ?? "treetop"
@@ -71,29 +69,11 @@ pub def enabled -> bool
 pub def set on:bool -> Result[String, String]
   mut path = entry_path
   if not on
-    _mv16 = do
-      _ms13 = fs.remove_file path
-      mut _mf14 = false
-      mut _mres15: Option[Result[String, String]] = None
-      if not _mf14
-        if ((_ms13.is_ok) and ((_ms13.unwrap) == ()))
-          _mf14 = true
-          _mres15 = Some (Ok "treetop won't start at login")
-      if not _mf14
-        match _ms13
-          Err(e) ->
-            if (e.kind == "NotFound")
-              _mf14 = true
-              _mres15 = Some (Ok "treetop won't start at login")
-          _ -> ()
-      if not _mf14
-        match _ms13
-          Err(e) ->
-            _mf14 = true
-            _mres15 = Some (Err "couldn't remove ${path.display}: $e")
-          _ -> ()
-      _mres15.unwrap
-    return _mv16
+    return match fs.remove_file path
+      Ok(()) -> Ok "treetop won't start at login"
+      Err(e) if e.kind == "NotFound" -> Ok "treetop won't start at login"
+      Err(e) -> Err "couldn't remove ${path.display}: $e"
+      _ -> panic "non-exhaustive match"
   mut cmd = launch_command
   mut entry = "[Desktop Entry]\nType=Application\nName=treetop\nComment=System monitor in the tray\nExec=$cmd --hidden\nIcon=treetop\nTerminal=false\nX-GNOME-Autostart-enabled=true\nX-KDE-autostart-phase=2\n"
   ((fs.mkdir_p (Some (path.parent)).unwrap).map_err (fn (e) = "$e"))?

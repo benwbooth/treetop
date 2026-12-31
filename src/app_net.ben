@@ -49,21 +49,20 @@ pub struct NetAccounting
 
 def parse_packet buf:Array[u8] outgoing:bool -> Option[Key]
   mut version = buf.first? >> 4
-  _mv0 = do
-    match version
-      4 ->
-        mut ihl = (trunc_i64 (buf[0] & 0x0f)) * 4
-        mut proto = (buf.get 9)?
-        mut src = IpAddr.V4 (Ipv4Addr.new (buf.get 12)? buf[13] buf[14] buf[15])
-        mut dst = IpAddr.V4 (Ipv4Addr.new (buf.get 16)? buf[17] buf[18] buf[19])
-        (proto, src, dst, ihl)
-      6 ->
-        mut proto = (buf.get 6)?
-        mut a: Array[u8] = (buf.get 8..24)?.try_into.ok?
-        mut b: Array[u8] = (buf.get 24..40)?.try_into.ok?
-        (proto, IpAddr.V6 (Ipv6Addr.from_octets a), IpAddr.V6 (Ipv6Addr.from_octets b), 40)
-      _ -> return None
-  mut (proto, src, dst, l4) = _mv0
+  match_val = match version
+    4 ->
+      mut ihl = (trunc_i64 (buf[0] & 0x0f)) * 4
+      mut proto = (buf.get 9)?
+      mut src = IpAddr.V4 (Ipv4Addr.new (buf.get 12)? buf[13] buf[14] buf[15])
+      mut dst = IpAddr.V4 (Ipv4Addr.new (buf.get 16)? buf[17] buf[18] buf[19])
+      (proto, src, dst, ihl)
+    6 ->
+      mut proto = (buf.get 6)?
+      mut a: Array[u8] = (buf.get 8..24)?.try_into.ok?
+      mut b: Array[u8] = (buf.get 24..40)?.try_into.ok?
+      (proto, IpAddr.V6 (Ipv6Addr.from_octets a), IpAddr.V6 (Ipv6Addr.from_octets b), 40)
+    _ -> return None
+  mut (proto, src, dst, l4) = match_val
   if (proto != 6) and (proto != 17)
     return None
   mut ports = (buf.get l4..(l4 + 4))?
@@ -85,21 +84,16 @@ def capture counts:Counts -> ()
       continue
     if sll.sll_ifindex == lo
       continue
-    _mv2 = do
-      _m1 = sll.sll_pkttype
-      match _m1
-        4 -> true
-        0 -> false
-        1 -> false
-        2 -> false
-        _ -> continue
-    mut outgoing = _mv2
-    _mn3 = trunc_i64 n
-    _mn4 = buf.length
-    _le5 = parse_packet buf[:if (_mn3 < _mn4) == true then _mn3 else _mn4] outgoing
-    if _le5.is_none
+    mut outgoing = match sll.sll_pkttype
+      4 -> true
+      0 -> false
+      1 -> false
+      2 -> false
+      _ -> continue
+    min_val = trunc_i64 n
+    min_val_2 = buf.length
+    let Some(mut key) = parse_packet buf[:if (min_val < min_val_2) == true then min_val else min_val_2] outgoing else
       continue
-    mut key = (_le5.unwrap)
     mut c = counts.raw_lock
     mut e = (c.entry key).or_insert (0, 0)
     if (outgoing and true)
@@ -111,34 +105,29 @@ def capture counts:Counts -> ()
 
 ## "0100007F:1F90" (or a 32-hex IPv6) -> address and port.
 def hex_addr field:String v6:bool -> Option[(IpAddr, u16)]
-  _so6 = field
-  _dlm7 = ":"
-  _soi8 = str_index_of _so6 _dlm7
-  mut (ip, port) = (if _soi8 >= 0 then Some (_so6[0:_soi8], _so6[(_soi8 + _dlm7.length):]) else None)?
+  split_src = field
+  delim = ":"
+  split_idx = str_index_of split_src delim
+  mut (ip, port) = (if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None)?
   mut port = (_ben_from_str_radix_i64 port (16 as i64)).ok?
   if not v6
     mut n = (_ben_from_str_radix_u32 ip (16 as i64)).ok?
-    _leb9 = n
-    return Some (IpAddr.V4 (Ipv4Addr.from_octets [trunc_u8 (_leb9 & 255), trunc_u8 ((_leb9 >> 8) & 255), trunc_u8 ((_leb9 >> 16) & 255), trunc_u8 ((_leb9 >> 24) & 255)]), port)
+    leb_val = n
+    return Some (IpAddr.V4 (Ipv4Addr.from_octets [trunc_u8 (leb_val & 255), trunc_u8 ((leb_val >> 8) & 255), trunc_u8 ((leb_val >> 16) & 255), trunc_u8 ((leb_val >> 24) & 255)]), port)
   mut bytes = [0; 16]
   for w in 0..4
     mut word = (_ben_from_str_radix_u32 (ip.get (w * 8)..((w * 8) + 8))? (16 as i64)).ok?
-    _leb10 = word
-    bytes[w * 4:(w * 4) + 4].copy_from_slice [trunc_u8 (_leb10 & 255), trunc_u8 ((_leb10 >> 8) & 255), trunc_u8 ((_leb10 >> 16) & 255), trunc_u8 ((_leb10 >> 24) & 255)]
+    leb_val_2 = word
+    bytes[w * 4:(w * 4) + 4].copy_from_slice [trunc_u8 (leb_val_2 & 255), trunc_u8 ((leb_val_2 >> 8) & 255), trunc_u8 ((leb_val_2 >> 16) & 255), trunc_u8 ((leb_val_2 >> 24) & 255)]
   mut a = Ipv6Addr.from_octets bytes
   Some ((a.to_ipv4_mapped.map IpAddr.V4) ?? (IpAddr.V6 a), port)
 
 ## Host socket tables: (proto, local addr, port) -> socket inode.
 def socket_table -> Dict[Key, u64]
   mut map: Dict[Key, u64] = Dict {}
-  for _for11 in [("tcp", 6, false), ("tcp6", 6, true), ("udp", 17, false), ("udp6", 17, true)]
-    mut file = _for11.0
-    mut proto = _for11.1
-    mut v6 = _for11.2
-    _le12 = fs.read_to_string "/proc/net/$file"
-    if _le12.is_err
+  for (mut file, mut proto, mut v6) in [("tcp", 6, false), ("tcp6", 6, true), ("udp", 17, false), ("udp6", 17, true)]
+    let Ok(mut text) = fs.read_to_string "/proc/net/$file" else
       continue
-    mut text = (_le12.unwrap)
     for line in (str_lines text).skip 1
       mut f: Array[String] = line.split_whitespace
       if f.length < 10
@@ -146,48 +135,36 @@ def socket_table -> Dict[Key, u64]
       mut inode: u64 = f[9].parse[u64] ?? 0
       if inode == 0
         continue
-      _ifl13 = hex_addr f[1] v6
-      if (_ifl13.is_some)
-        mut ip = ((_ifl13.unwrap)).0
-        mut port = ((_ifl13.unwrap)).1
+      if let Some((mut ip, mut port)) = hex_addr f[1] v6
         (map.entry (proto, ip, port)).or_insert inode
   map
 
 ## socket inode -> owning pid, from every process's fd table.
 def scan_inodes -> Dict[u64, i32]
   mut map: Dict[u64, i32] = Dict {}
-  _le14 = fs.read_dir "/proc"
-  if _le14.is_err
+  let Ok(mut procs) = fs.read_dir "/proc" else
     return map
-  mut procs = (_le14.unwrap)
   for p in procs.flatten
-    _le15 = p.file_name.to_str.and_then (fn (s) = s.parse[i32].ok)
-    if _le15.is_none
+    let Some(mut pid) = p.file_name.to_str.and_then (fn (s) = s.parse[i32].ok) else
       continue
-    mut pid = (_le15.unwrap)
-    _le16 = fs.read_dir (p.path.join "fd")
-    if _le16.is_err
+    let Ok(mut fds) = fs.read_dir (p.path.join "fd") else
       continue
-    mut fds = (_le16.unwrap)
     for fd in fds.flatten
-      if let Ok(_ifb17) = fs.read_link fd.path
-        mut t = _ifb17
+      if let Ok(mut t) = fs.read_link fd.path
         mut t = t.to_string_lossy
-        _sp18 = t
-        _pfx19 = "socket:["
-        _tmp22 = fn (s)
-          _ss20 = s
-          _sfx21 = "]"
-          if (_ss20.ends_with _sfx21) == true then Some _ss20[0:(_ss20.length - _sfx21.length)] else None
-        _call23 = (if (_sp18.starts_with _pfx19) == true then Some _sp18[_pfx19.length:] else None).and_then fn (s)
-          _ss20 = s
-          _sfx21 = "]"
-          if (_ss20.ends_with _sfx21) == true then Some _ss20[0:(_ss20.length - _sfx21.length)] else None
-        _ifl24 = _call23
-        if (_ifl24.is_some)
-          mut inode = (_ifl24.unwrap)
-          if let Some(_ifb25) = inode.parse[u64]
-            mut i = _ifb25
+        text = t
+        prefix_str = "socket:["
+        helper = fn (s)
+          lhs_val = s
+          suffix_str = "]"
+          if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None
+        target = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).and_then fn (s)
+          lhs_val = s
+          suffix_str = "]"
+          if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None
+        if (target.is_some)
+          mut inode = (target.unwrap)
+          if let Some(mut i) = inode.parse[u64]
             (map.entry i).or_insert pid
   map
 
@@ -200,9 +177,9 @@ impl NetAccounting
 
   ## Bytes (rx, tx) per pid since the previous call.
   pub def take inout self -> Dict[i32, (u64, u64)]
-    _take26 = self.counts.get
+    taken = self.counts.get
     self.counts.set (Dict {})
-    mut counts: Dict[Key, (u64, u64)] = _take26
+    mut counts: Dict[Key, (u64, u64)] = taken
     mut table = socket_table
     mut unknown = table.values.any (fn (i) = not (self.inode_pid.contains_key i))
     mut age = (self.last_scan.map (fn (t) = (os_monotonic_ms ()) - t)) ?? 9223372036854775807
@@ -210,19 +187,17 @@ impl NetAccounting
       self.inode_pid = scan_inodes
       self.last_scan = Some (os_monotonic_ms ())
     mut per_pid: Dict[i32, (u64, u64)] = Dict {}
-    _dmap27 = counts
-    for _dk28 in _dmap27.keys
-      mut proto = _dk28.0
-      mut ip = _dk28.1
-      mut port = _dk28.2
-      mut rx = _dmap27[_dk28].0
-      mut tx = _dmap27[_dk28].1
+    entries = counts
+    for key in entries.keys
+      mut proto = key.0
+      mut ip = key.1
+      mut port = key.2
+      mut rx = entries[key].0
+      mut tx = entries[key].1
       mut any = if (ip.is_ipv4) == true then (IpAddr.V4 Ipv4Addr.unspecified) else (IpAddr.V6 Ipv6Addr.unspecified)
       mut inode = ((table.get (proto, ip, port)).or_else (fn () = table.get (proto, any, port))).or_else (fn () = table.get (proto, IpAddr.V6 Ipv6Addr.unspecified, port))
-      _le29 = inode.and_then (fn (i) = self.inode_pid.get i)
-      if _le29.is_none
+      let Some(mut pid) = inode.and_then (fn (i) = self.inode_pid.get i) else
         continue
-      mut pid = (_le29.unwrap)
       mut e = (per_pid.entry pid).or_insert (0, 0)
       e.0 += rx
       e.1 += tx

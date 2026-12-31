@@ -49,7 +49,7 @@ def _fmt_bytes_impl n_in:f64 has_digits:bool digits:i64 -> String
   d = if has_digits then digits else (if n < 10.0 then 1 else 0)
   "${_fmt_fixed n d}${units[i]}"
 
-def _pad2 v:i64 -> String
+def pad2 v:i64 -> String
   if v < 10 then "0$v" else "$v"
 
 def _safe_num v:ui_js.Val -> f64
@@ -79,17 +79,17 @@ def fmt_cpu_time r:ui_js.HostReq -> ui_js.Val
     s = sec - ((m as f64) * 60.0)
     sf = math.floor s
     cs = (math.floor ((s - sf) * 100.0)) as i64
-    return ui_js.str "$m:${_pad2 (sf as i64)}.${_pad2 cs}"
+    return ui_js.str "$m:${pad2 (sf as i64)}.${pad2 cs}"
   if sec < 864000.0
     si = (math.floor sec) as i64
     h = si / 3600
     m = (si % 3600) / 60
     s = si % 60
-    return ui_js.str "${h}h${_pad2 m}:${_pad2 s}"
+    return ui_js.str "${h}h${pad2 m}:${pad2 s}"
   si = (math.floor sec) as i64
   d = si / 86400
   h = (si % 86400) / 3600
-  ui_js.str "${d}d${_pad2 h}h"
+  ui_js.str "${d}d${pad2 h}h"
 
 def fmt_uptime r:ui_js.HostReq -> ui_js.Val
   si = (math.floor (_safe_num (ui_js.arg r.args 0))) as i64
@@ -97,7 +97,7 @@ def fmt_uptime r:ui_js.HostReq -> ui_js.Val
   h = (si % 86400) / 3600
   m = (si % 3600) / 60
   dp = if d > 0 then (if d == 1 then "$d day, " else "$d days, ") else ""
-  ui_js.str "$dp${_pad2 h}:${_pad2 m}"
+  ui_js.str "$dp${pad2 h}:${pad2 m}"
 
 def fmt_escape r:ui_js.HostReq -> ui_js.Val
   s = ui_js.to_str (ui_js.arg r.args 0)

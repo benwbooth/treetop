@@ -214,14 +214,12 @@ pub def fixed x:f64 digits:i64 -> String
 
 ## htop's TIME+: m:ss.cc below an hour, then XhMM:SS, then XdHHh.
 pub def cpu_time sec:f64 -> String
-  _ifv3 = do
+  mut sec = do
     if (sec == sec) and (sec < 1.7976931348623157e308) and (sec > -1.7976931348623157e308)
-      _mx1 = 0.0
-      _tv2 = if (sec > _mx1) == true then sec else _mx1
-      _tv2
+      max_val = 0.0
+      if (sec > max_val) == true then sec else max_val
     else
       0.0
-  mut sec = _ifv3
   if sec < 3600.0
     mut m = math_floor (sec / 60.0)
     mut s = sec - (m * 60.0)
@@ -234,17 +232,15 @@ pub def cpu_time sec:f64 -> String
 
 ## "3 days, 04:17"
 pub def uptime sec:f64 -> String
-  _mx4 = 0.0
-  mut sec = trunc_u64 (trunc_i32 (math_floor (if (sec > _mx4) == true then sec else _mx4)))
+  max_val = 0.0
+  mut sec = trunc_u64 (trunc_i32 (math_floor (if (sec > max_val) == true then sec else max_val)))
   mut (d, h, m) = (sec / 86400, (sec % 86400) / 3600, (sec % 3600) / 60)
-  _mv5 = do
-    match d
-      0 -> ""
-      1 -> "1 day, "
-      _ ->
-        mut d = d
-        "$d days, "
-  mut days = _mv5
+  mut days = match d
+    0 -> ""
+    1 -> "1 day, "
+    _ ->
+      mut d = d
+      "$d days, "
   "$days${_ben_fmt_dec (h as i64) 2}:${_ben_fmt_dec (m as i64) 2}"
 
 ## Stable 0..1 hue per name (container colours); hashes UTF-16 units like
@@ -267,40 +263,40 @@ pub def Rgb _0:f64 _1:f64 _2:f64 -> Rgb
 impl Rgb
   pub def hex s:String -> Rgb
     mut s = _ben_trim_start_matches s "#"
-    _ca6 = do
+    arg_val = do
       mut i: i64 = 0
       ((trunc_i64 ((_ben_from_str_radix_u8 s[i:i + 2] (16 as i64)) ?? 0)) as f64) / 255.0
-    _ca7 = do
+    arg_val_2 = do
       mut i: i64 = 2
       ((trunc_i64 ((_ben_from_str_radix_u8 s[i:i + 2] (16 as i64)) ?? 0)) as f64) / 255.0
-    _ca8 = do
+    arg_val_3 = do
       mut i: i64 = 4
       ((trunc_i64 ((_ben_from_str_radix_u8 s[i:i + 2] (16 as i64)) ?? 0)) as f64) / 255.0
-    Rgb _ca6 _ca7 _ca8
+    Rgb arg_val arg_val_2 arg_val_3
 
   pub def to_hex self -> String
-    _ca9 = do
+    arg_val = do
       mut v: f64 = self._0
       trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-    _ca10 = do
+    arg_val_2 = do
       mut v: f64 = self._1
       trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-    _ca11 = do
+    arg_val_3 = do
       mut v: f64 = self._2
       trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-    "#${_ben_fmt_hex (_ca9 as i64) 2 false}${_ben_fmt_hex (_ca10 as i64) 2 false}${_ben_fmt_hex (_ca11 as i64) 2 false}"
+    "#${_ben_fmt_hex (arg_val as i64) 2 false}${_ben_fmt_hex (arg_val_2 as i64) 2 false}${_ben_fmt_hex (arg_val_3 as i64) 2 false}"
 
   pub def bytes self -> (u8, u8, u8)
-    _ca12 = do
+    arg_val = do
       mut v: f64 = self._0
       trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-    _ca13 = do
+    arg_val_2 = do
       mut v: f64 = self._1
       trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-    _ca14 = do
+    arg_val_3 = do
       mut v: f64 = self._2
       trunc_u8 (math_round ((if (v < 0.0) == true then 0.0 else (if (v > 1.0) == true then 1.0 else v)) * 255.0))
-    (_ca12, _ca13, _ca14)
+    (arg_val, arg_val_2, arg_val_3)
 
   ## `a` of `self` over `under`.
   pub def over self under:Rgb a:f64 -> Rgb
@@ -313,9 +309,9 @@ impl Rgb
     mut v = v * factor
     mut s = s
     if v > 1.0
-      _mx15 = s - (v - 1.0)
-      _mx16 = 0.0
-      s = if (_mx15 > _mx16) == true then _mx15 else _mx16
+      max_val = s - (v - 1.0)
+      max_val_2 = 0.0
+      s = if (max_val > max_val_2) == true then max_val else max_val_2
       v = 1.0
     hsv_to_rgb h s v
 
@@ -323,28 +319,26 @@ impl Rgb
     mut c = (1.0 - (math_fabs ((2.0 * l) - 1.0))) * s
     mut hp = (_ben_rem_euclid_f64 (h as f64) (1.0 as f64)) * 6.0
     mut x = c * (1.0 - (math_fabs ((_ben_fmod (hp as f64) (2.0 as f64)) - 1.0)))
-    _mv18 = do
-      _m17 = trunc_u32 hp
-      match _m17
-        0 -> (c, x, 0.0)
-        1 -> (x, c, 0.0)
-        2 -> (0.0, c, x)
-        3 -> (0.0, x, c)
-        4 -> (x, 0.0, c)
-        _ -> (c, 0.0, x)
-    mut (r, g, b) = _mv18
+    match_val = match trunc_u32 hp
+      0 -> (c, x, 0.0)
+      1 -> (x, c, 0.0)
+      2 -> (0.0, c, x)
+      3 -> (0.0, x, c)
+      4 -> (x, 0.0, c)
+      _ -> (c, 0.0, x)
+    mut (r, g, b) = match_val
     mut m = l - (c / 2.0)
     Rgb (r + m) (g + m) (b + m)
 
 
 def rgb_to_hsv c:Rgb -> (f64, f64, f64)
   mut (r, g, b) = (c._0, c._1, c._2)
-  _mx19 = if (r > g) == true then r else g
-  mut max = if (_mx19 > b) == true then _mx19 else b
-  _mn20 = if (r < g) == true then r else g
-  mut min = if (_mn20 < b) == true then _mn20 else b
+  max_val = if (r > g) == true then r else g
+  mut max = if (max_val > b) == true then max_val else b
+  min_val = if (r < g) == true then r else g
+  mut min = if (min_val < b) == true then min_val else b
   mut d = max - min
-  _ifv21 = do
+  mut h = do
     if d == 0.0
       0.0
     elif max == r
@@ -353,7 +347,6 @@ def rgb_to_hsv c:Rgb -> (f64, f64, f64)
       (((b - r) / d) + 2.0) / 6.0
     else
       (((r - g) / d) + 4.0) / 6.0
-  mut h = _ifv21
   mut s = if (max == 0.0) == true then 0.0 else (d / max)
   (h, s, max)
 
@@ -361,16 +354,14 @@ def hsv_to_rgb h:f64 s:f64 v:f64 -> Rgb
   mut c = v * s
   mut hp = (_ben_rem_euclid_f64 (h as f64) (1.0 as f64)) * 6.0
   mut x = c * (1.0 - (math_fabs ((_ben_fmod (hp as f64) (2.0 as f64)) - 1.0)))
-  _mv23 = do
-    _m22 = trunc_u32 hp
-    match _m22
-      0 -> (c, x, 0.0)
-      1 -> (x, c, 0.0)
-      2 -> (0.0, c, x)
-      3 -> (0.0, x, c)
-      4 -> (x, 0.0, c)
-      _ -> (c, 0.0, x)
-  mut (r, g, b) = _mv23
+  match_val = match trunc_u32 hp
+    0 -> (c, x, 0.0)
+    1 -> (x, c, 0.0)
+    2 -> (0.0, c, x)
+    3 -> (0.0, x, c)
+    4 -> (x, 0.0, c)
+    _ -> (c, 0.0, x)
+  mut (r, g, b) = match_val
   mut m = v - c
   Rgb (r + m) (g + m) (b + m)
 
@@ -393,22 +384,20 @@ pub def temp_color t:f64 -> String
 
 ## A container's colour: its name's hue (transparent for none / "Host").
 pub def container_color name:String -> Option[Rgb]
-  _tv24 = if (((not name.is_empty) and (name != "Host"))) == true then Some (Rgb.hsl (hue name) 0.6 0.55) else None
-  _tv24
+  if (((not name.is_empty) and (name != "Host"))) == true then Some (Rgb.hsl (hue name) 0.6 0.55) else None
 
 ## Cuts to `chars` with "…" and pads (right- or left-aligned), plus the
 ## one-space column gap.
 pub def pad text:String chars:i64 right:bool -> String
   mut n = (_ben_utf8_chars text).length
-  _ifv27 = do
+  mut t: String = do
     if n > chars
-      _ss26 = 1
-      (_ben_arr_concat_str (_ben_arr_take_str (_ben_utf8_chars text) ((if (chars > _ss26) == true then (chars - _ss26) else 0) as i64)) ["…"]).string.join ""
+      lhs_val = 1
+      (_ben_arr_concat_str (_ben_arr_take_str (_ben_utf8_chars text) ((if (chars > lhs_val) == true then (chars - lhs_val) else 0) as i64)) ["…"]).string.join ""
     else
       text
-  mut t: String = _ifv27
-  _ss28 = (_ben_utf8_chars t).length
-  mut fill = " ".string.repeat (if (chars > _ss28) == true then (chars - _ss28) else 0)
+  lhs_val_2 = (_ben_utf8_chars t).length
+  mut fill = " ".string.repeat (if (chars > lhs_val_2) == true then (chars - lhs_val_2) else 0)
   if (right and true)
     "$fill$t "
   else
@@ -437,11 +426,11 @@ test "sizes_and_times"
 def test_colours -> ()
   assert_eq (Rgb.hex "#43c96b").to_hex "#43c96b"
   assert_eq (heat 0.0).to_hex "#42c96b"
-  mut _fold29 = 0
+  mut acc = 0
   for c in _ben_encode_utf16 "seerr"
-    mut h = _fold29
-    _fold29 = (h * 31) + (trunc_u32 c)
-  assert ((math_fabs ((hue "seerr") - (((trunc_i64 (_fold29 % 360)) as f64) / 360.0))) < 1.0e-12)
+    mut h = acc
+    acc = (h * 31) + (trunc_u32 c)
+  assert ((math_fabs ((hue "seerr") - (((trunc_i64 (acc % 360)) as f64) / 360.0))) < 1.0e-12)
 
 test "colours"
   test_colours

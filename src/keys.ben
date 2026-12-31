@@ -66,16 +66,14 @@ pub def footer fe:Frontend view:String -> Array[(String, String, FooterAction)]
 ## The help as one text (keys padded to a column).
 pub def help_text fe:Frontend -> String
   mut rows = help fe
-  _mn0 = (rows.map (fn (_cp0) = (_ben_utf8_chars _cp0.0).length)).max ?? 0
-  _mn1 = 24
-  mut w = if (_mn0 < _mn1) == true then _mn0 else _mn1
+  min_val = (rows.map (fn (pair) = (_ben_utf8_chars pair.0).length)).max ?? 0
+  min_val_2 = 24
+  mut w = if (min_val < min_val_2) == true then min_val else min_val_2
   mut s = ""
-  for _for2 in rows
-    mut k = _for2.0
-    mut d = _for2.1
-    _ss3 = (_ben_utf8_chars k).length
-    mut pad = (if (w > _ss3) == true then (w - _ss3) else 0) + 2
-    _fmt4 = " ".string.repeat pad
-    s += "$k$_fmt4$d\n"
+  for (mut k, mut d) in rows
+    lhs_val = (_ben_utf8_chars k).length
+    mut pad = (if (w > lhs_val) == true then (w - lhs_val) else 0) + 2
+    formatted = " ".string.repeat pad
+    s += "$k$formatted$d\n"
   (s + "\n") + HELP_FOOTNOTE
 

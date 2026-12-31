@@ -234,104 +234,31 @@ impl Kind
   ## (colour, alpha over the text colour) for dark or light backgrounds;
   ## None = the normal text colour at that alpha.
   pub def color self dark:bool -> (Option[String], f64)
-    _mv3 = do
-      _ms0 = (self, dark)
-      mut _mf1 = false
-      mut _mres2: Option[(Option[String], f64)] = None
-      if not _mf1
-        if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((None, 0.65))
-      if not _mf1
-        if (((_ms0.0 == Kind.Dir) or (_ms0.0 == Kind.Eq)) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((None, 0.58))
-      if not _mf1
-        if ((_ms0.0 == Kind.Faint) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((None, 0.24))
-      if not _mf1
-        if ((_ms0.0 == Kind.Faint) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((None, 0.28))
-      if not _mf1
-        if ((_ms0.0 == Kind.Prog) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#7fe08f", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Prog) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#17803a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Flag) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#56b6e0", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Flag) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#16709a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Value) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#e3c25a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Value) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#8f6a00", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Path) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#7f97c9", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Path) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#3f5d99", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Leaf) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#a9c1f2", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Leaf) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#203f80", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Number) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#c98ae0", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Number) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#86379f", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Url) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#e8995a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.Url) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#a8541a", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.StoreName) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#93c2b0", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.StoreName) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#2f7562", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.StoreVersion) and (_ms0.1 == true))
-          _mf1 = true
-          _mres2 = Some ((Some "#c4ab84", 1.0))
-      if not _mf1
-        if ((_ms0.0 == Kind.StoreVersion) and (_ms0.1 == false))
-          _mf1 = true
-          _mres2 = Some ((Some "#86663a", 1.0))
-      if not _mf1
-        if (((_ms0.0 == Kind.Plain) or (_ms0.0 == Kind.Space)))
-          _mf1 = true
-          _mres2 = Some ((None, 1.0))
-      _mres2.unwrap
-    _mv3
+    match (self, dark)
+      (Kind.Dir | Kind.Eq, true) -> (None, 0.65)
+      (Kind.Dir | Kind.Eq, false) -> (None, 0.58)
+      (Kind.Faint, true) -> (None, 0.24)
+      (Kind.Faint, false) -> (None, 0.28)
+      (Kind.Prog, true) -> (Some "#7fe08f", 1.0)
+      (Kind.Prog, false) -> (Some "#17803a", 1.0)
+      (Kind.Flag, true) -> (Some "#56b6e0", 1.0)
+      (Kind.Flag, false) -> (Some "#16709a", 1.0)
+      (Kind.Value, true) -> (Some "#e3c25a", 1.0)
+      (Kind.Value, false) -> (Some "#8f6a00", 1.0)
+      (Kind.Path, true) -> (Some "#7f97c9", 1.0)
+      (Kind.Path, false) -> (Some "#3f5d99", 1.0)
+      (Kind.Leaf, true) -> (Some "#a9c1f2", 1.0)
+      (Kind.Leaf, false) -> (Some "#203f80", 1.0)
+      (Kind.Number, true) -> (Some "#c98ae0", 1.0)
+      (Kind.Number, false) -> (Some "#86379f", 1.0)
+      (Kind.Url, true) -> (Some "#e8995a", 1.0)
+      (Kind.Url, false) -> (Some "#a8541a", 1.0)
+      (Kind.StoreName, true) -> (Some "#93c2b0", 1.0)
+      (Kind.StoreName, false) -> (Some "#2f7562", 1.0)
+      (Kind.StoreVersion, true) -> (Some "#c4ab84", 1.0)
+      (Kind.StoreVersion, false) -> (Some "#86663a", 1.0)
+      (Kind.Plain | Kind.Space, _) -> (None, 1.0)
+      _ -> panic "non-exhaustive match"
 
   pub def bold self -> bool
     self == Kind.Prog
@@ -451,38 +378,21 @@ pub def html spans:Spans dark:bool text:String -> String
   safe_text = if (text.starts_with "#") and (text.length == 7) then text else (if dark then "#fcfcfc" else "#1d1d1f")
   mut base = Rgb.hex safe_text
   mut out = ""
-  for _for7 in spans
-    mut k = _for7.0
-    mut t = _for7.1
+  for (mut k, mut t) in spans
     if k == Kind.Space
       out += t.replace " " "&nbsp;"
       continue
     mut esc = ((t.replace "&" "&amp;").replace "<" "&lt;").replace ">" "&gt;"
     mut (c, a) = k.color dark
-    _mv11 = do
-      _ms8 = c
-      mut _mf9 = false
-      mut _mres10: Option[String] = None
-      if not _mf9
-        if (_ms8.is_some)
-          mut c = (_ms8.unwrap)
-          _mf9 = true
-          _mres10 = Some ("$c")
-      if not _mf9
-        if (_ms8.is_none)
-          if (a >= 1.0)
-            _mf9 = true
-            _mres10 = Some (safe_text)
-      if not _mf9
-        if (_ms8.is_none)
-          _mf9 = true
-          ## Pre-blend against the view background into an opaque #rrggbb color
-          ## so Vulkan/software compositors never double-darken translucent glyphs.
-          mut bg = if dark then (Rgb.hex "#141618") else (Rgb.hex "#ffffff")
-          mut blended = base.over bg a
-          _mres10 = Some blended.to_hex
-      _mres10.unwrap
-    mut color = _mv11
+    mut color = match c
+      Some(mut c) -> "$c"
+      None if a >= 1.0 -> safe_text
+      None ->
+        ## Pre-blend against the view background into an opaque #rrggbb color
+        ## so Vulkan/software compositors never double-darken translucent glyphs.
+        mut bg = if dark then (Rgb.hex "#141618") else (Rgb.hex "#ffffff")
+        mut blended = base.over bg a
+        blended.to_hex
     mut body = if (k.bold) == true then "<b>$esc</b>" else esc
     out += "<font color='$color'>$body</font>"
   out
@@ -550,27 +460,24 @@ def store_entries s:String -> Array[(i64, i64)]
 ## The version starts at the first "-" followed by a digit, as Nix has it.
 def store inout out:Spans kind:Kind s:String -> ()
   mut last = 0
-  for _for17 in store_entries s
-    mut a = _for17.0
-    mut z = _for17.1
+  for (mut a, mut z) in store_entries s
     push out kind s[last:a]
     mut e = s[a:z]
-    _tmp20 = fn (w)
-      mut _sc19 = (w[0] == 45)
-      if _sc19
-        _asc18 = w[1]
-        _sc19 = ((_asc18 >= 48) and (_asc18 <= 57))
-      _sc19
-    _call21 = (e.bytes.windows 2).position fn (w)
-      mut _sc19 = (w[0] == 45)
-      if _sc19
-        _asc18 = w[1]
-        _sc19 = ((_asc18 >= 48) and (_asc18 <= 57))
-      _sc19
-    mut v = _call21.filter (fn (v) = v > 0)
+    helper = fn (w)
+      mut cond = (w[0] == 45)
+      if cond
+        ch = w[1]
+        cond = ((ch >= 48) and (ch <= 57))
+      cond
+    call_res = (e.bytes.windows 2).position fn (w)
+      mut cond = (w[0] == 45)
+      if cond
+        ch = w[1]
+        cond = ((ch >= 48) and (ch <= 57))
+      cond
+    mut v = call_res.filter (fn (v) = v > 0)
     match v
-      Some(v) ->
-        mut v = v
+      Some(mut v) ->
         push out Kind.StoreName e[:v]
         push out kind "-"
         push out Kind.StoreVersion e[v + 1:]
@@ -580,47 +487,36 @@ def store inout out:Spans kind:Kind s:String -> ()
   push out kind s[last:]
 
 def path inout out:Spans tok:String -> ()
-  mut entry_last = (store_entries tok).last.is_some_and (fn (_cp0) = _cp0.1 == tok.length)
-  _rfi22 = str_rfind tok "/"
-  _m23 = if _rfi22 >= 0 then Some _rfi22 else None
-  mut _mf24 = false
-  if not _mf24
-    if (_m23.is_some)
-      mut i = (_m23.unwrap)
-      if (((i + 1) < tok.length) and (not entry_last))
-        _mf24 = true
-        store out Kind.Path tok[:(i + 1)]
-        push out Kind.Leaf tok[i + 1:]
-  if not _mf24
-    _mf24 = true
-    store out Kind.Path tok
-
+  mut entry_last = (store_entries tok).last.is_some_and (fn (pair) = pair.1 == tok.length)
+  found_idx = str_rfind tok "/"
+  match if found_idx >= 0 then Some found_idx else None
+    Some(mut i) if (i + 1) < tok.length and not entry_last ->
+      store out Kind.Path tok[:(i + 1)]
+      push out Kind.Leaf tok[i + 1:]
+    _ -> store out Kind.Path tok
 ## -?[0-9][0-9.,:<extra>]*
 def numeric t:String extra:String -> bool
-  _sp25 = t
-  _pfx26 = "-"
-  mut t = (if (_sp25.starts_with _pfx26) == true then Some _sp25[_pfx26.length:] else None) ?? t
+  text_2 = t
+  prefix_str = "-"
+  mut t = (if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None) ?? t
   mut cs = _ben_utf8_chars t
-  _ms27 = cs.next
-  mut _mr28 = false
-  if (_ms27.is_some)
-    mut c = (_ms27.unwrap)
-    if (c >= 48) and (c <= 57)
-      _mr28 = true
-  mut _sc32 = _mr28
-  if _sc32
-    _tmp30 = fn (c)
-      _asc29 = c
-      ((((if (_asc29.is_empty) == true then -1 else (str_byte_at _asc29 0)) >= 48) and ((if (_asc29.is_empty) == true then -1 else (str_byte_at _asc29 0)) <= 57)) or (".,:".contains c)) or (extra.contains c)
-    _call31 = cs.all fn (c)
-      _asc29 = c
-      ((((if (_asc29.is_empty) == true then -1 else (str_byte_at _asc29 0)) >= 48) and ((if (_asc29.is_empty) == true then -1 else (str_byte_at _asc29 0)) <= 57)) or (".,:".contains c)) or (extra.contains c)
-    _sc32 = _call31
-  _sc32
+  mut cond = false
+  if let Some(c) = cs.next
+    b = if c.is_empty then -1 else str_byte_at c 0
+    if (b >= 48) and (b <= 57)
+      cond = true
+  if cond
+    helper = fn (c)
+      ch = c
+      ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (".,:".contains c)) or (extra.contains c)
+    cond = cs.all fn (c)
+      ch = c
+      ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (".,:".contains c)) or (extra.contains c)
+  cond
 
 def value inout out:Spans v:String -> ()
-  _fi33 = str_index_of v "://"
-  if (if _fi33 >= 0 then Some _fi33 else None).is_some_and (fn (i) = i > 0)
+  found_idx = str_index_of v "://"
+  if (if found_idx >= 0 then Some found_idx else None).is_some_and (fn (i) = i > 0)
     push out Kind.Url v
   elif v.contains "/"
     path out v
@@ -630,65 +526,53 @@ def value inout out:Spans v:String -> ()
     push out Kind.Value v
 
 def is_flag tok:String -> bool
-  mut _sc37 = ((tok.starts_with "-") and (tok.length > 1))
-  if _sc37
-    _tmp35 = fn (c:String)
-      _asc34 = c
-      ((if (_asc34.is_empty) == true then -1 else (str_byte_at _asc34 0)) >= 48) and ((if (_asc34.is_empty) == true then -1 else (str_byte_at _asc34 0)) <= 57)
-    _call36 = tok[1:].starts_with fn (c:String)
-      _asc34 = c
-      ((if (_asc34.is_empty) == true then -1 else (str_byte_at _asc34 0)) >= 48) and ((if (_asc34.is_empty) == true then -1 else (str_byte_at _asc34 0)) <= 57)
-    _sc37 = (not _call36)
-  _sc37
+  mut cond = ((tok.starts_with "-") and (tok.length > 1))
+  if cond
+    helper = fn (c:String)
+      ch = c
+      ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+    call_res = tok[1:].starts_with fn (c:String)
+      ch = c
+      ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)
+    cond = (not call_res)
+  cond
 
 def ident s:String -> bool
   mut cs = _ben_utf8_chars s
-  _ms38 = cs.next
-  mut _mr39 = false
-  if (_ms38.is_some)
-    mut c = (_ms38.unwrap)
-    if (((c >= 65) and (c <= 90)) or ((c >= 97) and (c <= 122))) or (c == "_")
-      _mr39 = true
-  mut _sc43 = _mr39
-  if _sc43
-    _tmp41 = fn (c)
-      _asc40 = c
-      ((((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 48) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 57)) or (((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 65) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 90)) or (((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 97) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 122))) or ("_.-".contains c)
-    _call42 = cs.all fn (c)
-      _asc40 = c
-      ((((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 48) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 57)) or (((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 65) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 90)) or (((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) >= 97) and ((if (_asc40.is_empty) == true then -1 else (str_byte_at _asc40 0)) <= 122))) or ("_.-".contains c)
-    _sc43 = _call42
-  _sc43
+  mut cond = false
+  if let Some(c) = cs.next
+    b = if c.is_empty then -1 else str_byte_at c 0
+    if (((b >= 65) and (b <= 90)) or ((b >= 97) and (b <= 122))) or (c == "_")
+      cond = true
+  if cond
+    helper = fn (c)
+      ch = c
+      ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) or ("_.-".contains c)
+    cond = cs.all fn (c)
+      ch = c
+      ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 65) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 90)) or (((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 97) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 122))) or ("_.-".contains c)
+  cond
 
 ## One argument's spans.
 pub def arg inout out:Spans tok:String -> ()
   if is_flag tok
-    _fi44 = str_index_of tok "="
-    _m45 = if _fi44 >= 0 then Some _fi44 else None
-    mut _mf46 = false
-    if not _mf46
-      if (_m45.is_some)
-        mut eq = (_m45.unwrap)
-        if (eq > 0)
-          _mf46 = true
-          push out Kind.Flag tok[:eq]
-          push out Kind.Eq "="
-          value out tok[eq + 1:]
-    if not _mf46
-      _mf46 = true
-      push out Kind.Flag tok
+    found_idx = str_index_of tok "="
+    match if found_idx >= 0 then Some found_idx else None
+      Some(mut eq) if eq > 0 ->
+        push out Kind.Flag tok[:eq]
+        push out Kind.Eq "="
+        value out tok[eq + 1:]
+      _ -> push out Kind.Flag tok
     return ()
-  _fi47 = str_index_of tok "="
-  _ifl48 = if _fi47 >= 0 then Some _fi47 else None
-  if (_ifl48.is_some)
-    mut eq = (_ifl48.unwrap)
+  found_idx_2 = str_index_of tok "="
+  if let Some(mut eq) = if found_idx_2 >= 0 then Some found_idx_2 else None
     if (eq > 0) and (ident tok[:eq])
       push out Kind.Flag tok[:eq]
       push out Kind.Eq "="
       value out tok[eq + 1:]
       return ()
-  _fi49 = str_index_of tok "://"
-  if (if _fi49 >= 0 then Some _fi49 else None).is_some_and (fn (i) = i > 0)
+  found_idx_3 = str_index_of tok "://"
+  if (if found_idx_3 >= 0 then Some found_idx_3 else None).is_some_and (fn (i) = i > 0)
     push out Kind.Url tok
   elif tok.contains "/"
     path out tok
@@ -747,8 +631,8 @@ pub def highlight_tidy cmd_in:String -> Spans
   if n > 0 and (str_byte_at cmd 0 == 32)
     parts.insert 0 ""
   mut prog = parts.first ?? ""
-  _rfi51 = str_rfind prog "/"
-  mut slash = ((if _rfi51 >= 0 then Some _rfi51 else None).map (fn (i) = i + 1)) ?? 0
+  found_idx = str_rfind prog "/"
+  mut slash = ((if found_idx >= 0 then Some found_idx else None).map (fn (i) = i + 1)) ?? 0
   store out Kind.Dir prog[:slash]
   push out Kind.Prog prog[slash:]
   for p in parts.skip 1
@@ -769,8 +653,8 @@ pub def pretty command:String exe:String -> Array[Spans]
   mut guessed = exe.ends_with "?"
   mut path = if (guessed) == true then exe[:exe.length - 1] else exe
   mut prog = if (path.is_empty) == true then toks[0] else path
-  _rfi52 = str_rfind prog "/"
-  mut slash = ((if _rfi52 >= 0 then Some _rfi52 else None).map (fn (i) = i + 1)) ?? 0
+  found_idx = str_rfind prog "/"
+  mut slash = ((if found_idx >= 0 then Some found_idx else None).map (fn (i) = i + 1)) ?? 0
   mut first = Spans.new
   store first Kind.Dir prog[:slash]
   push first Kind.Prog prog[slash:]
@@ -804,8 +688,8 @@ pub def pretty command:String exe:String -> Array[Spans]
 ## lists (a:b:c, not URLs) one entry per line, aligned under the value.
 pub def env_lines name:String val:String -> Array[Spans]
   mut parts: Array[String] = val.split ":"
-  _fi53 = str_index_of val ":"
-  mut list = (((if _fi53 >= 0 then Some _fi53 else None).is_some_and (fn (i) = i > 0)) and (parts.length > 2)) and (not (val.contains "://"))
+  found_idx = str_index_of val ":"
+  mut list = (((if found_idx >= 0 then Some found_idx else None).is_some_and (fn (i) = i > 0)) and (parts.length > 2)) and (not (val.contains "://"))
   mut first = Spans.new
   push first Kind.Flag name
   push first Kind.Eq "="
@@ -823,7 +707,7 @@ pub def env_lines name:String val:String -> Array[Spans]
 
 ## Plain text of spans.
 pub def text spans:Spans -> String
-  spans.map (fn (_cp0) = _cp0.1)
+  spans.map (fn (pair) = pair.1)
 
 const H: String = "/nix/store/zsd35lbngm1hnknnbwa3nsfhw80sf03w-whisper.py"
 @test
@@ -840,7 +724,7 @@ test "store_paths"
 @test
 def test_kinds -> ()
   mut s = highlight "/usr/bin/python3 -u --port=9090 FOO=bar /srv/x.py 42 http://a [kworker]" StoreStyle.Full
-  mut k: Array[(Kind, String)] = (s.filter (fn (_cp0) = _cp0.0 != Kind.Space)).map (fn (_cp0) = (_cp0.0, _cp0.1))
+  mut k: Array[(Kind, String)] = (s.filter (fn (pair) = pair.0 != Kind.Space)).map (fn (pair) = (pair.0, pair.1))
   assert_eq k [(Kind.Dir, "/usr/bin/"), (Kind.Prog, "python3"), (Kind.Flag, "-u"), (Kind.Flag, "--port"), (Kind.Eq, "="), (Kind.Number, "9090"), (Kind.Flag, "FOO"), (Kind.Eq, "="), (Kind.Value, "bar"), (Kind.Path, "/srv/"), (Kind.Leaf, "x.py"), (Kind.Number, "42"), (Kind.Url, "http://a"), (Kind.Dir, "[kworker]")]
   assert_eq (text s) "/usr/bin/python3 -u --port=9090 FOO=bar /srv/x.py 42 http://a [kworker]"
 
@@ -849,75 +733,74 @@ test "kinds"
 
 @test
 def test_store_names -> ()
-  _tmp54 = fn (c:String, st)
-    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
-  mut k = _tmp54
+  helper = fn (c:String, st)
+    (highlight c st).filter (fn (pair) = pair.0 != Kind.Space)
+  mut k = helper
   mut c = "/nix/store/y3fqx697649kqv1a9c0z1jsk4wy2zlqa-systemd-260.5/bin/systemd-run --x /nix/store/zsd35lbngm1hnknnbwa3nsfhw80sf03w-whisper.py"
-  _ca55 = do
+  arg_val = do
     mut c: String = c
     mut st = StoreStyle.Compact
-    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
-  _ca56 = do
+    (highlight c st).filter (fn (pair) = pair.0 != Kind.Space)
+  arg_val_2 = do
     mut k: Kind = Kind.Dir
     mut t: String = "/n…/s…/y3fqx…-"
     (k, t)
-  _ca57 = do
+  arg_val_3 = do
     mut k: Kind = Kind.StoreName
     mut t: String = "systemd"
     (k, t)
-  _ca58 = do
+  arg_val_4 = do
     mut k: Kind = Kind.Dir
     mut t: String = "-"
     (k, t)
-  _ca59 = do
+  arg_val_5 = do
     mut k: Kind = Kind.StoreVersion
     mut t: String = "260.5"
     (k, t)
-  _ca60 = do
+  arg_val_6 = do
     mut k: Kind = Kind.Dir
     mut t: String = "/bin/"
     (k, t)
-  _ca61 = do
+  arg_val_7 = do
     mut k: Kind = Kind.Prog
     mut t: String = "systemd-run"
     (k, t)
-  _ca62 = do
+  arg_val_8 = do
     mut k: Kind = Kind.Flag
     mut t: String = "--x"
     (k, t)
-  _ca63 = do
+  arg_val_9 = do
     mut k: Kind = Kind.Path
     mut t: String = "/n…/s…/zsd35…-"
     (k, t)
-  _ca64 = do
+  arg_val_10 = do
     mut k: Kind = Kind.StoreName
     mut t: String = "whisper.py"
     (k, t)
-  assert_eq _ca55 [_ca56, _ca57, _ca58, _ca59, _ca60, _ca61, _ca62, _ca63, _ca64]
-  _ca65 = do
+  assert_eq arg_val [arg_val_2, arg_val_3, arg_val_4, arg_val_5, arg_val_6, arg_val_7, arg_val_8, arg_val_9, arg_val_10]
+  mut f = do
     mut c: String = c
     mut st = StoreStyle.Full
-    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
-  mut f = _ca65
-  _ca66 = do
+    (highlight c st).filter (fn (pair) = pair.0 != Kind.Space)
+  arg_val_11 = do
     mut k: Kind = Kind.StoreName
     mut t: String = "systemd"
     (k, t)
-  assert_eq f[1] _ca66
-  _ca67 = do
+  assert_eq f[1] arg_val_11
+  arg_val_12 = do
     mut k: Kind = Kind.StoreVersion
     mut t: String = "260.5"
     (k, t)
-  assert_eq f[3] _ca67
-  _ca68 = do
+  assert_eq f[3] arg_val_12
+  arg_val_13 = do
     mut c: String = "/usr/lib/foo-1.2/x"
     mut st = StoreStyle.Full
-    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
-  _ca69 = do
+    (highlight c st).filter (fn (pair) = pair.0 != Kind.Space)
+  arg_val_14 = do
     mut k: Kind = Kind.Dir
     mut t: String = "/usr/lib/foo-1.2/"
     (k, t)
-  assert_eq _ca68[0] _ca69
+  assert_eq arg_val_13[0] arg_val_14
   assert_eq (text (highlight c StoreStyle.Hash)) (tidy c StoreStyle.Hash)
 
 test "store_names"
@@ -929,38 +812,38 @@ def test_benos_store_paths -> ()
   assert_eq (tidy b StoreStyle.Compact) "/b…/s…/systemd-260.5-y3fqx…/bin/systemd-run"
   assert_eq (tidy b StoreStyle.Hash) "/ben/store/systemd-260.5-y3fqx…/bin/systemd-run"
   assert_eq (tidy b StoreStyle.Full) b
-  _tmp70 = fn (c:String, st)
-    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
-  mut k = _tmp70
-  _ca71 = do
+  helper = fn (c:String, st)
+    (highlight c st).filter (fn (pair) = pair.0 != Kind.Space)
+  mut k = helper
+  arg_val = do
     mut c: String = b
     mut st = StoreStyle.Compact
-    (highlight c st).filter (fn (_cp0) = _cp0.0 != Kind.Space)
-  _ca72 = do
+    (highlight c st).filter (fn (pair) = pair.0 != Kind.Space)
+  arg_val_2 = do
     mut k: Kind = Kind.Dir
     mut t: String = "/b…/s…/"
     (k, t)
-  _ca73 = do
+  arg_val_3 = do
     mut k: Kind = Kind.StoreName
     mut t: String = "systemd"
     (k, t)
-  _ca74 = do
+  arg_val_4 = do
     mut k: Kind = Kind.Dir
     mut t: String = "-"
     (k, t)
-  _ca75 = do
+  arg_val_5 = do
     mut k: Kind = Kind.StoreVersion
     mut t: String = "260.5"
     (k, t)
-  _ca76 = do
+  arg_val_6 = do
     mut k: Kind = Kind.Dir
     mut t: String = "-y3fqx…/bin/"
     (k, t)
-  _ca77 = do
+  arg_val_7 = do
     mut k: Kind = Kind.Prog
     mut t: String = "systemd-run"
     (k, t)
-  assert_eq _ca71 [_ca72, _ca73, _ca74, _ca75, _ca76, _ca77]
+  assert_eq arg_val [arg_val_2, arg_val_3, arg_val_4, arg_val_5, arg_val_6, arg_val_7]
   assert_eq (text (highlight b StoreStyle.Hash)) (tidy b StoreStyle.Hash)
 
 test "benos_store_paths"

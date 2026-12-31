@@ -7,18 +7,18 @@ import columns
 ## Prints a few engine updates' headline numbers (a quick sanity check).
 def main -> ()
   mut e = Engine.new
-  _ch0 = make_chan[Json] 0
-  mut (tx, rx) = (_ch0, _ch0)
+  chan = make_chan[Json] 0
+  mut (tx, rx) = (chan, chan)
   e.start (fn (v) = (tx.send v))
   for _ in 0..4
-    _rcv1 = rx.recv
-    mut v = (if (_rcv1.is_some) == true then Ok (_rcv1.unwrap) else Err "closed").unwrap
+    received = rx.recv
+    mut v = (if (received.is_some) == true then Ok (received.unwrap) else Err "closed").unwrap
     if v["rowsOnly"].as_bool == (Some true)
       continue
-    _fmt2 = v["cpu"]["total"]
-    _fmt3 = v["mem"]["used"]
-    _fmt4 = v["net"]["rx"]
-    _fmt5 = v["disk"]["read"]
-    _fmt6 = v["rows"]["count"]
-    print "cpu $_fmt2 mem $_fmt3 rx $_fmt4 disk $_fmt5 rows $_fmt6"
+    formatted = v["cpu"]["total"]
+    formatted_2 = v["mem"]["used"]
+    formatted_3 = v["net"]["rx"]
+    formatted_4 = v["disk"]["read"]
+    formatted_5 = v["rows"]["count"]
+    print "cpu $formatted mem $formatted_2 rx $formatted_3 disk $formatted_4 rows $formatted_5"
 

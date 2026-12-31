@@ -65,27 +65,11 @@ impl Client
 def parse_size v:String -> u64
   mut it = v.split_whitespace
   mut n: u64 = (it.next.and_then (fn (x) = x.parse[u64].ok)) ?? 0
-  _mv3 = do
-    _ms0 = it.next
-    mut _mf1 = false
-    mut _mres2: Option[u64] = None
-    if not _mf1
-      if ((_ms0.is_some) and ((_ms0.unwrap) == "KiB"))
-        _mf1 = true
-        _mres2 = Some (n * 1024)
-    if not _mf1
-      if ((_ms0.is_some) and ((_ms0.unwrap) == "MiB"))
-        _mf1 = true
-        _mres2 = Some ((n * 1024) * 1024)
-    if not _mf1
-      if ((_ms0.is_some) and ((_ms0.unwrap) == "GiB"))
-        _mf1 = true
-        _mres2 = Some (((n * 1024) * 1024) * 1024)
-    if not _mf1
-      _mf1 = true
-      _mres2 = Some (n)
-    _mres2.unwrap
-  _mv3
+  match it.next
+    Some("KiB") -> n * 1024
+    Some("MiB") -> (n * 1024) * 1024
+    Some("GiB") -> ((n * 1024) * 1024) * 1024
+    _ -> n
 
 ## Reads every DRM client a process holds, keyed by (pdev, client-id) so
 ## several fds on one client are counted once.
@@ -93,94 +77,80 @@ def read_clients pid:i32 -> Option[Dict[(String, u64), Client]]
   mut dir = (fs.read_dir "/proc/$pid/fd").ok?
   mut out: Dict[(String, u64), Client] = Dict {}
   for e in dir.flatten
-    _le4 = fs.read_link e.path
-    if _le4.is_err
+    let Ok(mut target) = fs.read_link e.path else
       continue
-    mut target = (_le4.unwrap)
     if not (target.as_os_str.to_string_lossy.starts_with "/dev/dri/")
       continue
     mut fd = e.file_name
-    _le5 = fs.read_to_string "/proc/$pid/fdinfo/${fd.to_string_lossy}"
-    if _le5.is_err
+    let Ok(mut info) = fs.read_to_string "/proc/$pid/fdinfo/${fd.to_string_lossy}" else
       continue
-    mut info = (_le5.unwrap)
     mut c = Client.default_val
     mut id = None
     mut (total_vram, req_vram, mem_vram, gtt) = (None, None, None, None)
     for line in str_lines info
-      _so6 = line
-      _dlm7 = ":"
-      _soi8 = str_index_of _so6 _dlm7
-      _le9 = if _soi8 >= 0 then Some (_so6[0:_soi8], _so6[(_soi8 + _dlm7.length):]) else None
-      if _le9.is_none
+      split_src = line
+      delim = ":"
+      split_idx = str_index_of split_src delim
+      let Some((mut k, mut v)) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None else
         continue
-      mut k = ((_le9.unwrap)).0
-      mut v = ((_le9.unwrap)).1
       mut v = v.trim
-      mut _mf10 = false
-      if not _mf10
+      mut matched = false
+      if not matched
         if (k == "drm-client-id")
-          _mf10 = true
+          matched = true
           id = v.parse[u64].ok
-      if not _mf10
+      if not matched
         if (k == "drm-pdev")
-          _mf10 = true
+          matched = true
           c.pdev = v
-      if not _mf10
+      if not matched
         if (k == "amd-requested-vram")
-          _mf10 = true
+          matched = true
           req_vram = Some (parse_size v)
-      if not _mf10
+      if not matched
         if (k == "drm-total-vram")
-          _mf10 = true
+          matched = true
           total_vram = Some (parse_size v)
-      if not _mf10
+      if not matched
         if (k == "drm-memory-vram")
-          _mf10 = true
+          matched = true
           mem_vram = Some (parse_size v)
-      if not _mf10
+      if not matched
         if (k == "drm-memory-gtt")
           if (gtt.is_none)
-            _mf10 = true
+            matched = true
             gtt = Some (parse_size v)
-      if not _mf10
+      if not matched
         if (k == "drm-total-gtt")
           if (gtt.is_none)
-            _mf10 = true
+            matched = true
             gtt = Some (parse_size v)
-      if not _mf10
-        _mf10 = true
-        _sp11 = k
-        _pfx12 = "drm-engine-"
-        _ifl13 = if (_sp11.starts_with _pfx12) == true then Some _sp11[_pfx12.length:] else None
-        if (_ifl13.is_some)
-          mut engine = (_ifl13.unwrap)
+      if not matched
+        matched = true
+        text = k
+        prefix_str = "drm-engine-"
+        if let Some(mut engine) = if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None
           mut ns: u64 = (v.split_whitespace.next.and_then (fn (x) = x.parse[u64].ok)) ?? 0
-          _mv14 = do
-            match engine
-              "gfx" -> Some 0
-              "render" -> Some 0
-              "rcs" -> Some 0
-              "compute" -> Some 1
-              "ccs" -> Some 1
-              "dma" -> Some 2
-              "copy" -> Some 2
-              "bcs" -> Some 2
-              "dec" -> Some 3
-              "video" -> Some 3
-              "vcs" -> Some 3
-              "enc" -> Some 4
-              "video-enhance" -> Some 4
-              "vecs" -> Some 4
-              _ -> None
-          mut slot = _mv14
-          if let Some(_ifb15) = slot
-            mut i = _ifb15
+          mut slot = match engine
+            "gfx" -> Some 0
+            "render" -> Some 0
+            "rcs" -> Some 0
+            "compute" -> Some 1
+            "ccs" -> Some 1
+            "dma" -> Some 2
+            "copy" -> Some 2
+            "bcs" -> Some 2
+            "dec" -> Some 3
+            "video" -> Some 3
+            "vcs" -> Some 3
+            "enc" -> Some 4
+            "video-enhance" -> Some 4
+            "vecs" -> Some 4
+            _ -> None
+          if let Some(mut i) = slot
             c.ns[i] += ns
-    _le16 = id
-    if _le16.is_none
+    let Some(mut id) = id else
       continue
-    mut id = (_le16.unwrap)
     c.vram = ((req_vram.r_or total_vram).r_or mem_vram) ?? 0
     c.gtt = gtt ?? 0
     out.insert (c.pdev, id) c
@@ -239,10 +209,8 @@ def kfd_acc -> Mutex[Acc]
           listed = os_monotonic_ms ()
           files.clear
           for e in (fs.read_dir (KFD + "/proc")).flatten.flatten
-            _le23 = e.file_name.to_str.and_then (fn (s) = s.parse[i32].ok)
-            if _le23.is_none
+            let Some(mut pid) = e.file_name.to_str.and_then (fn (s) = s.parse[i32].ok) else
               continue
-            mut pid = (_le23.unwrap)
             mut ids: Set[String] = Set {}
             for q in (fs.read_dir (e.path.join "queues")).flatten.flatten
               ids.insert ((fs.read_to_string (q.path.join "gpuid")) ?? "").trim
@@ -254,16 +222,14 @@ def kfd_acc -> Mutex[Acc]
           sync.sleep_ms 500
           continue
         mut reads: Array[(String, f64)] = []
-        for _cp0 in files
-          rt = (fs.read_to_string _cp0.1).ok
+        for pair in files
+          rt = (fs.read_to_string pair.1).ok
           if rt.is_some
             vo = rt.unwrap.trim.parse[f64].ok
             if vo.is_some
-              reads.push (_cp0.0, vo.unwrap)
+              reads.push (pair.0, vo.unwrap)
         mut acc = m.get
-        for _for25 in reads
-          mut k = _for25.0
-          mut v = _for25.1
+        for (mut k, mut v) in reads
           mut a = (acc.get k) ?? (0, 0, 0.0)
           a.0 += 1
           a.1 += trunc_u32 (v > 0.0)
@@ -306,13 +272,11 @@ def kfd_gpus -> Dict[String, (String, f64)]
 pub def kfd -> Dict[i32, Array[Compute]]
   mut out: Dict[i32, Array[Compute]] = Dict {}
   mut gpus = kfd_gpus
-  _take103 = kfd_acc.get
-  mut acc = _take103
+  taken = kfd_acc.get
+  mut acc = taken
   for e in (fs.read_dir (KFD + "/proc")).flatten.flatten
-    _le104 = e.file_name.to_str.and_then (fn (s) = s.parse[i32].ok)
-    if _le104.is_none
+    let Some(mut pid) = e.file_name.to_str.and_then (fn (s) = s.parse[i32].ok) else
       continue
-    mut pid = (_le104.unwrap)
     mut dir = e.path
     mut queues: Dict[String, u32] = Dict {}
     for q in (fs.read_dir (dir.join "queues")).flatten.flatten
@@ -327,33 +291,20 @@ pub def kfd -> Dict[i32, Array[Compute]]
       mut q = (queues.get id) ?? 0
       if (vram == 0) and (q == 0)
         continue
-      _mv110 = do
-        _ms107 = acc.get "${pid}:${id}"
-        mut _mf108 = false
-        mut _mres109: Option[(f64, f64)] = None
-        if not _mf108
-          if (_ms107.is_some)
-            mut n = ((_ms107.unwrap)).0
-            mut act = ((_ms107.unwrap)).1
-            mut sum = ((_ms107.unwrap)).2
-            if (n > 0)
-              _mf108 = true
-              _mres109 = Some ((sum / ((trunc_i64 n) as f64), ((trunc_i64 act) as f64) / ((trunc_i64 n) as f64)))
-        if not _mf108
-          _mf108 = true
+      match_val = match acc.get "${pid}:${id}"
+        Some((mut n, mut act, mut sum)) if n > 0 ->
+          (sum / ((trunc_i64 n) as f64), ((trunc_i64 act) as f64) / ((trunc_i64 n) as f64))
+        _ ->
           mut v = ((fs.read_to_string (dir.join "stats_$id/cu_occupancy")).ok.and_then (fn (v) = v.trim.parse[f64].ok)) ?? 0.0
-          _mres109 = Some ((v, if (v > 0.0) == true then 1.0 else 0.0))
-        _mres109.unwrap
-      mut (occ, active) = _mv110
-      _ifv116 = do
+          (v, if (v > 0.0) == true then 1.0 else 0.0)
+      mut (occ, active) = match_val
+      mut cu_pct = do
         if cus > 0.0
-          _mn113 = (occ / cus) * 100.0
-          _mn114 = 100.0
-          _tv115 = if (_mn113 < _mn114) == true then _mn113 else _mn114
-          _tv115
+          min_val = (occ / cus) * 100.0
+          min_val_2 = 100.0
+          if (min_val < min_val_2) == true then min_val else min_val_2
         else
           0.0
-      mut cu_pct = _ifv116
       uses.push (Compute { pdev: pdev, vram: vram, queues: q, cu_pct: cu_pct, active: active, pct: cu_pct, idle: false, guess: false })
     if not uses.is_empty
       out.insert pid uses
@@ -370,7 +321,7 @@ pub def spawn_poller -> Shared
     while true
       mut full = (tick % 5) == 0
       tick += 1
-      _ifv121 = do
+      mut pids: Array[i32] = do
         if (full and true)
           mut plist: Array[i32] = []
           _rdp = fs.read_dir "/proc"
@@ -387,7 +338,6 @@ pub def spawn_poller -> Shared
           for u in users
             ulist.push u
           ulist
-      mut pids: Array[i32] = _ifv121
       mut now = os_monotonic_ms ()
       mut result: Dict[i32, Array[GpuUse]] = Dict {}
       _emp_s: Array[(i32, String, u64)] = []
@@ -395,35 +345,30 @@ pub def spawn_poller -> Shared
       mut seen: Set[(i32, String, u64)] = _emp_s
       mut new_users: Set[i32] = _emp_nu
       for pid in pids
-        _le122 = read_clients pid
-        if _le122.is_none
+        let Some(mut clients) = read_clients pid else
           continue
-        mut clients = (_le122.unwrap)
         if clients.is_empty
           continue
         new_users.insert pid
         mut per_gpu: Dict[String, GpuUse] = Dict {}
-        for _for123 in clients
-          mut pdev = (_for123.0).0
-          mut id = (_for123.0).1
-          mut c = _for123.1
+        for entry_2 in clients
+          mut pdev = (entry_2.0).0
+          mut id = (entry_2.0).1
+          mut c = entry_2.1
           mut key = (pid, pdev, id)
           mut entry = (per_gpu.get pdev) ?? (GpuUse { pdev: pdev, vram: 0, gtt: 0, engines: [0.0, 0.0, 0.0, 0.0, 0.0] })
           entry.vram += c.vram
           entry.gtt += c.gtt
-          _ifl124 = prev.get key
-          if (_ifl124.is_some)
-            mut old = ((_ifl124.unwrap)).0
-            mut at = ((_ifl124.unwrap)).1
-            _mx125 = ((now - at) as f64) / 1000.0
-            _mx126 = 0.05
-            mut dt = (if (_mx125 > _mx126) == true then _mx125 else _mx126) * 1.0e9
+          if let Some((mut old, mut at)) = prev.get key
+            max_val = ((now - at) as f64) / 1000.0
+            max_val_2 = 0.05
+            mut dt = (if (max_val > max_val_2) == true then max_val else max_val_2) * 1.0e9
             for i in 0..5
-              _ss127 = c.ns[i]
-              _ss128 = old[i]
-              _mn129 = entry.engines[i] + ((((trunc_i64 (if (_ss127 > _ss128) == true then (_ss127 - _ss128) else 0)) as f64) / dt) * 100.0)
-              _mn130 = 100.0
-              entry.engines[i] = if (_mn129 < _mn130) == true then _mn129 else _mn130
+              lhs_val = c.ns[i]
+              lhs_val_2 = old[i]
+              min_val = entry.engines[i] + ((((trunc_i64 (if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0)) as f64) / dt) * 100.0)
+              min_val_2 = 100.0
+              entry.engines[i] = if (min_val < min_val_2) == true then min_val else min_val_2
           per_gpu.insert pdev entry
           prev.insert key (c.ns, now)
           seen.insert key

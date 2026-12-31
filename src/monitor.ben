@@ -393,8 +393,8 @@ impl Monitor
     p_text = palette_hex p
     mut lines = command.pretty cmd exe
     mut html: Array[String] = lines.map (fn (l) = command.html l p.dark p_text)
-    _fmt11 = html.join "<br>"
-    "<span style='white-space:pre'>$_fmt11</span>"
+    formatted = html.join "<br>"
+    "<span style='white-space:pre'>$formatted</span>"
 
   pub def gpu_entries self hidden:String pinned:String -> Array[layout.GpuEntry]
     mut l = self.latest.get
@@ -413,18 +413,15 @@ impl Monitor
   pub def plan self width:f64 gap:f64 point_size:f64 cpu_combined:bool collapsed:String shown_gpus:i32 -> String
     mut l = self.latest.get
     mut collapsed = list collapsed
-    _mx13 = point_size * 0.8
-    _mx14 = 1.0
-    _mx15 = 0
-    mut input = layout.PlanInput { width: width, gap: gap, min_col: 300.0, core_col: 150.0, chars_per_unit: 1.0 / (if (_mx13 > _mx14) == true then _mx13 else _mx14), snap: l.snap, cpu_combined: cpu_combined, collapsed: collapsed, shown_gpus: trunc_i64 (if (shown_gpus > _mx15) == true then shown_gpus else _mx15) }
-    _mv17 = do
-      _m16 = input.plan
-      match _m16
-        Some(p) ->
-          mut p = p
-          Dict { "cols": p.cols, "colW": p.col_w, "coreCols": p.core_cols, "columns": p.columns }
-        None -> json.null_val
-    json.stringify _mv17
+    max_val = point_size * 0.8
+    max_val_2 = 1.0
+    max_val_3 = 0
+    mut input = layout.PlanInput { width: width, gap: gap, min_col: 300.0, core_col: 150.0, chars_per_unit: 1.0 / (if (max_val > max_val_2) == true then max_val else max_val_2), snap: l.snap, cpu_combined: cpu_combined, collapsed: collapsed, shown_gpus: trunc_i64 (if (shown_gpus > max_val_3) == true then shown_gpus else max_val_3) }
+    match_val = match input.plan
+      Some(mut p) ->
+        Dict { "cols": p.cols, "colW": p.col_w, "coreCols": p.core_cols, "columns": p.columns }
+      None -> json.null_val
+    json.stringify match_val
 
   pub def summaries self hidden:String pinned:String -> String
     mut shown = (self.gpu_entries hidden pinned).filter (fn (g) = g.shown)

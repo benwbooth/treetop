@@ -44,21 +44,20 @@ pub const COLUMNS: Array[Column] = [col "pid" "PID" 8 true "Process ID. The kern
 pub const DEFAULT_HIDDEN: String = "pri,ni,shr,gpus,engines,container,time"
 ## Columns with a background tint, and its colour.
 pub def tint key:String -> Option[String]
-  _mv0 = do
-    match key
-      "cpu" -> "#43c96b"
-      "time" -> "#43c96b"
-      "mem" -> "#d6b23e"
-      "res" -> "#d6b23e"
-      "virt" -> "#d6b23e"
-      "shr" -> "#d6b23e"
-      "gpu" -> "#c06fd8"
-      "vram" -> "#d070a8"
-      "ior" -> "#4fb3d9"
-      "iow" -> "#4fb3d9"
-      "net" -> "#4f8fe0"
-      _ -> return None
-  Some _mv0
+  match_val = match key
+    "cpu" -> "#43c96b"
+    "time" -> "#43c96b"
+    "mem" -> "#d6b23e"
+    "res" -> "#d6b23e"
+    "virt" -> "#d6b23e"
+    "shr" -> "#d6b23e"
+    "gpu" -> "#c06fd8"
+    "vram" -> "#d070a8"
+    "ior" -> "#4fb3d9"
+    "iow" -> "#4fb3d9"
+    "net" -> "#4f8fe0"
+    _ -> return None
+  Some match_val
 
 ## How strongly the tint shows (blue barely shows on a dark base).
 pub def tint_opacity key:String -> f64
@@ -95,59 +94,48 @@ pub struct Layout
 impl Layout
   ## Every column in display order, with your widths applied.
   pub def ordered self -> Array[Column]
-    _tmp2 = fn (c:Column, i:i64)
+    helper = fn (c:Column, i:i64)
       if c.key == "command"
         1.0e9
-      elif let Some(_ifb1) = self.order.position (fn (k) = k == c.key)
-        mut p = _ifb1
+      elif let Some(mut p) = self.order.position (fn (k) = k == c.key)
         (trunc_i64 p) as f64
       else
         1.0e6 + ((trunc_i64 i) as f64)
-    _tmp5 = fn (_cp0)
-      mut i = _cp0.0
-      mut c = _cp0.1
-      _ca4 = do
+    helper_2 = fn ((mut i, mut c))
+      arg_val = do
         mut c: Column = c
         mut i: i64 = i
         if c.key == "command"
           1.0e9
-        elif let Some(_ifb3) = self.order.position (fn (k) = k == c.key)
-          mut p = _ifb3
+        elif let Some(mut p) = self.order.position (fn (k) = k == c.key)
           (trunc_i64 p) as f64
         else
           1.0e6 + ((trunc_i64 i) as f64)
-      (_ca4, c)
-    _call6 = COLUMNS.enumerate.map fn (_cp0)
-      mut i = _cp0.0
-      mut c = _cp0.1
-      _ca4 = do
+      (arg_val, c)
+    mut v: Array[(f64, Column)] = COLUMNS.enumerate.map fn ((mut i, mut c))
+      arg_val = do
         mut c: Column = c
         mut i: i64 = i
         if c.key == "command"
           1.0e9
-        elif let Some(_ifb3) = self.order.position (fn (k) = k == c.key)
-          mut p = _ifb3
+        elif let Some(mut p) = self.order.position (fn (k) = k == c.key)
           (trunc_i64 p) as f64
         else
           1.0e6 + ((trunc_i64 i) as f64)
-      (_ca4, c)
-    mut v: Array[(f64, Column)] = _call6
+      (arg_val, c)
     v.sort_by (fn (a, b) = (Some (if (a.0 < b.0) == true then -1 else (if (a.0 > b.0) == true then 1 else 0))).unwrap)
-    _tmp8 = fn (_cp0)
-      mut c = _cp0.1
+    helper_3 = fn (pair)
+      mut c = pair.1
       if c.chars > 0
-        if let Some(_ifb7) = self.widths.get c.key
-          mut w = _ifb7
+        if let Some(mut w) = self.widths.get c.key
           c.chars = if (w < 2) == true then 2 else (if (w > 80) == true then 80 else w)
       c
-    _call9 = v.map fn (_cp0)
-      mut c = _cp0.1
+    v.map fn (pair)
+      mut c = pair.1
       if c.chars > 0
-        if let Some(_ifb7) = self.widths.get c.key
-          mut w = _ifb7
+        if let Some(mut w) = self.widths.get c.key
           c.chars = if (w < 2) == true then 2 else (if (w > 80) == true then 80 else w)
       c
-    _call9
 
   ## Columns forced on by the view (GPU view shows the GPU columns).
   pub def forced self -> Array[String]
@@ -163,11 +151,10 @@ impl Layout
   pub def visible self -> Array[Column]
     mut forced = self.forced
     mut show_c = self.show_container_column
-    _tmp10 = fn (c)
+    helper = fn (c)
       ((c.key == "command") or (forced.contains c.key)) or (((not c.optional) or show_c) and (not (self.hidden.any (fn (h) = h == c.key))))
-    _call11 = self.ordered.filter fn (c)
+    self.ordered.filter fn (c)
       ((c.key == "command") or (forced.contains c.key)) or (((not c.optional) or show_c) and (not (self.hidden.any (fn (h) = h == c.key))))
-    _call11
 
 
 ## The order after moving `key` before `before` ("" = to the end).
@@ -175,24 +162,15 @@ pub def move_column current:Array[Column] key:String before:String -> Array[Stri
   if (key == before) or (key == "command")
     return (current.filter (fn (c) = c.key != "command")).map (fn (c) = "${c.key}")
   mut order: Array[String] = (current.map (fn (c) = "${c.key}")).filter (fn (k) = (k != "command") and (k != key))
-  _m12 = order.position (fn (k) = k == before)
-  mut _mf13 = false
-  if not _mf13
-    if (_m12.is_some)
-      mut at = (_m12.unwrap)
-      if (not before.is_empty)
-        _mf13 = true
-        order.insert at key
-  if not _mf13
-    _mf13 = true
-    order.push key
+  match order.position (fn (k) = k == before)
+    Some(mut at) if not before.is_empty -> order.insert at key
+    _ -> order.push key
   order
 
 ## Hiding or showing one column.
 pub def toggle_hidden hidden:Array[String] key:String -> Array[String]
   mut h = hidden.to_vec
-  if let Some(_ifb14) = h.position (fn (k) = k == key)
-    mut i = _ifb14
+  if let Some(mut i) = h.position (fn (k) = k == key)
     h.remove i
   else
     h.push key
@@ -202,10 +180,9 @@ pub def toggle_hidden hidden:Array[String] key:String -> Array[String]
 pub def fit_width col:Column rows:Array[json.Json] -> i64
   mut w = (_ben_utf8_chars col.title).length
   for r in rows
-    _mx15 = (_ben_utf8_chars (cell_text r col.key)).length
-    w = if (w > _mx15) == true then w else _mx15
-  _tv16 = if (w < 2) == true then 2 else (if (w > 60) == true then 60 else w)
-  _tv16
+    max_val = (_ben_utf8_chars (cell_text r col.key)).length
+    w = if (w > max_val) == true then w else max_val
+  if (w < 2) == true then 2 else (if (w > 60) == true then 60 else w)
 
 def f r:json.Json k:String -> f64
   r[k].as_f64 ?? 0.0
@@ -263,42 +240,37 @@ def cell_text_d d:Dict[String, json.Json] k:String -> String
   mut group = (dval d "group").as_bool ?? false
   match k
     "pid" ->
-      _ts17 = (dval d "pid").as_i64 ?? 0
-      _ca18 = do
-        mut v: String = "$_ts17"
+      ts_val = (dval d "pid").as_i64 ?? 0
+      do
+        mut v: String = "$ts_val"
         if (group) == true then "" else v
-      _ca18
     "user" ->
       ds d "user"
     "pri" ->
-      _blk19 = do
+      block_val = do
         mut p = (dval d "pri").as_i64 ?? 0
         if p <= -100
           "RT"
         else
           "$p"
-      _ca20 = do
-        mut v: String = _blk19
+      do
+        mut v: String = block_val
         if (group) == true then "" else v
-      _ca20
     "ni" ->
-      _ts21 = (dval d "ni").as_i64 ?? 0
-      _ca22 = do
-        mut v: String = "$_ts21"
+      ts_val_2 = (dval d "ni").as_i64 ?? 0
+      do
+        mut v: String = "$ts_val_2"
         if (group) == true then "" else v
-      _ca22
     "virt" ->
-      _ca23 = do
+      do
         mut v: String = bytes (df d "virt")
         if (group) == true then "" else v
-      _ca23
     "res" ->
       bytes (df d "res")
     "shr" ->
-      _ca24 = do
+      do
         mut v: String = bytes (df d "shr")
         if (group) == true then "" else v
-      _ca24
     "state" ->
       ds d "state"
     "cpu" ->
@@ -326,15 +298,14 @@ def cell_text_d d:Dict[String, json.Json] k:String -> String
     "time" ->
       if (group and true)
         mut n = (dval d "count").as_i64 ?? 0
-        _fmt25 = if (n == 1) == true then "proc" else "procs"
-        "$n $_fmt25"
+        formatted = if (n == 1) == true then "proc" else "procs"
+        "$n $formatted"
       else
         format.cpu_time (df d "time")
     "container" ->
-      _ca26 = do
+      do
         mut v: String = ds d "container"
         if (group) == true then "" else v
-      _ca26
     _ ->
       ""
 
@@ -344,106 +315,48 @@ def cell_color_d d:Dict[String, json.Json] k:String -> Option[String]
   mut state = ds d "state"
   if (((dval d "aggCount").as_i64 ?? 0) > 0) and ((k == "cpu") or (k == "mem") or (k == "res") or (k == "gpu") or (k == "vram") or (k == "ior") or (k == "iow") or (k == "net"))
     return Some "#56b6e0"
-  _mv39 = do
-    _ms27 = k
-    mut _mf28 = false
-    mut _mres29: Option[Option[String]] = None
-    if not _mf28
-      if (_ms27 == "state")
-        if (state == "R")
-          _mf28 = true
-          _ca30 = do
-            mut c: String = "#43c96b"
-            Some c
-          _mres29 = Some (_ca30)
-    if not _mf28
-      if (_ms27 == "state")
-        if (state == "D")
-          _mf28 = true
-          _ca31 = do
-            mut c: String = "#e05a4f"
-            Some c
-          _mres29 = Some (_ca31)
-    if not _mf28
-      if (_ms27 == "state")
-        if ((state == "Z") or (state == "T"))
-          _mf28 = true
-          _ca32 = do
-            mut c: String = "#d6a72e"
-            Some c
-          _mres29 = Some (_ca32)
-    if not _mf28
-      if (_ms27 == "cpu")
-        if ((df d "cpu") >= 10.0)
-          _mf28 = true
-          _mres29 = Some (Some ((format.heat ((df d "cpu") / 100.0)).lighter 1.25).to_hex)
-    if not _mf28
-      if (_ms27 == "gpu")
-        if ((df d "gpu") >= 10.0)
-          _mf28 = true
-          _mres29 = Some (Some ((format.heat ((df d "gpu") / 100.0)).lighter 1.25).to_hex)
-    if not _mf28
-      if (_ms27 == "mem")
-        if ((df d "mem") >= 2.0)
-          _mf28 = true
-          _mres29 = Some (Some ((format.heat (math_sqrt ((df d "mem") / 100.0))).lighter 1.25).to_hex)
-    if not _mf28
-      if (_ms27 == "res")
-        if ((df d "res") >= GIB)
-          _mf28 = true
-          _ca33 = do
-            mut c: String = "#4fb3d9"
-            Some c
-          _mres29 = Some (_ca33)
-    if not _mf28
-      if (_ms27 == "vram")
-        if ((df d "vram") >= GIB)
-          _mf28 = true
-          _ca34 = do
-            mut c: String = "#c06fd8"
-            Some c
-          _mres29 = Some (_ca34)
-    if not _mf28
-      if (_ms27 == "ior")
-        if ((df d "ioR") >= MIB)
-          _mf28 = true
-          _ca35 = do
-            mut c: String = "#4fb3d9"
-            Some c
-          _mres29 = Some (_ca35)
-    if not _mf28
-      if (_ms27 == "iow")
-        if ((df d "ioW") >= MIB)
-          _mf28 = true
-          _ca36 = do
-            mut c: String = "#4fb3d9"
-            Some c
-          _mres29 = Some (_ca36)
-    if not _mf28
-      if (_ms27 == "net")
-        if (((df d "netRx") + (df d "netTx")) >= MIB)
-          _mf28 = true
-          _ca37 = do
-            mut c: String = "#4f8fe0"
-            Some c
-          _mres29 = Some (_ca37)
-    if not _mf28
-      if (_ms27 == "user")
-        if ((ds d "user") == "root")
-          _mf28 = true
-          _ca38 = do
-            mut c: String = "#e0794f"
-            Some c
-          _mres29 = Some (_ca38)
-    if not _mf28
-      if (_ms27 == "container")
-        _mf28 = true
-        _mres29 = Some ((format.container_color (ds d "container")).map Rgb.to_hex)
-    if not _mf28
-      _mf28 = true
-      _mres29 = Some (None)
-    _mres29.unwrap
-  _mv39
+  match k
+    "state" if state == "R" ->
+      do
+        mut c: String = "#43c96b"
+        Some c
+    "state" if state == "D" ->
+      do
+        mut c: String = "#e05a4f"
+        Some c
+    "state" if (state == "Z") or (state == "T") ->
+      do
+        mut c: String = "#d6a72e"
+        Some c
+    "cpu" if (df d "cpu") >= 10.0 -> Some ((format.heat ((df d "cpu") / 100.0)).lighter 1.25).to_hex
+    "gpu" if (df d "gpu") >= 10.0 -> Some ((format.heat ((df d "gpu") / 100.0)).lighter 1.25).to_hex
+    "mem" if (df d "mem") >= 2.0 -> Some ((format.heat (math_sqrt ((df d "mem") / 100.0))).lighter 1.25).to_hex
+    "res" if (df d "res") >= GIB ->
+      do
+        mut c: String = "#4fb3d9"
+        Some c
+    "vram" if (df d "vram") >= GIB ->
+      do
+        mut c: String = "#c06fd8"
+        Some c
+    "ior" if (df d "ioR") >= MIB ->
+      do
+        mut c: String = "#4fb3d9"
+        Some c
+    "iow" if (df d "ioW") >= MIB ->
+      do
+        mut c: String = "#4fb3d9"
+        Some c
+    "net" if ((df d "netRx") + (df d "netTx")) >= MIB ->
+      do
+        mut c: String = "#4f8fe0"
+        Some c
+    "user" if (ds d "user") == "root" ->
+      do
+        mut c: String = "#e0794f"
+        Some c
+    "container" -> (format.container_color (ds d "container")).map Rgb.to_hex
+    _ -> None
 
 ## A fixed column's text for a row. Blank instead of 0, so active
 ## processes stand out.
@@ -451,42 +364,37 @@ pub def cell_text r:json.Json k:String -> String
   mut group = r["group"].as_bool ?? false
   match k
     "pid" ->
-      _ts17 = r["pid"].as_i64 ?? 0
-      _ca18 = do
-        mut v: String = "$_ts17"
+      ts_val = r["pid"].as_i64 ?? 0
+      do
+        mut v: String = "$ts_val"
         if (group) == true then "" else v
-      _ca18
     "user" ->
       s r "user"
     "pri" ->
-      _blk19 = do
+      block_val = do
         mut p = r["pri"].as_i64 ?? 0
         if p <= -100
           "RT"
         else
           "$p"
-      _ca20 = do
-        mut v: String = _blk19
+      do
+        mut v: String = block_val
         if (group) == true then "" else v
-      _ca20
     "ni" ->
-      _ts21 = r["ni"].as_i64 ?? 0
-      _ca22 = do
-        mut v: String = "$_ts21"
+      ts_val_2 = r["ni"].as_i64 ?? 0
+      do
+        mut v: String = "$ts_val_2"
         if (group) == true then "" else v
-      _ca22
     "virt" ->
-      _ca23 = do
+      do
         mut v: String = bytes (f r "virt")
         if (group) == true then "" else v
-      _ca23
     "res" ->
       bytes (f r "res")
     "shr" ->
-      _ca24 = do
+      do
         mut v: String = bytes (f r "shr")
         if (group) == true then "" else v
-      _ca24
     "state" ->
       s r "state"
     "cpu" ->
@@ -514,15 +422,14 @@ pub def cell_text r:json.Json k:String -> String
     "time" ->
       if (group and true)
         mut n = r["count"].as_i64 ?? 0
-        _fmt25 = if (n == 1) == true then "proc" else "procs"
-        "$n $_fmt25"
+        formatted = if (n == 1) == true then "proc" else "procs"
+        "$n $formatted"
       else
         format.cpu_time (f r "time")
     "container" ->
-      _ca26 = do
+      do
         mut v: String = s r "container"
         if (group) == true then "" else v
-      _ca26
     _ ->
       ""
 
@@ -534,130 +441,68 @@ pub def cell_color r:json.Json k:String -> Option[String]
   mut state = s r "state"
   if ((r["aggCount"].as_i64 ?? 0) > 0) and ((k == "cpu") or (k == "mem") or (k == "res") or (k == "gpu") or (k == "vram") or (k == "ior") or (k == "iow") or (k == "net"))
     return Some "#56b6e0"
-  _mv39 = do
-    _ms27 = k
-    mut _mf28 = false
-    mut _mres29: Option[Option[String]] = None
-    if not _mf28
-      if (_ms27 == "state")
-        if (state == "R")
-          _mf28 = true
-          _ca30 = do
-            mut c: String = "#43c96b"
-            Some c
-          _mres29 = Some (_ca30)
-    if not _mf28
-      if (_ms27 == "state")
-        if (state == "D")
-          _mf28 = true
-          _ca31 = do
-            mut c: String = "#e05a4f"
-            Some c
-          _mres29 = Some (_ca31)
-    if not _mf28
-      if (_ms27 == "state")
-        if ((state == "Z") or (state == "T"))
-          _mf28 = true
-          _ca32 = do
-            mut c: String = "#d6a72e"
-            Some c
-          _mres29 = Some (_ca32)
-    if not _mf28
-      if (_ms27 == "cpu")
-        if ((f r "cpu") >= 10.0)
-          _mf28 = true
-          _mres29 = Some (Some ((format.heat ((f r "cpu") / 100.0)).lighter 1.25).to_hex)
-    if not _mf28
-      if (_ms27 == "gpu")
-        if ((f r "gpu") >= 10.0)
-          _mf28 = true
-          _mres29 = Some (Some ((format.heat ((f r "gpu") / 100.0)).lighter 1.25).to_hex)
-    if not _mf28
-      if (_ms27 == "mem")
-        if ((f r "mem") >= 2.0)
-          _mf28 = true
-          _mres29 = Some (Some ((format.heat (math_sqrt ((f r "mem") / 100.0))).lighter 1.25).to_hex)
-    if not _mf28
-      if (_ms27 == "res")
-        if ((f r "res") >= GIB)
-          _mf28 = true
-          _ca33 = do
-            mut c: String = "#4fb3d9"
-            Some c
-          _mres29 = Some (_ca33)
-    if not _mf28
-      if (_ms27 == "vram")
-        if ((f r "vram") >= GIB)
-          _mf28 = true
-          _ca34 = do
-            mut c: String = "#c06fd8"
-            Some c
-          _mres29 = Some (_ca34)
-    if not _mf28
-      if (_ms27 == "ior")
-        if ((f r "ioR") >= MIB)
-          _mf28 = true
-          _ca35 = do
-            mut c: String = "#4fb3d9"
-            Some c
-          _mres29 = Some (_ca35)
-    if not _mf28
-      if (_ms27 == "iow")
-        if ((f r "ioW") >= MIB)
-          _mf28 = true
-          _ca36 = do
-            mut c: String = "#4fb3d9"
-            Some c
-          _mres29 = Some (_ca36)
-    if not _mf28
-      if (_ms27 == "net")
-        if (((f r "netRx") + (f r "netTx")) >= MIB)
-          _mf28 = true
-          _ca37 = do
-            mut c: String = "#4f8fe0"
-            Some c
-          _mres29 = Some (_ca37)
-    if not _mf28
-      if (_ms27 == "user")
-        if ((s r "user") == "root")
-          _mf28 = true
-          _ca38 = do
-            mut c: String = "#e0794f"
-            Some c
-          _mres29 = Some (_ca38)
-    if not _mf28
-      if (_ms27 == "container")
-        _mf28 = true
-        _mres29 = Some ((format.container_color (s r "container")).map Rgb.to_hex)
-    if not _mf28
-      _mf28 = true
-      _mres29 = Some (None)
-    _mres29.unwrap
-  _mv39
+  match k
+    "state" if state == "R" ->
+      do
+        mut c: String = "#43c96b"
+        Some c
+    "state" if state == "D" ->
+      do
+        mut c: String = "#e05a4f"
+        Some c
+    "state" if (state == "Z") or (state == "T") ->
+      do
+        mut c: String = "#d6a72e"
+        Some c
+    "cpu" if (f r "cpu") >= 10.0 -> Some ((format.heat ((f r "cpu") / 100.0)).lighter 1.25).to_hex
+    "gpu" if (f r "gpu") >= 10.0 -> Some ((format.heat ((f r "gpu") / 100.0)).lighter 1.25).to_hex
+    "mem" if (f r "mem") >= 2.0 -> Some ((format.heat (math_sqrt ((f r "mem") / 100.0))).lighter 1.25).to_hex
+    "res" if (f r "res") >= GIB ->
+      do
+        mut c: String = "#4fb3d9"
+        Some c
+    "vram" if (f r "vram") >= GIB ->
+      do
+        mut c: String = "#c06fd8"
+        Some c
+    "ior" if (f r "ioR") >= MIB ->
+      do
+        mut c: String = "#4fb3d9"
+        Some c
+    "iow" if (f r "ioW") >= MIB ->
+      do
+        mut c: String = "#4fb3d9"
+        Some c
+    "net" if ((f r "netRx") + (f r "netTx")) >= MIB ->
+      do
+        mut c: String = "#4f8fe0"
+        Some c
+    "user" if (s r "user") == "root" ->
+      do
+        mut c: String = "#e0794f"
+        Some c
+    "container" -> (format.container_color (s r "container")).map Rgb.to_hex
+    _ -> None
 
 ## The usage bar behind CPU%/MEM%/GPU%: (fraction of the column, colour).
 ## Memory uses a square-root scale: a few percent of RAM is already a lot.
 pub def usage_bar r:json.Json k:String -> Option[(f64, Rgb)]
-  _mv40 = do
-    match k
-      "cpu" -> f r k
-      "mem" -> f r k
-      "gpu" -> f r k
-      _ -> return None
-  mut v = _mv40
+  mut v = match k
+    "cpu" -> f r k
+    "mem" -> f r k
+    "gpu" -> f r k
+    _ -> return None
   if v <= 0.05
     return None
-  _ifv46 = do
+  mut frac = do
     if k == "mem"
-      _mx43 = 0.0
-      math_sqrt ((if (v > _mx43) == true then v else _mx43) / 100.0)
+      max_val = 0.0
+      math_sqrt ((if (v > max_val) == true then v else max_val) / 100.0)
     else
-      _mx44 = 0.0
-      _tv45 = (if (v > _mx44) == true then v else _mx44) / 100.0
-      _tv45
-  mut frac = _ifv46
-  _mn47 = 1.0
-  Some (if (frac < _mn47) == true then frac else _mn47, format.heat frac)
+      max_val_2 = 0.0
+      (if (v > max_val_2) == true then v else max_val_2) / 100.0
+  min_val = 1.0
+  Some (if (frac < min_val) == true then frac else min_val, format.heat frac)
 
 ## The fixed columns' position in a row's `cells`/`colors` arrays.
 pub def cell_index key:String -> Option[i64]

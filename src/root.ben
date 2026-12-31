@@ -39,100 +39,65 @@ impl RootData
 impl RootData
   pub def from_json v:json.Json -> RootData
     mut d = RootData.default_val
-    if let Some(_ifb0) = v["io"].as_object
-      mut m = _ifb0
-      for _for1 in m
-        mut k = _for1.0
-        mut x = _for1.1
-        _ca2 = do
+    if let Some(mut m) = v["io"].as_object
+      for (mut k, mut x) in m
+        arg_val = do
           mut k: String = k
           k.parse[i32].ok
-        _ifl3 = (_ca2, x[0].as_u64, x[1].as_u64)
-        if ((_ifl3.0.is_some) and (_ifl3.1.is_some) and (_ifl3.2.is_some))
-          mut p = (_ifl3.0.unwrap)
-          mut r = (_ifl3.1.unwrap)
-          mut w = (_ifl3.2.unwrap)
+        if let (Some(mut p), Some(mut r), Some(mut w)) = (arg_val, x[0].as_u64, x[1].as_u64)
           d.io.insert p (r, w)
-    if let Some(_ifb4) = v["exe"].as_object
-      mut m = _ifb4
-      for _for5 in m
-        mut k = _for5.0
-        mut x = _for5.1
-        _ca6 = do
+    if let Some(mut m) = v["exe"].as_object
+      for (mut k, mut x) in m
+        arg_val_2 = do
           mut k: String = k
           k.parse[i32].ok
-        _ifl7 = (_ca6, x.as_str)
-        if ((_ifl7.0.is_some) and (_ifl7.1.is_some))
-          mut p = (_ifl7.0.unwrap)
-          mut s = (_ifl7.1.unwrap)
+        if let (Some(mut p), Some(mut s)) = (arg_val_2, x.as_str)
           d.exe.insert p "$s"
     d.cooling = v["cooling"].as_array ?? []
-    _mx8 = v["netSecs"].as_f64 ?? 1.0
-    _mx9 = 0.05
-    mut secs = if (_mx8 > _mx9) == true then _mx8 else _mx9
-    if let Some(_ifb10) = v["net"].as_object
-      mut m = _ifb10
-      for _for11 in m
-        mut k = _for11.0
-        mut x = _for11.1
-        _ca12 = do
+    max_val = v["netSecs"].as_f64 ?? 1.0
+    max_val_2 = 0.05
+    mut secs = if (max_val > max_val_2) == true then max_val else max_val_2
+    if let Some(mut m) = v["net"].as_object
+      for (mut k, mut x) in m
+        arg_val_3 = do
           mut k: String = k
           k.parse[i32].ok
-        _ifl13 = (_ca12, x[0].as_u64, x[1].as_u64)
-        if ((_ifl13.0.is_some) and (_ifl13.1.is_some) and (_ifl13.2.is_some))
-          mut p = (_ifl13.0.unwrap)
-          mut r = (_ifl13.1.unwrap)
-          mut t = (_ifl13.2.unwrap)
+        if let (Some(mut p), Some(mut r), Some(mut t)) = (arg_val_3, x[0].as_u64, x[1].as_u64)
           d.net.insert p (((trunc_i64 r) as f64) / secs, ((trunc_i64 t) as f64) / secs)
-    if let Some(_ifb14) = v["gpu"].as_object
-      mut m = _ifb14
-      for _for15 in m
-        mut k = _for15.0
-        mut list = _for15.1
-        _ca16 = do
+    if let Some(mut m) = v["gpu"].as_object
+      for (mut k, mut list) in m
+        arg_val_4 = do
           mut k: String = k
           k.parse[i32].ok
-        _le17 = _ca16
-        if _le17.is_none
+        let Some(mut p) = arg_val_4 else
           continue
-        mut p = (_le17.unwrap)
-        _tmp22 = fn (a)
-          _tmp20 = fn (u)
+        helper = fn (a)
+          helper_2 = fn (u)
             mut engines = [0.0; 5]
-            for _for18 in engines.enumerate
-              mut i = _for18.0
-              mut e = _for18.1
+            for (mut i, mut e) in engines.enumerate
               e = u["engines"][i].as_f64 ?? 0.0
-            _ts19 = u["pdev"].as_str ?? ""
-            gpu.GpuUse { pdev: "$_ts19", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
-          _call21 = a.map fn (u)
+            ts_val = u["pdev"].as_str ?? ""
+            gpu.GpuUse { pdev: "$ts_val", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
+          a.map fn (u)
             mut engines = [0.0; 5]
-            for _for18 in engines.enumerate
-              mut i = _for18.0
-              mut e = _for18.1
+            for (mut i, mut e) in engines.enumerate
               e = u["engines"][i].as_f64 ?? 0.0
-            _ts19 = u["pdev"].as_str ?? ""
-            gpu.GpuUse { pdev: "$_ts19", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
-          _call21
-        _call23 = list.as_array.map fn (a)
-          _tmp20 = fn (u)
+            ts_val = u["pdev"].as_str ?? ""
+            gpu.GpuUse { pdev: "$ts_val", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
+        call_res = list.as_array.map fn (a)
+          helper_2 = fn (u)
             mut engines = [0.0; 5]
-            for _for18 in engines.enumerate
-              mut i = _for18.0
-              mut e = _for18.1
+            for (mut i, mut e) in engines.enumerate
               e = u["engines"][i].as_f64 ?? 0.0
-            _ts19 = u["pdev"].as_str ?? ""
-            gpu.GpuUse { pdev: "$_ts19", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
-          _call21 = a.map fn (u)
+            ts_val = u["pdev"].as_str ?? ""
+            gpu.GpuUse { pdev: "$ts_val", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
+          a.map fn (u)
             mut engines = [0.0; 5]
-            for _for18 in engines.enumerate
-              mut i = _for18.0
-              mut e = _for18.1
+            for (mut i, mut e) in engines.enumerate
               e = u["engines"][i].as_f64 ?? 0.0
-            _ts19 = u["pdev"].as_str ?? ""
-            gpu.GpuUse { pdev: "$_ts19", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
-          _call21
-        mut uses = _call23 ?? ""
+            ts_val = u["pdev"].as_str ?? ""
+            gpu.GpuUse { pdev: "$ts_val", vram: u["vram"].as_u64 ?? 0, gtt: u["gtt"].as_u64 ?? 0, engines: engines }
+        mut uses = call_res ?? ""
         d.gpu.insert p uses
     d
 
@@ -153,62 +118,51 @@ def sample gpu:gpu.Shared inout net:NetAccounting inout last:i64 -> json.Json
   mut io: Dict[String, Array[u64]] = Dict {}
   mut exe: Dict[String, String] = Dict {}
   for pid in pids
-    if let Ok(_ifb26) = fs.read_text "/proc/$pid/io"
-      mut text = _ifb26
-      mut _ca36: u64 = 0
-      mut _ca41: u64 = 0
+    if let Ok(mut text) = fs.read_text "/proc/$pid/io"
+      mut arg_val: u64 = 0
+      mut arg_val_2: u64 = 0
       for l_io in str_lines text
         if l_io.starts_with "read_bytes:"
-          _ca36 = l_io[11:].trim.parse[u64] ?? 0
+          arg_val = l_io[11:].trim.parse[u64] ?? 0
         elif l_io.starts_with "write_bytes:"
-          _ca41 = l_io[12:].trim.parse[u64] ?? 0
-      io.insert "$pid" [_ca36, _ca41]
-    if let Ok(_ifb42) = fs.read_link "/proc/$pid/exe"
-      mut p = _ifb42
+          arg_val_2 = l_io[12:].trim.parse[u64] ?? 0
+      io.insert "$pid" [arg_val, arg_val_2]
+    if let Ok(mut p) = fs.read_link "/proc/$pid/exe"
       exe.insert "$pid" "${p.display}"
-  _tmp43 = fn (_cp0)
-    mut pid = _cp0.0
-    mut uses = _cp0.1
+  helper = fn ((mut pid, mut uses))
     mut list: Array[json.Json] = uses.map (fn (u) = Dict { "pdev": u.pdev, "vram": u.vram, "gtt": u.gtt, "engines": u.engines })
     ("$pid", list)
-  _call44 = gpu.get.map fn (_cp0)
-    mut pid = _cp0.0
-    mut uses = _cp0.1
+  mut gpu: Map[String, json.Json] = gpu.get.map fn ((mut pid, mut uses))
     mut list: Array[json.Json] = uses.map (fn (u) = Dict { "pdev": u.pdev, "vram": u.vram, "gtt": u.gtt, "engines": u.engines })
     ("$pid", list)
-  mut gpu: Map[String, json.Json] = _call44
   mut secs = ((trunc_i64 ((os_monotonic_ms ()) - last)) as f64) / 1000.0
   last = os_monotonic_ms ()
-  _tmp45 = fn (_cp0)
-    mut p = _cp0.0
-    mut r = (_cp0.1).0
-    mut t = (_cp0.1).1
+  helper_2 = fn (pair)
+    mut p = pair.0
+    mut r = (pair.1).0
+    mut t = (pair.1).1
     ("$p", [r, t])
-  _call46 = net.take.map fn (_cp0)
-    mut p = _cp0.0
-    mut r = (_cp0.1).0
-    mut t = (_cp0.1).1
+  mut netmap: Map[String, json.Json] = net.take.map fn (pair)
+    mut p = pair.0
+    mut r = (pair.1).0
+    mut t = (pair.1).1
     ("$p", [r, t])
-  mut netmap: Map[String, json.Json] = _call46
   Dict { "io": io, "exe": exe, "gpu": gpu, "net": netmap, "netSecs": secs }
 
 def act cmd:String rest:Array[String] -> json.Json
   mut ok = 0
   mut errors = []
-  _le47 = rest.first.and_then (fn (s) = s.parse[i32].ok)
-  if _le47.is_none
+  let Some(mut n) = rest.first.and_then (fn (s) = s.parse[i32].ok) else
     return Dict { "ok": 0, "errors": ["bad request"] }
-  mut n = (_le47.unwrap)
   for p in rest[1:].filter_map (fn (s) = s.parse[i32].ok)
     if (((p <= 1) and (cmd == "signal")) and (n != libc.SIGSTOP)) and (n != libc.SIGCONT)
       errors.push "refusing to signal PID $p"
       continue
-    _ifv48 = do
+    mut r = do
       if cmd == "signal"
         libc.kill p n
       else
         libc.setpriority libc.PRIO_PROCESS (trunc_i64 p) n
-    mut r = _ifv48
     if r == 0
       ok += 1
     else
@@ -239,61 +193,36 @@ def serve input:String out_in:String st:Mutex[HelperState] -> ()
   out += "ready" + "\n"
   Ok ()
   for line in str_lines input
-    _le49 = line
-    if _le49.is_err
+    let Ok(mut line) = line else
       break
-    mut line = (_le49.unwrap)
     mut parts: Array[String] = line.split_whitespace
-    _mv54 = do
-      _ms50 = parts.first
-      mut _mf51 = false
-      mut _mres52: Option[json.Json] = None
-      if not _mf51
-        if ((_ms50.is_some) and ((_ms50.unwrap) == "sample"))
-          _mf51 = true
-          mut cur_st = st.raw_lock
-          mut fresh = (cur_st.cached.filter (fn (_cp0) = ((os_monotonic_ms ()) - _cp0.0) < 700)).map (fn (_cp0) = _cp0.1)
-          _mv53 = do
-            match fresh
-              Some(v) ->
-                mut v = v
-                v
-              None ->
-                mut s = cur_st
-                mut v = sample s.gpu s.net s.last
-                v["cooling"] = s.cooling.get
-                s.cached = Some (os_monotonic_ms (), v)
-                cur_st = s
-                v
-          st.raw_store cur_st
-          st.unlock
-          _mres52 = Some (_mv53)
-      if not _mf51
-        if ((_ms50.is_some) and ((_ms50.unwrap) == "inspect"))
-          _mf51 = true
-          mut pid = ((parts.get 1).and_then (fn (p) = p.parse[i64].ok)) ?? 0
-          mut rep_insp: json.Json = Dict { "environ": inspect.environ (trunc_i32 pid), "files": inspect.files (trunc_i32 pid) }
-          _mres52 = Some rep_insp
-      if not _mf51
-        if ((_ms50.is_some) and (((_ms50.unwrap) == "signal") or ((_ms50.unwrap) == "renice")))
-          mut cmd = (_ms50.unwrap)
-          _mf51 = true
-          _mres52 = Some (act cmd parts[1:])
-      if not _mf51
-        if ((_ms50.is_some) and ((_ms50.unwrap) == "quit"))
-          _mf51 = true
-          break
-      if not _mf51
-        if (_ms50.is_none)
-          _mf51 = true
-          break
-      if not _mf51
-        if (_ms50.is_some)
-          _mf51 = true
-          mut rep_err: json.Json = Dict { "error": "unknown request" }
-          _mres52 = Some rep_err
-      _mres52.unwrap
-    mut reply = _mv54
+    mut reply = match parts.first
+      Some("sample") ->
+        mut cur_st = st.raw_lock
+        mut fresh = (cur_st.cached.filter (fn (pair) = ((os_monotonic_ms ()) - pair.0) < 700)).map (fn (pair) = pair.1)
+        match_val = match fresh
+          Some(mut v) ->
+            v
+          None ->
+            mut s = cur_st
+            mut v = sample s.gpu s.net s.last
+            v["cooling"] = s.cooling.get
+            s.cached = Some (os_monotonic_ms (), v)
+            cur_st = s
+            v
+        st.raw_store cur_st
+        st.unlock
+        match_val
+      Some("inspect") ->
+        mut pid = ((parts.get 1).and_then (fn (p) = p.parse[i64].ok)) ?? 0
+        mut rep_insp: json.Json = Dict { "environ": inspect.environ (trunc_i32 pid), "files": inspect.files (trunc_i32 pid) }
+        rep_insp
+      Some(mut cmd) if (cmd == "signal") or (cmd == "renice") -> act cmd parts[1:]
+      Some("quit") | None -> break
+      Some(_) ->
+        mut rep_err: json.Json = Dict { "error": "unknown request" }
+        rep_err
+      _ -> panic "non-exhaustive match"
     out += (json.stringify reply) + "\n"
     if ((Ok ()).and_then (fn (_) = ())).is_err
       break
@@ -303,8 +232,7 @@ def peer_uid stream:UnixStream -> Option[u32]
   mut cred: libc.ucred = libc.ucred {}
   mut len = trunc_i64 64
   mut r = libc.getsockopt 0 libc.SOL_SOCKET libc.SO_PEERCRED (trunc_i64 0) len
-  _tv55 = if ((r == 0)) == true then Some cred.uid else None
-  _tv55
+  if ((r == 0)) == true then Some cred.uid else None
 
 ## Moves the helper into a systemd scope of its own (re-running itself
 ## under `systemd-run --scope`, which keeps stdin/stdout and the
@@ -319,14 +247,10 @@ def own_scope -> ()
   if not (Path "/run/systemd/system").is_dir
     return ()
   mut candidates = ["/run/current-system/sw/bin/systemd-run", "/usr/bin/systemd-run", "/bin/systemd-run"]
-  _le56 = (candidates.map (fn (_p) = Path _p)).find (fn (p) = p.is_file)
-  if _le56.is_none
+  let Some(mut run) = (candidates.map (fn (_p) = Path _p)).find (fn (p) = p.is_file) else
     return ()
-  mut run = (_le56.unwrap)
-  _le57 = env.current_exe
-  if _le57.is_err
+  let Ok(mut exe) = env.current_exe else
     return ()
-  mut exe = (_le57.unwrap)
   mut works = (((((process.Command.new run).args ["--scope", "--quiet", "--collect", "--", "/bin/sh", "-c", ":"]).stdin 2).stdout 2).stderr 2).status.is_ok_and (fn (s) = s.success)
   if not works
     return ()
@@ -342,11 +266,10 @@ pub def helper_main -> ()
   mut st = Mutex.new (HelperState { gpu: gpu.spawn_poller, cooling: cooling.spawn_poller, net: NetAccounting.start, last: os_monotonic_ms (), cached: None })
   mut active = sync.AtomicUsize.new 1
   mut idle_since = Mutex.new (os_monotonic_ms ())
-  _tmp58 = fn (k)
+  helper = fn (k)
     (env.get k).ok.and_then (fn (u) = u.parse[u32].ok)
-  _call59 = ["PKEXEC_UID", "SUDO_UID"].find_map fn (k)
+  mut uid = ["PKEXEC_UID", "SUDO_UID"].find_map fn (k)
     (env.get k).ok.and_then (fn (u) = u.parse[u32].ok)
-  mut uid = _call59
   mut path: Option[Path] = None
   if let Some(u) = uid
     cand = socket_path u
@@ -356,16 +279,11 @@ pub def helper_main -> ()
       Err(_) ->
         path = Some cand
   mut ours: Option[u64] = None
-  _ifl60 = (uid, path)
-  if ((_ifl60.0.is_some) and (_ifl60.1.is_some))
-    uid_ro = (_ifl60.0.unwrap)
-    mut path = (_ifl60.1.unwrap)
+  if let (Some(uid_ro), Some(mut path)) = (uid, path)
     fs.remove_file path
-    if let Ok(_ifb61) = UnixListener.bind path
-      listener = _ifb61
+    if let Ok(listener) = UnixListener.bind path
       ours = (fs.metadata path).ok.map (fn (m) = m.ino)
-      if let Ok(_ifb62) = Ok path.as_os_str.as_encoded_bytes
-        mut c = _ifb62
+      if let Ok(mut c) = Ok path.as_os_str.as_encoded_bytes
         libc.chmod c 0o600
         libc.chown c uid_ro 4294967295
       (st_ro, active_ro, idle_since_ro) = (st, active, idle_since)
@@ -377,8 +295,7 @@ pub def helper_main -> ()
           (st_in, active_in, idle_since_in) = (st_ro, active_ro, idle_since_ro)
           active_in.fetch_add 1 0
           spawn fn ()
-            if let Ok(_ifb63) = stream.try_clone
-              mut reader = _ifb63
+            if let Ok(mut reader) = stream.try_clone
               serve reader stream st_in
               reader.close
             stream.close
@@ -395,17 +312,16 @@ pub def helper_main -> ()
     return ()
   while true
     sync.sleep_ms (1 * 1000)
-    if ((active.load 0) == 0) and ((idle_since.with_lock (fn (_mg64) = _mg64.elapsed)) >= LINGER)
+    if ((active.load 0) == 0) and ((idle_since.with_lock (fn (guard) = guard.elapsed)) >= LINGER)
       break
-  if let Some(_ifb65) = path
-    mut p = _ifb65
+  if let Some(mut p) = path
     if ((fs.metadata p).ok.map (fn (m) = m.ino)) == ours
       fs.remove_file p
 
 ## `treetop --inspect <pid>` (one-shot, run through pkexec).
 pub def inspect_main pid:i32 -> ()
-  mut _fmt66: json.Json = Dict { "environ": inspect.environ pid, "files": inspect.files pid }
-  print (json.stringify _fmt66)
+  mut formatted: json.Json = Dict { "environ": inspect.environ pid, "files": inspect.files pid }
+  print (json.stringify formatted)
 
 ## A pkexec command that works from any environment: the setuid wrapper by
 ## full path (a dev shell's PATH may hold a non-setuid copy), and no $SHELL
@@ -452,24 +368,12 @@ pub def which_sudo -> String
 
 ## pkexec's own explanation, for the status line.
 pub def pkexec_error code:Option[i32] stderr:String -> String
-  _mv70 = do
-    _ms67 = code
-    mut _mf68 = false
-    mut _mres69: Option[String] = None
-    if not _mf68
-      if ((_ms67.is_some) and ((_ms67.unwrap) == 126))
-        _mf68 = true
-        _mres69 = Some ("Root access: authorization was cancelled")
-    if not _mf68
-      if ((_ms67.is_some) and ((_ms67.unwrap) == 127))
-        _mf68 = true
-        _mres69 = Some ("Root access: not authorized")
-    if not _mf68
-      _mf68 = true
+  match code
+    Some(126) -> "Root access: authorization was cancelled"
+    Some(127) -> "Root access: not authorized"
+    _ ->
       mut msg = (((str_lines stderr).filter (fn (l) = not l.trim.is_empty)).last ?? "").trim
-      _mres69 = Some (if (msg.is_empty) == true then "Root access failed" else "Root access failed: $msg")
-    _mres69.unwrap
-  _mv70
+      if (msg.is_empty) == true then "Root access failed" else "Root access failed: $msg"
 
 def self_exe -> Result[String, String]
   (env.current_exe.map (fn (p) = "${p.display}")).map_err (fn (e) = "$e")
@@ -489,8 +393,7 @@ impl Helper
     Helper.start_with Launcher.Pkexec
 
   pub def start_with launcher:Launcher -> Result[Helper, String]
-    if let Some(_ifb71) = Helper.reconnect
-      mut h = _ifb71
+    if let Some(mut h) = Helper.reconnect
       return Ok h
     Helper.spawn launcher
 
@@ -590,22 +493,15 @@ impl Helper
 
   pub def request inout self line:String -> Option[json.Json]
     mut reply = ""
-    _mv74 = do
-      _m73 = self.t
-      match _m73
-        Transport.Child(_, stdin, out) ->
-          mut stdin = stdin
-          mut out = out
-          (stdin.write_all ("$line" + "\n")).ok?
-          stdin.flush.ok?
-          (out.read_line reply).ok?
-        Transport.Socket(stream, out) ->
-          mut stream = stream
-          mut out = out
-          (stream.write_all ("$line" + "\n")).ok?
-          stream.flush.ok?
-          (out.read_line reply).ok?
-    mut n = _mv74
+    mut n = match self.t
+      Transport.Child(_, mut stdin, mut out) ->
+        (stdin.write_all ("$line" + "\n")).ok?
+        stdin.flush.ok?
+        (out.read_line reply).ok?
+      Transport.Socket(mut stream, mut out) ->
+        (stream.write_all ("$line" + "\n")).ok?
+        stream.flush.ok?
+        (out.read_line reply).ok?
     if n == 0
       return None
     (json.try_parse reply).ok

@@ -40,807 +40,372 @@ def footer_act a:FooterAction view:String -> Act
 
 ## Activates menu item `i` of menu `level`: runs it, or opens its submenu.
 def activate inout app:App level:i64 i:i64 -> ()
-  _le0 = app.popup
-  mut stack_opt = None
-  mut _lem1 = false
-  if not _lem1
-    match _le0
-      Some(_vp2) ->
-        match _vp2
-          Popup.Menus(stack) ->
-            _lem1 = true
-            stack_opt = Some stack
-          _ -> ()
-      _ -> ()
-  if not _lem1
+  let Some(Popup.Menus(mut stack)) = app.popup else
     return ()
-  mut stack = stack_opt.unwrap
   stack.truncate (level + 1)
-  _le3 = stack.get_mut level
-  if _le3.is_none
+  let Some(mut m) = stack.get_mut level else
     return ()
-  mut m = (_le3.unwrap)
   m.sel = i
   stack[level] = m
-  _m4 = m.items.get i
-  mut _mf5 = false
-  if not _mf5
-    match _m4
-      Some(_vp6) ->
-        match _vp6
-          Item.Sub(_, items) ->
-            _mf5 = true
-            stack.push (Menu.new items 0 0)
-            app.popup = Some (Popup.Menus stack)
-          _ -> ()
-      _ -> ()
-  if not _mf5
-    match _m4
-      Some(_vp7) ->
-        match _vp7
-          Item.Act(_, a) ->
-            _mf5 = true
-            if a != Act.Nothing
-              app.popup = None
-              app.run a
-            else
-              app.popup = Some (Popup.Menus stack)
-          _ -> ()
-      _ -> ()
-  if not _mf5
-    match _m4
-      Some(_vp8) ->
-        match _vp8
-          Item.Check(_, _, a) ->
-            _mf5 = true
-            if a != Act.Nothing
-              app.popup = None
-              app.run a
-            else
-              app.popup = Some (Popup.Menus stack)
-          _ -> ()
-      _ -> ()
-  if not _mf5
-    _mf5 = true
-    app.popup = Some (Popup.Menus stack)
-
+  match m.items.get i
+    Some(Item.Sub(_, items)) ->
+      stack.push (Menu.new items 0 0)
+      app.popup = Some (Popup.Menus stack)
+    Some(Item.Act(_, a)) ->
+      if a != Act.Nothing
+        app.popup = None
+        app.run a
+      else
+        app.popup = Some (Popup.Menus stack)
+    Some(Item.Check(_, _, a)) ->
+      if a != Act.Nothing
+        app.popup = None
+        app.run a
+      else
+        app.popup = Some (Popup.Menus stack)
+    _ -> app.popup = Some (Popup.Menus stack)
 pub def key inout app:App k:KeyEvent -> ()
   if app.popup.is_none and (not app.editing_filter)
     app.last_input = os_monotonic_ms ()
     app.update_hold
   mut ctrl = k.modifiers.contains KeyModifiers.CONTROL
-  mut _sc14 = ctrl
-  if _sc14
-    _ms9 = k.code
-    mut _mr10: Option[bool] = Some false
-    mut _mm11 = false
-    if not _mm11
-      match _ms9
-        KeyCode.Char(_vp12) ->
-          if (_vp12 == "q")
-            _mm11 = true
-            _mr10 = Some (true)
-        _ -> ()
-    if not _mm11
-      match _ms9
-        KeyCode.Char(_vp13) ->
-          if (_vp13 == "c")
-            _mm11 = true
-            _mr10 = Some (true)
-        _ -> ()
-    _sc14 = (_mr10 ?? false)
-  if (_sc14 and true)
+  mut cond = ctrl
+  if cond
+    cond = (k.code is KeyCode.Char("q") | KeyCode.Char("c"))
+  if (cond and true)
     app.quit = true
     return ()
-  _m15 = app.popup
-  mut _mf16 = false
-  if not _mf16
-    match _m15
-      Some(_vp17) ->
-        match _vp17
-          Popup.Menus(stack) ->
-            mut stack = stack
-            _mf16 = true
-            mut level = stack.length - 1
-            mut m = stack[level]
-            _m18 = k.code
-            mut _mf19 = false
-            if not _mf19
-              if (_m18 == KeyCode.Up)
-                _mf19 = true
-                m.step -1
-                stack[level] = m
-                app.popup = Some (Popup.Menus stack)
-            if not _mf19
-              match _m18
-                KeyCode.Char(_vp20) ->
-                  if (_vp20 == "k")
-                    _mf19 = true
-                    m.step -1
-                    stack[level] = m
-                    app.popup = Some (Popup.Menus stack)
-                _ -> ()
-            if not _mf19
-              if (_m18 == KeyCode.Down)
-                _mf19 = true
-                m.step 1
-                stack[level] = m
-                app.popup = Some (Popup.Menus stack)
-            if not _mf19
-              match _m18
-                KeyCode.Char(_vp21) ->
-                  if (_vp21 == "j")
-                    _mf19 = true
-                    m.step 1
-                    stack[level] = m
-                    app.popup = Some (Popup.Menus stack)
-                _ -> ()
-            if not _mf19
-              if (_m18 == KeyCode.Tab)
-                _mf19 = true
-                m.step 1
-                stack[level] = m
-                app.popup = Some (Popup.Menus stack)
-            if not _mf19
-              if (_m18 == KeyCode.Enter)
-                _mf19 = true
-                mut sel = m.sel
-                stack[level] = m
-                app.popup = Some (Popup.Menus stack)
-                activate app level sel
-            if not _mf19
-              if (_m18 == KeyCode.Right)
-                _mf19 = true
-                mut sel = m.sel
-                stack[level] = m
-                app.popup = Some (Popup.Menus stack)
-                activate app level sel
-            if not _mf19
-              match _m18
-                KeyCode.Char(_vp22) ->
-                  if (_vp22 == " ")
-                    _mf19 = true
-                    mut sel = m.sel
-                    stack[level] = m
-                    app.popup = Some (Popup.Menus stack)
-                    activate app level sel
-                _ -> ()
-            if not _mf19
-              if (_m18 == KeyCode.Left)
-                _mf19 = true
-                if (stack.length > 1) and (k.code == KeyCode.Left)
-                  _ = stack.pop
-                  app.popup = Some (Popup.Menus stack)
-                else
-                  app.popup = None
-            if not _mf19
-              if (_m18 == KeyCode.Esc)
-                _mf19 = true
-                if (stack.length > 1) and (k.code == KeyCode.Left)
-                  _ = stack.pop
-                  app.popup = Some (Popup.Menus stack)
-                else
-                  app.popup = None
-            if not _mf19
-              _mf19 = true
-              ()
-            return ()
-          _ -> ()
-      _ -> ()
-  if not _mf16
-    match _m15
-      Some(_vp23) ->
-        match _vp23
-          Popup.Help(_np24) ->
-            mut scroll = _np24
-            _mf16 = true
-            _m25 = k.code
-            mut _mf26 = false
-            if not _mf26
-              if (_m25 == KeyCode.Down)
-                _mf26 = true
-                scroll += 1
-                app.popup = Some (Popup.Help scroll)
-            if not _mf26
-              match _m25
-                KeyCode.Char(_vp27) ->
-                  if (_vp27 == "j")
-                    _mf26 = true
-                    scroll += 1
-                    app.popup = Some (Popup.Help scroll)
-                _ -> ()
-            if not _mf26
-              if (_m25 == KeyCode.Up)
-                _mf26 = true
-                _ss28 = 1
-                scroll = if (scroll > _ss28) == true then (scroll - _ss28) else 0
-                app.popup = Some (Popup.Help scroll)
-            if not _mf26
-              match _m25
-                KeyCode.Char(_vp29) ->
-                  if (_vp29 == "k")
-                    _mf26 = true
-                    _ss30 = 1
-                    scroll = if (scroll > _ss30) == true then (scroll - _ss30) else 0
-                    app.popup = Some (Popup.Help scroll)
-                _ -> ()
-            if not _mf26
-              _mf26 = true
+  match app.popup
+    Some(Popup.Menus(mut stack)) ->
+      mut level = stack.length - 1
+      mut m = stack[level]
+      match k.code
+        KeyCode.Up ->
+          m.step -1
+          stack[level] = m
+          app.popup = Some (Popup.Menus stack)
+        KeyCode.Char("k") ->
+          m.step -1
+          stack[level] = m
+          app.popup = Some (Popup.Menus stack)
+        KeyCode.Down ->
+          m.step 1
+          stack[level] = m
+          app.popup = Some (Popup.Menus stack)
+        KeyCode.Char("j") ->
+          m.step 1
+          stack[level] = m
+          app.popup = Some (Popup.Menus stack)
+        KeyCode.Tab ->
+          m.step 1
+          stack[level] = m
+          app.popup = Some (Popup.Menus stack)
+        KeyCode.Enter ->
+          mut sel = m.sel
+          stack[level] = m
+          app.popup = Some (Popup.Menus stack)
+          activate app level sel
+        KeyCode.Right ->
+          mut sel = m.sel
+          stack[level] = m
+          app.popup = Some (Popup.Menus stack)
+          activate app level sel
+        KeyCode.Char(" ") ->
+          mut sel = m.sel
+          stack[level] = m
+          app.popup = Some (Popup.Menus stack)
+          activate app level sel
+        KeyCode.Left ->
+          if (stack.length > 1) and (k.code == KeyCode.Left)
+            _ = stack.pop
+            app.popup = Some (Popup.Menus stack)
+          else
+            app.popup = None
+        KeyCode.Esc ->
+          if (stack.length > 1) and (k.code == KeyCode.Left)
+            _ = stack.pop
+            app.popup = Some (Popup.Menus stack)
+          else
+            app.popup = None
+        _ -> ()
+      return ()
+    Some(Popup.Help(mut scroll)) ->
+      match k.code
+        KeyCode.Down ->
+          scroll += 1
+          app.popup = Some (Popup.Help scroll)
+        KeyCode.Char("j") ->
+          scroll += 1
+          app.popup = Some (Popup.Help scroll)
+        KeyCode.Up ->
+          lhs_val = 1
+          scroll = if (scroll > lhs_val) == true then (scroll - lhs_val) else 0
+          app.popup = Some (Popup.Help scroll)
+        KeyCode.Char("k") ->
+          lhs_val_2 = 1
+          scroll = if (scroll > lhs_val_2) == true then (scroll - lhs_val_2) else 0
+          app.popup = Some (Popup.Help scroll)
+        _ -> app.popup = None
+      return ()
+    Some(Popup.Details(mut d)) ->
+      if d.editing_filter
+        match k.code
+          KeyCode.Char(mut c) ->
+            d.env_filter.push c
+          KeyCode.Backspace ->
+            d.env_filter.pop
+          KeyCode.Esc ->
+            d.env_filter.clear
+            d.editing_filter = false
+          KeyCode.Enter ->
+            d.editing_filter = false
+          KeyCode.Down ->
+            d.editing_filter = false
+          _ ->
+            ()
+        d.scroll[1] = 0
+        app.popup = Some (Popup.Details d)
+        return ()
+      mut page = 10
+      scrutinee = k.code
+      mut matched = false
+      mut _write_d = true
+      if not matched
+        if (scrutinee == KeyCode.Esc)
+          matched = true
+          _write_d = false
+          app.popup = None
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner) ->
+            if (inner == "q")
+              matched = true
+              _write_d = false
               app.popup = None
-            return ()
           _ -> ()
-      _ -> ()
-  if not _mf16
-    match _m15
-      Some(_vp31) ->
-        match _vp31
-          Popup.Details(_np32) ->
-            mut d = _np32
-            _mf16 = true
-            if d.editing_filter
-              _m33 = k.code
-              match _m33
-                KeyCode.Char(c) ->
-                  mut c = c
-                  d.env_filter.push c
-                KeyCode.Backspace ->
-                  d.env_filter.pop
-                KeyCode.Esc ->
-                  d.env_filter.clear
-                  d.editing_filter = false
-                KeyCode.Enter ->
-                  d.editing_filter = false
-                KeyCode.Down ->
-                  d.editing_filter = false
-                _ ->
-                  ()
-              d.scroll[1] = 0
-              app.popup = Some (Popup.Details d)
-              return ()
-            mut page = 10
-            _m34 = k.code
-            mut _mf35 = false
-            mut _write_d = true
-            if not _mf35
-              if (_m34 == KeyCode.Esc)
-                _mf35 = true
-                _write_d = false
-                app.popup = None
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp36) ->
-                  if (_vp36 == "q")
-                    _mf35 = true
-                    _write_d = false
-                    app.popup = None
-                _ -> ()
-            if not _mf35
-              if (_m34 == KeyCode.Left)
-                _mf35 = true
-                d.tab = (d.tab + 2) % 3
-            if not _mf35
-              if (_m34 == KeyCode.BackTab)
-                _mf35 = true
-                d.tab = (d.tab + 2) % 3
-            if not _mf35
-              if (_m34 == KeyCode.Right)
-                _mf35 = true
-                d.tab = (d.tab + 1) % 3
-            if not _mf35
-              if (_m34 == KeyCode.Tab)
-                _mf35 = true
-                d.tab = (d.tab + 1) % 3
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp37) ->
-                  if (_vp37 == "1")
-                    _mf35 = true
-                    d.tab = 0
-                _ -> ()
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp38) ->
-                  if (_vp38 == "2")
-                    _mf35 = true
-                    d.tab = 1
-                _ -> ()
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp39) ->
-                  if (_vp39 == "3")
-                    _mf35 = true
-                    d.tab = 2
-                _ -> ()
-            if not _mf35
-              if (_m34 == KeyCode.Down)
-                _mf35 = true
-                d.scroll[d.tab] += 1
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp40) ->
-                  if (_vp40 == "j")
-                    _mf35 = true
-                    d.scroll[d.tab] += 1
-                _ -> ()
-            if not _mf35
-              if (_m34 == KeyCode.Up)
-                _mf35 = true
-                _ss41 = d.scroll[d.tab]
-                _ss42 = 1
-                d.scroll[d.tab] = if (_ss41 > _ss42) == true then (_ss41 - _ss42) else 0
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp43) ->
-                  if (_vp43 == "k")
-                    _mf35 = true
-                    _ss44 = d.scroll[d.tab]
-                    _ss45 = 1
-                    d.scroll[d.tab] = if (_ss44 > _ss45) == true then (_ss44 - _ss45) else 0
-                _ -> ()
-            if not _mf35
-              if (_m34 == KeyCode.PageDown)
-                _mf35 = true
-                d.scroll[d.tab] += page
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp46) ->
-                  if (_vp46 == " ")
-                    _mf35 = true
-                    d.scroll[d.tab] += page
-                _ -> ()
-            if not _mf35
-              if (_m34 == KeyCode.PageUp)
-                _mf35 = true
-                _ss47 = d.scroll[d.tab]
-                d.scroll[d.tab] = if (_ss47 > page) == true then (_ss47 - page) else 0
-            if not _mf35
-              if (_m34 == KeyCode.Home)
-                _mf35 = true
-                d.scroll[d.tab] = 0
-            if not _mf35
-              if (_m34 == KeyCode.End)
-                _mf35 = true
-                d.scroll[d.tab] = 9223372036854775807 / 2
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp48) ->
-                  if (_vp48 == "/")
-                    if (d.tab == 1)
-                      _mf35 = true
-                      d.editing_filter = true
-                _ -> ()
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp49) ->
-                  if (_vp49 == ">")
-                    _mf35 = true
-                    d.hscroll[d.tab] += 16
-                _ -> ()
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp50) ->
-                  if (_vp50 == "<")
-                    _mf35 = true
-                    _ss51 = d.hscroll[d.tab]
-                    _ss52 = 16
-                    d.hscroll[d.tab] = if (_ss51 > _ss52) == true then (_ss51 - _ss52) else 0
-                _ -> ()
-            if not _mf35
-              match _m34
-                KeyCode.Char(_vp53) ->
-                  if (_vp53 == "r")
-                    _mf35 = true
-                    _write_d = false
-                    app.popup = Some (Popup.Details d)
-                    app.inspect_as_root
-                _ -> ()
-            if not _mf35
-              _mf35 = true
-              ()
-            if _write_d
-              app.popup = Some (Popup.Details d)
-            return ()
+      if not matched
+        if (scrutinee == KeyCode.Left)
+          matched = true
+          d.tab = (d.tab + 2) % 3
+      if not matched
+        if (scrutinee == KeyCode.BackTab)
+          matched = true
+          d.tab = (d.tab + 2) % 3
+      if not matched
+        if (scrutinee == KeyCode.Right)
+          matched = true
+          d.tab = (d.tab + 1) % 3
+      if not matched
+        if (scrutinee == KeyCode.Tab)
+          matched = true
+          d.tab = (d.tab + 1) % 3
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_2) ->
+            if (inner_2 == "1")
+              matched = true
+              d.tab = 0
           _ -> ()
-      _ -> ()
-  if not _mf16
-    if (_m15.is_none)
-      _mf16 = true
-      ()
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_3) ->
+            if (inner_3 == "2")
+              matched = true
+              d.tab = 1
+          _ -> ()
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_4) ->
+            if (inner_4 == "3")
+              matched = true
+              d.tab = 2
+          _ -> ()
+      if not matched
+        if (scrutinee == KeyCode.Down)
+          matched = true
+          d.scroll[d.tab] += 1
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_5) ->
+            if (inner_5 == "j")
+              matched = true
+              d.scroll[d.tab] += 1
+          _ -> ()
+      if not matched
+        if (scrutinee == KeyCode.Up)
+          matched = true
+          lhs_val_3 = d.scroll[d.tab]
+          lhs_val_4 = 1
+          d.scroll[d.tab] = if (lhs_val_3 > lhs_val_4) == true then (lhs_val_3 - lhs_val_4) else 0
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_6) ->
+            if (inner_6 == "k")
+              matched = true
+              lhs_val_5 = d.scroll[d.tab]
+              lhs_val_6 = 1
+              d.scroll[d.tab] = if (lhs_val_5 > lhs_val_6) == true then (lhs_val_5 - lhs_val_6) else 0
+          _ -> ()
+      if not matched
+        if (scrutinee == KeyCode.PageDown)
+          matched = true
+          d.scroll[d.tab] += page
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_7) ->
+            if (inner_7 == " ")
+              matched = true
+              d.scroll[d.tab] += page
+          _ -> ()
+      if not matched
+        if (scrutinee == KeyCode.PageUp)
+          matched = true
+          lhs_val_7 = d.scroll[d.tab]
+          d.scroll[d.tab] = if (lhs_val_7 > page) == true then (lhs_val_7 - page) else 0
+      if not matched
+        if (scrutinee == KeyCode.Home)
+          matched = true
+          d.scroll[d.tab] = 0
+      if not matched
+        if (scrutinee == KeyCode.End)
+          matched = true
+          d.scroll[d.tab] = 9223372036854775807 / 2
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_8) ->
+            if (inner_8 == "/")
+              if (d.tab == 1)
+                matched = true
+                d.editing_filter = true
+          _ -> ()
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_9) ->
+            if (inner_9 == ">")
+              matched = true
+              d.hscroll[d.tab] += 16
+          _ -> ()
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_10) ->
+            if (inner_10 == "<")
+              matched = true
+              lhs_val_8 = d.hscroll[d.tab]
+              lhs_val_9 = 16
+              d.hscroll[d.tab] = if (lhs_val_8 > lhs_val_9) == true then (lhs_val_8 - lhs_val_9) else 0
+          _ -> ()
+      if not matched
+        match scrutinee
+          KeyCode.Char(inner_11) ->
+            if (inner_11 == "r")
+              matched = true
+              _write_d = false
+              app.popup = Some (Popup.Details d)
+              app.inspect_as_root
+          _ -> ()
+      if not matched
+        matched = true
+        ()
+      if _write_d
+        app.popup = Some (Popup.Details d)
+      return ()
+    None -> ()
+    _ -> ()
   if app.editing_filter
     mut f = app.opts.filter
-    _m54 = k.code
-    mut _mf55 = false
-    if not _mf55
-      match _m54
-        KeyCode.Char(_vp56) ->
-          if (_vp56 == "u")
-            if (ctrl)
-              _mf55 = true
-              f.clear
-        _ -> ()
-    if not _mf55
-      match _m54
-        KeyCode.Char(c) ->
-          _mf55 = true
-          f.push c
-        _ -> ()
-    if not _mf55
-      if (_m54 == KeyCode.Backspace)
-        _mf55 = true
-        f.pop
-    if not _mf55
-      if (_m54 == KeyCode.Esc)
-        _mf55 = true
+    match k.code
+      KeyCode.Char("u") if ctrl -> f.clear
+      KeyCode.Char(c) -> f.push c
+      KeyCode.Backspace -> f.pop
+      KeyCode.Esc ->
         f.clear
         app.editing_filter = false
-    if not _mf55
-      if (_m54 == KeyCode.Enter)
-        _mf55 = true
+      KeyCode.Enter ->
         app.editing_filter = false
         return ()
-    if not _mf55
-      if (_m54 == KeyCode.Down)
-        _mf55 = true
+      KeyCode.Down ->
         app.editing_filter = false
         return ()
-    if not _mf55
-      if (_m54 == KeyCode.Tab)
-        _mf55 = true
+      KeyCode.Tab ->
         app.editing_filter = false
         return ()
-    if not _mf55
-      _mf55 = true
-      return ()
+      _ -> return ()
     app.set_filter f
     return ()
-  _m57 = k.code
-  mut _mf58 = false
-  if not _mf58
-    match _m57
-      KeyCode.F(_vp59) ->
-        if (_vp59 == 1)
-          _mf58 = true
-          app.run Act.Help
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp60) ->
-        if (_vp60 == "h")
-          _mf58 = true
-          app.run Act.Help
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp61) ->
-        if (_vp61 == "?")
-          _mf58 = true
-          app.run Act.Help
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.F(_vp62) ->
-        if (_vp62 == 2)
-          _mf58 = true
-          app.run Act.Options
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.F(_vp63) ->
-        if (_vp63 == 3)
-          _mf58 = true
-          app.run Act.EditFilter
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp64) ->
-        if (_vp64 == "/")
-          _mf58 = true
-          app.run Act.EditFilter
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp65) ->
-        if (_vp65 == "f")
-          if (ctrl)
-            _mf58 = true
-            app.run Act.EditFilter
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.F(_vp66) ->
-        if (_vp66 == 5)
-          _mf58 = true
-          mut v = if (app.view == "tree") == true then "flat" else "tree"
-          app.set_view v
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp67) ->
-        if (_vp67 == "t")
-          _mf58 = true
-          mut v = if (app.view == "tree") == true then "flat" else "tree"
-          app.set_view v
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp68) ->
-        if (_vp68 == "c")
-          _mf58 = true
-          app.run (Act.ToggleView "containers")
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp69) ->
-        if (_vp69 == "g")
-          _mf58 = true
-          app.run (Act.ToggleView "gpu")
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp70) ->
-        if (_vp70 == "K")
-          _mf58 = true
-          app.run Act.ToggleKernel
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp71) ->
-        if (_vp71 == "Z")
-          _mf58 = true
-          app.run Act.ToggleHold
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp72) ->
-        if (_vp72 == "P")
-          _mf58 = true
-          app.sort_desc_by "cpu"
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp73) ->
-        if (_vp73 == "M")
-          _mf58 = true
-          app.sort_desc_by "mem"
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp74) ->
-        if (_vp74 == "T")
-          _mf58 = true
-          app.sort_desc_by "time"
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp75) ->
-        if (_vp75 == "1")
-          _mf58 = true
-          app.run Act.ToggleCpuCombined
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp76) ->
-        if (_vp76 == "r")
-          _mf58 = true
-          app.run Act.ToggleResources
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp77) ->
-        if (_vp77 == "q")
-          _mf58 = true
-          app.quit = true
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.F(_vp78) ->
-        if (_vp78 == 10)
-          _mf58 = true
-          app.quit = true
-      _ -> ()
-  if not _mf58
-    if (_m57 == KeyCode.Esc)
-      _mf58 = true
+  match k.code
+    KeyCode.F(1) | KeyCode.Char("h") | KeyCode.Char("?") -> app.run Act.Help
+    KeyCode.F(2) -> app.run Act.Options
+    KeyCode.F(3) | KeyCode.Char("/") -> app.run Act.EditFilter
+    KeyCode.Char("f") if ctrl -> app.run Act.EditFilter
+    KeyCode.F(5) ->
+      mut v = if (app.view == "tree") == true then "flat" else "tree"
+      app.set_view v
+    KeyCode.Char("t") ->
+      mut v = if (app.view == "tree") == true then "flat" else "tree"
+      app.set_view v
+    KeyCode.Char("c") -> app.run (Act.ToggleView "containers")
+    KeyCode.Char("g") -> app.run (Act.ToggleView "gpu")
+    KeyCode.Char("K") -> app.run Act.ToggleKernel
+    KeyCode.Char("Z") -> app.run Act.ToggleHold
+    KeyCode.Char("P") -> app.sort_desc_by "cpu"
+    KeyCode.Char("M") -> app.sort_desc_by "mem"
+    KeyCode.Char("T") -> app.sort_desc_by "time"
+    KeyCode.Char("1") -> app.run Act.ToggleCpuCombined
+    KeyCode.Char("r") -> app.run Act.ToggleResources
+    KeyCode.Char("q") | KeyCode.F(10) -> app.quit = true
+    KeyCode.Esc ->
       if not app.opts.filter.is_empty
         app.set_filter ""
       elif app.focus_pid > 0
         app.engine.set_focus 0
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp79) ->
-        if (_vp79 == " ")
-          _mf58 = true
-          app.run Act.ToggleHold
-      _ -> ()
-  if not _mf58
-    if (_m57 == KeyCode.Insert)
-      _mf58 = true
+    KeyCode.Char(" ") -> app.run Act.ToggleHold
+    KeyCode.Insert ->
       mut p = app.cur_pid
       app.toggle_tag p
       app.move_sel 1
-  if not _mf58
-    if (_m57 == KeyCode.Right)
-      if (ctrl)
-        _mf58 = true
-        _tmp80 = fn (r)
-          r["key"].as_str.map (fn (_s) = "$_s")
-        _call81 = app.cur_row.and_then fn (r)
-          r["key"].as_str.map (fn (_s) = "$_s")
-        _ifl82 = _call81
-        if (_ifl82.is_some)
-          mut key = (_ifl82.unwrap)
-          app.engine.set_subtree_expanded key (k.code == KeyCode.Right)
-  if not _mf58
-    if (_m57 == KeyCode.Left)
-      if (ctrl)
-        _mf58 = true
-        _tmp83 = fn (r)
-          r["key"].as_str.map (fn (_s) = "$_s")
-        _call84 = app.cur_row.and_then fn (r)
-          r["key"].as_str.map (fn (_s) = "$_s")
-        _ifl85 = _call84
-        if (_ifl85.is_some)
-          mut key = (_ifl85.unwrap)
-          app.engine.set_subtree_expanded key (k.code == KeyCode.Right)
-  if not _mf58
-    if (_m57 == KeyCode.Right)
-      _mf58 = true
-      app.hscroll_by app.hstep
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp86) ->
-        if (_vp86 == ">")
-          _mf58 = true
-          app.hscroll_by app.hstep
-      _ -> ()
-  if not _mf58
-    if (_m57 == KeyCode.Left)
-      _mf58 = true
-      app.hscroll_by (-app.hstep)
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp87) ->
-        if (_vp87 == "<")
-          _mf58 = true
-          app.hscroll_by (-app.hstep)
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp88) ->
-        if (_vp88 == "+")
-          _mf58 = true
-          app.set_collapsed false
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp89) ->
-        if (_vp89 == "=")
-          _mf58 = true
-          app.set_collapsed false
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp90) ->
-        if (_vp90 == "-")
-          _mf58 = true
-          app.set_collapsed true
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp91) ->
-        if (_vp91 == "*")
-          _mf58 = true
-          app.run Act.ExpandAll
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp92) ->
-        if (_vp92 == "_")
-          _mf58 = true
-          app.run Act.CollapseAll
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp93) ->
-        if (_vp93 == "f")
-          _mf58 = true
-          app.run Act.ToggleFocusCurrent
-      _ -> ()
-  if not _mf58
-    if (_m57 == KeyCode.Enter)
-      _mf58 = true
+    KeyCode.Right if ctrl ->
+      helper = fn (r)
+        r["key"].as_str.map (fn (_s) = "$_s")
+      call_res = app.cur_row.and_then fn (r)
+        r["key"].as_str.map (fn (_s) = "$_s")
+      if let Some(mut key) = call_res
+        app.engine.set_subtree_expanded key (k.code == KeyCode.Right)
+    KeyCode.Left if ctrl ->
+      helper_2 = fn (r)
+        r["key"].as_str.map (fn (_s) = "$_s")
+      call_res_2 = app.cur_row.and_then fn (r)
+        r["key"].as_str.map (fn (_s) = "$_s")
+      if let Some(mut key) = call_res_2
+        app.engine.set_subtree_expanded key (k.code == KeyCode.Right)
+    KeyCode.Right | KeyCode.Char(">") -> app.hscroll_by app.hstep
+    KeyCode.Left | KeyCode.Char("<") -> app.hscroll_by (-app.hstep)
+    KeyCode.Char("+") | KeyCode.Char("=") -> app.set_collapsed false
+    KeyCode.Char("-") -> app.set_collapsed true
+    KeyCode.Char("*") -> app.run Act.ExpandAll
+    KeyCode.Char("_") -> app.run Act.CollapseAll
+    KeyCode.Char("f") -> app.run Act.ToggleFocusCurrent
+    KeyCode.Enter ->
       if app.cur_pid > 0
         app.run Act.Details
       else
         app.toggle_current
-  if not _mf58
-    match _m57
-      KeyCode.F(_vp94) ->
-        if (_vp94 == 9)
-          _mf58 = true
-          app.run Act.SignalMenu
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp95) ->
-        if (_vp95 == "k")
-          _mf58 = true
-          app.run Act.SignalMenu
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.F(_vp96) ->
-        if (_vp96 == 7)
-          _mf58 = true
-          app.renice -1
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp97) ->
-        if (_vp97 == "]")
-          _mf58 = true
-          app.renice -1
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.F(_vp98) ->
-        if (_vp98 == 8)
-          _mf58 = true
-          app.renice 1
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp99) ->
-        if (_vp99 == "[")
-          _mf58 = true
-          app.renice 1
-      _ -> ()
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp100) ->
-        if (_vp100 == "U")
-          _mf58 = true
-          app.tagged.clear
-      _ -> ()
-  if not _mf58
-    if (_m57 == KeyCode.Down)
-      _mf58 = true
-      app.move_sel 1
-  if not _mf58
-    match _m57
-      KeyCode.Char(_vp101) ->
-        if (_vp101 == "j")
-          _mf58 = true
-          app.move_sel 1
-      _ -> ()
-  if not _mf58
-    if (_m57 == KeyCode.Up)
-      _mf58 = true
-      app.move_sel -1
-  if not _mf58
-    if (_m57 == KeyCode.PageDown)
-      _mf58 = true
-      _mx102 = app.page
-      _mx103 = 1
-      app.move_sel (trunc_i64 (if (_mx102 > _mx103) == true then _mx102 else _mx103))
-  if not _mf58
-    if (_m57 == KeyCode.PageUp)
-      _mf58 = true
-      _mx104 = app.page
-      _mx105 = 1
-      app.move_sel (-(trunc_i64 (if (_mx104 > _mx105) == true then _mx104 else _mx105)))
-  if not _mf58
-    if (_m57 == KeyCode.Home)
-      _mf58 = true
-      app.move_sel ((-9223372036854775807 - 1) / 2)
-  if not _mf58
-    if (_m57 == KeyCode.End)
-      _mf58 = true
-      app.move_sel (9223372036854775807 / 2)
-  if not _mf58
-    _mf58 = true
-    ()
-
+    KeyCode.F(9) | KeyCode.Char("k") -> app.run Act.SignalMenu
+    KeyCode.F(7) | KeyCode.Char("]") -> app.renice -1
+    KeyCode.F(8) | KeyCode.Char("[") -> app.renice 1
+    KeyCode.Char("U") -> app.tagged.clear
+    KeyCode.Down | KeyCode.Char("j") -> app.move_sel 1
+    KeyCode.Up -> app.move_sel -1
+    KeyCode.PageDown ->
+      max_val = app.page
+      max_val_2 = 1
+      app.move_sel (trunc_i64 (if (max_val > max_val_2) == true then max_val else max_val_2))
+    KeyCode.PageUp ->
+      max_val_3 = app.page
+      max_val_4 = 1
+      app.move_sel (-(trunc_i64 (if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4)))
+    KeyCode.Home -> app.move_sel ((-9223372036854775807 - 1) / 2)
+    KeyCode.End -> app.move_sel (9223372036854775807 / 2)
+    _ -> ()
 def in_table g:Geometry x:u16 y:u16 -> bool
   mut t = g.table
   (((x >= t.x) and (x < (t.x + t.width))) and (y >= t.y)) and (y < (t.y + t.height))
@@ -855,403 +420,269 @@ pub def mouse inout app:App g:Geometry m:MouseEvent -> ()
   mut (w, h) = crossterm.terminal_size ?? (65535, 65535)
   mut edge = (((x == 0) or (y == 0)) or ((x + 1) >= w)) or ((y + 1) >= h)
   app.over_table = ((in_table g x y) and app.popup.is_none) and (not edge)
-  _ms106 = m.kind
-  if (not (_ms106 == MouseEventKind.Moved)) and app.over_table
+  scrutinee = m.kind
+  if (not (scrutinee == MouseEventKind.Moved)) and app.over_table
     app.last_input = os_monotonic_ms ()
   app.update_hold
   mut hit = g.at x y
-  _m107 = m.kind
-  mut _mf108 = false
-  if not _mf108
-    if (_m107 == MouseEventKind.Moved)
-      _mf108 = true
-      ()
-  if not _mf108
-    match _m107
-      MouseEventKind.Drag(_vp109) ->
-        if (_vp109 == MouseButton.Left)
-          _mf108 = true
-          _m110 = app.drag
-          mut _mf111 = false
-          if not _mf111
-            match _m110
-              Some(_vp112) ->
-                match _vp112
-                  Drag.Column(col_key, _np113) ->
-                    _mf111 = true
-                    app.drag = Some (Drag.Column col_key x)
-                  _ -> ()
+  match m.kind
+    MouseEventKind.Moved -> ()
+    MouseEventKind.Drag(MouseButton.Left) ->
+      scrutinee_2 = app.drag
+      mut matched = false
+      if not matched
+        match scrutinee_2
+          Some(inner) ->
+            match inner
+              Drag.Column(col_key, inner_2) ->
+                matched = true
+                app.drag = Some (Drag.Column col_key x)
               _ -> ()
-          if not _mf111
-            match _m110
-              Some(_vp114) ->
-                match _vp114
-                  Drag.VBar(grab) ->
-                    _mf111 = true
-                    _ifl115 = g.vbar
-                    if (_ifl115.is_some)
-                      mut t = ((_ifl115.unwrap)).0
-                      mut len = ((_ifl115.unwrap)).2
-                      mut start = ((trunc_i32 y) - (trunc_i32 t.y)) - (trunc_i32 grab)
-                      app.top = app_ui.thumb_pos t.height len app.page app.rows.length start
-                      app.clamp_scroll
-                  _ -> ()
+          _ -> ()
+      if not matched
+        match scrutinee_2
+          Some(inner_3) ->
+            match inner_3
+              Drag.VBar(grab) ->
+                matched = true
+                if let Some(entry) = g.vbar
+                  mut t = entry.0
+                  mut len = entry.2
+                  mut start = ((trunc_i32 y) - (trunc_i32 t.y)) - (trunc_i32 grab)
+                  app.top = app_ui.thumb_pos t.height len app.page app.rows.length start
+                  app.clamp_scroll
               _ -> ()
-          if not _mf111
-            match _m110
-              Some(_vp116) ->
-                match _vp116
-                  Drag.HBar(grab) ->
-                    _mf111 = true
-                    _ifl117 = g.hbar
-                    if (_ifl117.is_some)
-                      mut t = ((_ifl117.unwrap)).0
-                      mut len = ((_ifl117.unwrap)).2
-                      mut start = ((trunc_i32 x) - (trunc_i32 t.x)) - (trunc_i32 grab)
-                      mut view = trunc_i64 t.width
-                      app.hscroll = app_ui.thumb_pos t.width len view (view + app.hmax) start
-                  _ -> ()
+          _ -> ()
+      if not matched
+        match scrutinee_2
+          Some(inner_4) ->
+            match inner_4
+              Drag.HBar(grab) ->
+                matched = true
+                if let Some(entry) = g.hbar
+                  mut t = entry.0
+                  mut len = entry.2
+                  mut start = ((trunc_i32 x) - (trunc_i32 t.x)) - (trunc_i32 grab)
+                  mut view = trunc_i64 t.width
+                  app.hscroll = app_ui.thumb_pos t.width len view (view + app.hmax) start
               _ -> ()
-          if not _mf111
-            match _m110
-              Some(_vp118) ->
-                match _vp118
-                  Drag.DetailsV(grab) ->
-                    _mf111 = true
-                    _ifl119 = (g.dvbar, app.popup)
-                    mut _ifm120 = false
-                    if not _ifm120
-                      if (_ifl119.0.is_some)
-                        mut t = ((_ifl119.0.unwrap)).0
-                        mut len = ((_ifl119.0.unwrap)).2
-                        match _ifl119.1
-                          Some(_np121) ->
-                            match _np121
-                              Popup.Details(_np122) ->
-                                mut d = _np122
-                                _ifm120 = true
-                                mut (rows, total, _, _) = g.dsize
-                                d.scroll[d.tab] = app_ui.thumb_pos t.height len rows total (((trunc_i32 y) - (trunc_i32 t.y)) - (trunc_i32 grab))
-                                app.popup = Some (Popup.Details d)
-                              _ -> ()
+          _ -> ()
+      if not matched
+        match scrutinee_2
+          Some(inner_5) ->
+            match inner_5
+              Drag.DetailsV(grab) ->
+                matched = true
+                target = (g.dvbar, app.popup)
+                mut matched_2 = false
+                if not matched_2
+                  if (target.0.is_some)
+                    mut t = ((target.0.unwrap)).0
+                    mut len = ((target.0.unwrap)).2
+                    match target.1
+                      Some(inner_6) ->
+                        match inner_6
+                          Popup.Details(inner_7) ->
+                            mut d = inner_7
+                            matched_2 = true
+                            mut (rows, total, _, _) = g.dsize
+                            d.scroll[d.tab] = app_ui.thumb_pos t.height len rows total (((trunc_i32 y) - (trunc_i32 t.y)) - (trunc_i32 grab))
+                            app.popup = Some (Popup.Details d)
                           _ -> ()
-                  _ -> ()
+                      _ -> ()
               _ -> ()
-          if not _mf111
-            match _m110
-              Some(_vp123) ->
-                match _vp123
-                  Drag.DetailsH(grab) ->
-                    _mf111 = true
-                    _ifl124 = (g.dhbar, app.popup)
-                    mut _ifm125 = false
-                    if not _ifm125
-                      if (_ifl124.0.is_some)
-                        mut t = ((_ifl124.0.unwrap)).0
-                        mut len = ((_ifl124.0.unwrap)).2
-                        match _ifl124.1
-                          Some(_np126) ->
-                            match _np126
-                              Popup.Details(_np127) ->
-                                mut d = _np127
-                                _ifm125 = true
-                                mut (_, _, cols, widest) = g.dsize
-                                d.hscroll[d.tab] = app_ui.thumb_pos t.width len cols widest (((trunc_i32 x) - (trunc_i32 t.x)) - (trunc_i32 grab))
-                                app.popup = Some (Popup.Details d)
-                              _ -> ()
+          _ -> ()
+      if not matched
+        match scrutinee_2
+          Some(inner_8) ->
+            match inner_8
+              Drag.DetailsH(grab) ->
+                matched = true
+                target_2 = (g.dhbar, app.popup)
+                mut matched_3 = false
+                if not matched_3
+                  if (target_2.0.is_some)
+                    mut t = ((target_2.0.unwrap)).0
+                    mut len = ((target_2.0.unwrap)).2
+                    match target_2.1
+                      Some(inner_9) ->
+                        match inner_9
+                          Popup.Details(inner_10) ->
+                            mut d = inner_10
+                            matched_3 = true
+                            mut (_, _, cols, widest) = g.dsize
+                            d.hscroll[d.tab] = app_ui.thumb_pos t.width len cols widest (((trunc_i32 x) - (trunc_i32 t.x)) - (trunc_i32 grab))
+                            app.popup = Some (Popup.Details d)
                           _ -> ()
-                  _ -> ()
+                      _ -> ()
               _ -> ()
-          if not _mf111
-            match _m110
-              Some(_vp128) ->
-                match _vp128
-                  Drag.Resize(key, start, w0) ->
-                    _mf111 = true
-                    _cl129 = ((trunc_i64 w0) + (trunc_i64 x)) - (trunc_i64 start)
-                    mut w = trunc_i64 (if (_cl129 < 2) == true then 2 else (if (_cl129 > 80) == true then 80 else _cl129))
-                    mut key = key
-                    app.set_column_width key w
-                  _ -> ()
+          _ -> ()
+      if not matched
+        match scrutinee_2
+          Some(inner_11) ->
+            match inner_11
+              Drag.Resize(key, start, w0) ->
+                matched = true
+                clamped_in = ((trunc_i64 w0) + (trunc_i64 x)) - (trunc_i64 start)
+                mut w = trunc_i64 (if (clamped_in < 2) == true then 2 else (if (clamped_in > 80) == true then 80 else clamped_in))
+                mut key = key
+                app.set_column_width key w
               _ -> ()
-          if not _mf111
-            if (_m110.is_none)
-              _mf111 = true
-              ()
-      _ -> ()
-  if not _mf108
-    match _m107
-      MouseEventKind.Up(_vp130) ->
-        if (_vp130 == MouseButton.Left)
-          _mf108 = true
-          _ifl131 = app.drag.take
-          mut _ifm132 = false
-          if not _ifm132
-            match _ifl131
-              Some(_vp133) ->
-                match _vp133
-                  Drag.Column(key, mx) ->
-                    _ifm132 = true
-                    mut start = (app.last_click.map (fn (_cp0) = _cp0.1)) ?? mx
-                    _abs134 = (trunc_i32 mx) - (trunc_i32 start)
-                    if (if (_abs134 < 0) == true then -_abs134 else _abs134) <= 1
-                      app.sort_by key
-                    else
-                      mut cx = mx + (trunc_u16 app.hscroll)
-                      mut before = ((g.cols.find (fn (_cp0) = cx < ((_cp0.1 + (_cp0.2 / 2)) + 1))).map (fn (_cp0) = _cp0.0)) ?? ""
-                      app.move_column key before
-                  _ -> ()
+          _ -> ()
+      if not matched
+        if (scrutinee_2.is_none)
+          matched = true
+          ()
+    MouseEventKind.Up(MouseButton.Left) ->
+      if let Some(Drag.Column(key, mx)) = app.drag.take
+        mut start = (app.last_click.map (fn (pair) = pair.1)) ?? mx
+        abs_val = (trunc_i32 mx) - (trunc_i32 start)
+        if (if (abs_val < 0) == true then -abs_val else abs_val) <= 1
+          app.sort_by key
+        else
+          mut cx = mx + (trunc_u16 app.hscroll)
+          mut before = ((g.cols.find (fn (pair) = cx < ((pair.1 + (pair.2 / 2)) + 1))).map (fn (pair) = pair.0)) ?? ""
+          app.move_column key before
+      else
+        app.drag = None
+    MouseEventKind.Down(btn) ->
+      mut now = os_monotonic_ms ()
+      mut double = (btn == MouseButton.Left) and (app.last_click.is_some_and (fn (pair) = (((now - pair.0) < 400) and (pair.1 == x)) and (pair.2 == y)))
+      if btn == MouseButton.Left
+        app.last_click = Some (now, x, y)
+      mut match_result: Option[bool] = Some false
+      mut matched_4 = false
+      if not matched_4
+        if ((hit.is_some) and ((hit.unwrap) == Hit.Popup))
+          matched_4 = true
+          match_result = Some (true)
+      if not matched_4
+        match hit
+          Some(inner_12) ->
+            match inner_12
+              Hit.Menu ->
+                matched_4 = true
+                match_result = Some (true)
               _ -> ()
-          if not _ifm132
-            app.drag = None
-      _ -> ()
-  if not _mf108
-    match _m107
-      MouseEventKind.Down(btn) ->
-        _mf108 = true
-        mut now = os_monotonic_ms ()
-        mut double = (btn == MouseButton.Left) and (app.last_click.is_some_and (fn (_cp0) = (((now - _cp0.0) < 400) and (_cp0.1 == x)) and (_cp0.2 == y)))
-        if btn == MouseButton.Left
-          app.last_click = Some (now, x, y)
-        mut _mr135: Option[bool] = Some false
-        mut _mm136 = false
-        if not _mm136
-          if ((hit.is_some) and ((hit.unwrap) == Hit.Popup))
-            _mm136 = true
-            _mr135 = Some (true)
-        if not _mm136
-          match hit
-            Some(_vp137) ->
-              match _vp137
-                Hit.Menu ->
-                  _mm136 = true
-                  _mr135 = Some (true)
-                _ -> ()
-            _ -> ()
-        if not _mm136
-          match hit
-            Some(_vp138) ->
-              match _vp138
-                Hit.DetailsTab(_) ->
-                  _mm136 = true
-                  _mr135 = Some (true)
-                _ -> ()
-            _ -> ()
-        if not _mm136
-          if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsRoot))
-            _mm136 = true
-            _mr135 = Some (true)
-        if not _mm136
-          if ((hit.is_some) and ((hit.unwrap) == Hit.EnvFilter))
-            _mm136 = true
-            _mr135 = Some (true)
-        if not _mm136
-          if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsV))
-            _mm136 = true
-            _mr135 = Some (true)
-        if not _mm136
-          if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsH))
-            _mm136 = true
-            _mr135 = Some (true)
-        mut in_popup = _mr135 ?? false
-        if app.popup.is_some and (not in_popup)
-          app.popup = None
-          return ()
-        if (btn == MouseButton.Left) and (not ((hit.is_some) and ((hit.unwrap) == Hit.Filter)))
-          app.editing_filter = false
-        match btn
-          MouseButton.Left ->
-            left app g hit x y double ctrl shift
-          MouseButton.Right ->
-            right app g hit x y
-          _ ->
-            ()
-      _ -> ()
-  if not _mf108
-    if (_m107 == MouseEventKind.ScrollDown)
-      _mf108 = true
+          _ -> ()
+      if not matched_4
+        match hit
+          Some(inner_13) ->
+            match inner_13
+              Hit.DetailsTab(_) ->
+                matched_4 = true
+                match_result = Some (true)
+              _ -> ()
+          _ -> ()
+      if not matched_4
+        if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsRoot))
+          matched_4 = true
+          match_result = Some (true)
+      if not matched_4
+        if ((hit.is_some) and ((hit.unwrap) == Hit.EnvFilter))
+          matched_4 = true
+          match_result = Some (true)
+      if not matched_4
+        if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsV))
+          matched_4 = true
+          match_result = Some (true)
+      if not matched_4
+        if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsH))
+          matched_4 = true
+          match_result = Some (true)
+      mut in_popup = match_result ?? false
+      if app.popup.is_some and (not in_popup)
+        app.popup = None
+        return ()
+      if (btn == MouseButton.Left) and (not ((hit.is_some) and ((hit.unwrap) == Hit.Filter)))
+        app.editing_filter = false
+      match btn
+        MouseButton.Left ->
+          left app g hit x y double ctrl shift
+        MouseButton.Right ->
+          right app g hit x y
+        _ ->
+          ()
+    MouseEventKind.ScrollDown ->
       mut d: i64 = if (m.kind == MouseEventKind.ScrollDown) == true then 1 else -1
-      _m139 = app.popup
-      mut _mf140 = false
-      if not _mf140
-        match _m139
-          Some(_vp141) ->
-            match _vp141
-              Popup.Details(dd) ->
-                mut dd = dd
-                _mf140 = true
-                mut sideways = ((shift or ctrl) or (m.modifiers.contains KeyModifiers.ALT)) or ((hit.is_some) and ((hit.unwrap) == Hit.DetailsH))
-                mut s = if (sideways) == true then dd.hscroll[dd.tab] else dd.scroll[dd.tab]
-                _mx142 = (trunc_i64 s) + (d * (if (sideways) == true then 10 else 3))
-                _mx143 = 0
-                s = trunc_i64 (if (_mx142 > _mx143) == true then _mx142 else _mx143)
-                if sideways
-                  dd.hscroll[dd.tab] = s
-                else
-                  dd.scroll[dd.tab] = s
-                app.popup = Some (Popup.Details dd)
-              _ -> ()
-          _ -> ()
-      if not _mf140
-        match _m139
-          Some(_vp144) ->
-            match _vp144
-              Popup.Help(_np145) ->
-                mut s = _np145
-                _mf140 = true
-                _mx146 = (trunc_i64 s) + d
-                _mx147 = 0
-                s = trunc_i64 (if (_mx146 > _mx147) == true then _mx146 else _mx147)
-                app.popup = Some (Popup.Help s)
-              _ -> ()
-          _ -> ()
-      if not _mf140
-        match _m139
-          Some(_vp148) ->
-            match _vp148
-              Popup.Menus(stack) ->
-                mut stack = stack
-                _mf140 = true
-                if not stack.is_empty
-                  idx = stack.length - 1
-                  mut last_m = stack[idx]
-                  last_m.step (trunc_i32 d)
-                  stack[idx] = last_m
-                  app.popup = Some (Popup.Menus stack)
-              _ -> ()
-          _ -> ()
-      if not _mf140
-        if (_m139.is_none)
-          _mf140 = true
+      match app.popup
+        Some(Popup.Details(mut dd)) ->
+          mut sideways = ((shift or ctrl) or (m.modifiers.contains KeyModifiers.ALT)) or ((hit.is_some) and ((hit.unwrap) == Hit.DetailsH))
+          mut s = if (sideways) == true then dd.hscroll[dd.tab] else dd.scroll[dd.tab]
+          max_val = (trunc_i64 s) + (d * (if (sideways) == true then 10 else 3))
+          max_val_2 = 0
+          s = trunc_i64 (if (max_val > max_val_2) == true then max_val else max_val_2)
+          if sideways
+            dd.hscroll[dd.tab] = s
+          else
+            dd.scroll[dd.tab] = s
+          app.popup = Some (Popup.Details dd)
+        Some(Popup.Help(mut s)) ->
+          max_val_3 = (trunc_i64 s) + d
+          max_val_4 = 0
+          s = trunc_i64 (if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4)
+          app.popup = Some (Popup.Help s)
+        Some(Popup.Menus(mut stack)) ->
+          if not stack.is_empty
+            idx = stack.length - 1
+            mut last_m = stack[idx]
+            last_m.step (trunc_i32 d)
+            stack[idx] = last_m
+            app.popup = Some (Popup.Menus stack)
+        None ->
           mut sideways = (shift or ctrl) or (m.modifiers.contains KeyModifiers.ALT)
           if sideways or ((hit.is_some) and ((hit.unwrap) == Hit.HBar))
             app.hscroll_by (d * 10)
           else
             app.scroll (d * 6)
-  if not _mf108
-    if (_m107 == MouseEventKind.ScrollUp)
-      _mf108 = true
+        _ -> ()
+    MouseEventKind.ScrollUp ->
       mut d: i64 = if (m.kind == MouseEventKind.ScrollDown) == true then 1 else -1
-      _m149 = app.popup
-      mut _mf150 = false
-      if not _mf150
-        match _m149
-          Some(_vp151) ->
-            match _vp151
-              Popup.Details(dd) ->
-                mut dd = dd
-                _mf150 = true
-                mut sideways = ((shift or ctrl) or (m.modifiers.contains KeyModifiers.ALT)) or ((hit.is_some) and ((hit.unwrap) == Hit.DetailsH))
-                mut s = if (sideways) == true then dd.hscroll[dd.tab] else dd.scroll[dd.tab]
-                _mx152 = (trunc_i64 s) + (d * (if (sideways) == true then 10 else 3))
-                _mx153 = 0
-                s = trunc_i64 (if (_mx152 > _mx153) == true then _mx152 else _mx153)
-                if sideways
-                  dd.hscroll[dd.tab] = s
-                else
-                  dd.scroll[dd.tab] = s
-                app.popup = Some (Popup.Details dd)
-              _ -> ()
-          _ -> ()
-      if not _mf150
-        match _m149
-          Some(_vp154) ->
-            match _vp154
-              Popup.Help(_np155) ->
-                mut s = _np155
-                _mf150 = true
-                _mx156 = (trunc_i64 s) + d
-                _mx157 = 0
-                s = trunc_i64 (if (_mx156 > _mx157) == true then _mx156 else _mx157)
-                app.popup = Some (Popup.Help s)
-              _ -> ()
-          _ -> ()
-      if not _mf150
-        match _m149
-          Some(_vp158) ->
-            match _vp158
-              Popup.Menus(stack) ->
-                mut stack = stack
-                _mf150 = true
-                if not stack.is_empty
-                  idx = stack.length - 1
-                  mut last_m = stack[idx]
-                  last_m.step (trunc_i32 d)
-                  stack[idx] = last_m
-                  app.popup = Some (Popup.Menus stack)
-              _ -> ()
-          _ -> ()
-      if not _mf150
-        if (_m149.is_none)
-          _mf150 = true
+      match app.popup
+        Some(Popup.Details(mut dd)) ->
+          mut sideways = ((shift or ctrl) or (m.modifiers.contains KeyModifiers.ALT)) or ((hit.is_some) and ((hit.unwrap) == Hit.DetailsH))
+          mut s = if (sideways) == true then dd.hscroll[dd.tab] else dd.scroll[dd.tab]
+          max_val_5 = (trunc_i64 s) + (d * (if (sideways) == true then 10 else 3))
+          max_val_6 = 0
+          s = trunc_i64 (if (max_val_5 > max_val_6) == true then max_val_5 else max_val_6)
+          if sideways
+            dd.hscroll[dd.tab] = s
+          else
+            dd.scroll[dd.tab] = s
+          app.popup = Some (Popup.Details dd)
+        Some(Popup.Help(mut s)) ->
+          max_val_7 = (trunc_i64 s) + d
+          max_val_8 = 0
+          s = trunc_i64 (if (max_val_7 > max_val_8) == true then max_val_7 else max_val_8)
+          app.popup = Some (Popup.Help s)
+        Some(Popup.Menus(mut stack)) ->
+          if not stack.is_empty
+            idx = stack.length - 1
+            mut last_m = stack[idx]
+            last_m.step (trunc_i32 d)
+            stack[idx] = last_m
+            app.popup = Some (Popup.Menus stack)
+        None ->
           mut sideways = (shift or ctrl) or (m.modifiers.contains KeyModifiers.ALT)
           if sideways or ((hit.is_some) and ((hit.unwrap) == Hit.HBar))
             app.hscroll_by (d * 10)
           else
             app.scroll (d * 6)
-  if not _mf108
-    if (_m107 == MouseEventKind.ScrollLeft)
-      _mf108 = true
-      app.hscroll_by -10
-  if not _mf108
-    if (_m107 == MouseEventKind.ScrollRight)
-      _mf108 = true
-      app.hscroll_by 10
-  if not _mf108
-    _mf108 = true
-    ()
-
+        _ -> ()
+    MouseEventKind.ScrollLeft -> app.hscroll_by -10
+    MouseEventKind.ScrollRight -> app.hscroll_by 10
+    _ -> ()
 def left inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 double:bool ctrl:bool shift:bool -> ()
-  mut _mf159 = false
-  if not _mf159
-    match hit
-      Some(_vp160) ->
-        match _vp160
-          Hit.Menu(level, i) ->
-            _mf159 = true
-            activate app level i
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    match hit
-      Some(_vp161) ->
-        match _vp161
-          Hit.Act(a) ->
-            _mf159 = true
-            app.run a
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    if ((hit.is_some) and ((hit.unwrap) == Hit.Filter))
-      _mf159 = true
-      app.editing_filter = true
-  if not _mf159
-    match hit
-      Some(_vp162) ->
-        match _vp162
-          Hit.Footer(a) ->
-            _mf159 = true
-            mut act = footer_act a app.view
-            app.run act
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    match hit
-      Some(_vp163) ->
-        match _vp163
-          Hit.Header(k) ->
-            _mf159 = true
-            app.drag = Some (Drag.Column k x)
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    if ((hit.is_some) and ((hit.unwrap) == Hit.VBar))
-      _mf159 = true
-      _ifl164 = g.vbar
-      if (_ifl164.is_some)
-        mut t = ((_ifl164.unwrap)).0
-        mut start = ((_ifl164.unwrap)).1
-        mut len = ((_ifl164.unwrap)).2
+  match hit
+    Some(Hit.Menu(level, i)) -> activate app level i
+    Some(Hit.Act(a)) -> app.run a
+    Some(Hit.Filter) -> app.editing_filter = true
+    Some(Hit.Footer(a)) ->
+      mut act = footer_act a app.view
+      app.run act
+    Some(Hit.Header(k)) -> app.drag = Some (Drag.Column k x)
+    Some(Hit.VBar) ->
+      if let Some((mut t, mut start, mut len)) = g.vbar
         mut at = y - t.y
         if (at >= start) and (at < (start + len))
           app.drag = Some (Drag.VBar (at - start))
@@ -1259,14 +690,8 @@ def left inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 double:bool ctrl:b
           app.scroll (-(trunc_i64 app.page))
         else
           app.scroll (trunc_i64 app.page)
-  if not _mf159
-    if ((hit.is_some) and ((hit.unwrap) == Hit.HBar))
-      _mf159 = true
-      _ifl165 = g.hbar
-      if (_ifl165.is_some)
-        mut t = ((_ifl165.unwrap)).0
-        mut start = ((_ifl165.unwrap)).1
-        mut len = ((_ifl165.unwrap)).2
+    Some(Hit.HBar) ->
+      if let Some((mut t, mut start, mut len)) = g.hbar
         mut at = x - t.x
         if (at >= start) and (at < (start + len))
           app.drag = Some (Drag.HBar (at - start))
@@ -1274,216 +699,106 @@ def left inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 double:bool ctrl:b
           app.hscroll_by (-(trunc_i64 t.width))
         else
           app.hscroll_by (trunc_i64 t.width)
-  if not _mf159
-    match hit
-      Some(_vp166) ->
-        match _vp166
-          Hit.Gap(k) ->
-            _mf159 = true
-            if (double and true)
-              app.fit_all_columns
-            else
-              mut w = ((g.cols.find (fn (_cp0) = _cp0.0 == k)).map (fn (_cp0) = trunc_i64 _cp0.2)) ?? 8
-              app.drag = Some (Drag.Resize k x w)
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    match hit
-      Some(_vp167) ->
-        match _vp167
-          Hit.Expander(i) ->
-            _mf159 = true
-            app.select i
-            if let Some(_ifb168) = app.rows.get i
-              mut r = _ifb168
-              _ts169 = r["key"].as_str ?? ""
-              mut key = "$_ts169"
-              if (shift and true)
-                mut expanded = r["expanded"].as_bool ?? true
-                app.engine.set_subtree_expanded key (not expanded)
-              else
-                app.engine.toggle key
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    match hit
-      Some(_vp170) ->
-        match _vp170
-          Hit.Row(i) ->
-            _mf159 = true
-            app.select i
-            if (ctrl and true)
-              mut p = app.cur_pid
-              app.toggle_tag p
-            elif (double and true)
-              mut r = app.rows[i]
-              if (r["group"].as_bool == (Some true)) and (r["hasChildren"].as_bool == (Some true))
-                app.toggle_current
-              else
-                mut p = app.cur_pid
-                app.toggle_focus p
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    match hit
-      Some(_vp171) ->
-        match _vp171
-          Hit.Command(i) ->
-            _mf159 = true
-            app.select i
-            if (ctrl and true)
-              mut p = app.cur_pid
-              app.toggle_tag p
-            elif (double and true)
-              mut r = app.rows[i]
-              if (r["group"].as_bool == (Some true)) and (r["hasChildren"].as_bool == (Some true))
-                app.toggle_current
-              else
-                mut p = app.cur_pid
-                app.toggle_focus p
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    match hit
-      Some(_vp172) ->
-        match _vp172
-          Hit.Cell(i, _) ->
-            _mf159 = true
-            app.select i
-            if (ctrl and true)
-              mut p = app.cur_pid
-              app.toggle_tag p
-            elif (double and true)
-              mut r = app.rows[i]
-              if (r["group"].as_bool == (Some true)) and (r["hasChildren"].as_bool == (Some true))
-                app.toggle_current
-              else
-                mut p = app.cur_pid
-                app.toggle_focus p
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    match hit
-      Some(_vp173) ->
-        match _vp173
-          Hit.Total(i) ->
-            _mf159 = true
-            app.select i
-            if (ctrl and true)
-              mut p = app.cur_pid
-              app.toggle_tag p
-            elif (double and true)
-              mut r = app.rows[i]
-              if (r["group"].as_bool == (Some true)) and (r["hasChildren"].as_bool == (Some true))
-                app.toggle_current
-              else
-                mut p = app.cur_pid
-                app.toggle_focus p
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    match hit
-      Some(_vp174) ->
-        match _vp174
-          Hit.DetailsTab(i) ->
-            _mf159 = true
-            _ifl175 = app.popup
-            mut _ifm176 = false
-            if not _ifm176
-              match _ifl175
-                Some(_vp177) ->
-                  match _vp177
-                    Popup.Details(_np178) ->
-                      mut d = _np178
-                      _ifm176 = true
-                      d.tab = i
-                      app.popup = Some (Popup.Details d)
-                    _ -> ()
-                _ -> ()
-          _ -> ()
-      _ -> ()
-  if not _mf159
-    if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsRoot))
-      _mf159 = true
-      app.inspect_as_root
-  if not _mf159
-    if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsV))
-      _mf159 = true
-      _ifl179 = (g.dvbar, app.popup)
-      mut _ifm180 = false
-      if not _ifm180
-        if (_ifl179.0.is_some)
-          mut t = ((_ifl179.0.unwrap)).0
-          mut start = ((_ifl179.0.unwrap)).1
-          mut len = ((_ifl179.0.unwrap)).2
-          match _ifl179.1
-            Some(_np181) ->
-              match _np181
-                Popup.Details(_np182) ->
-                  mut d = _np182
-                  _ifm180 = true
-                  mut at = y - t.y
-                  mut page = g.dsize.0
-                  if (at >= start) and (at < (start + len))
-                    app.drag = Some (Drag.DetailsV (at - start))
-                  elif at < start
-                    _ss183 = d.scroll[d.tab]
-                    d.scroll[d.tab] = if (_ss183 > page) == true then (_ss183 - page) else 0
-                    app.popup = Some (Popup.Details d)
-                  else
-                    d.scroll[d.tab] += page
-                    app.popup = Some (Popup.Details d)
-                _ -> ()
-            _ -> ()
-  if not _mf159
-    if ((hit.is_some) and ((hit.unwrap) == Hit.DetailsH))
-      _mf159 = true
-      _ifl184 = (g.dhbar, app.popup)
-      mut _ifm185 = false
-      if not _ifm185
-        if (_ifl184.0.is_some)
-          mut t = ((_ifl184.0.unwrap)).0
-          mut start = ((_ifl184.0.unwrap)).1
-          mut len = ((_ifl184.0.unwrap)).2
-          match _ifl184.1
-            Some(_np186) ->
-              match _np186
-                Popup.Details(_np187) ->
-                  mut d = _np187
-                  _ifm185 = true
-                  mut at = x - t.x
-                  mut page = g.dsize.2
-                  if (at >= start) and (at < (start + len))
-                    app.drag = Some (Drag.DetailsH (at - start))
-                  elif at < start
-                    _ss188 = d.hscroll[d.tab]
-                    d.hscroll[d.tab] = if (_ss188 > page) == true then (_ss188 - page) else 0
-                    app.popup = Some (Popup.Details d)
-                  else
-                    d.hscroll[d.tab] += page
-                    app.popup = Some (Popup.Details d)
-                _ -> ()
-            _ -> ()
-  if not _mf159
-    if ((hit.is_some) and ((hit.unwrap) == Hit.EnvFilter))
-      _mf159 = true
-      _ifl189 = app.popup
-      mut _ifm190 = false
-      if not _ifm190
-        match _ifl189
-          Some(_vp191) ->
-            match _vp191
-              Popup.Details(_np192) ->
-                mut d = _np192
-                _ifm190 = true
-                d.editing_filter = true
-                app.popup = Some (Popup.Details d)
-              _ -> ()
-          _ -> ()
-  if not _mf159
-    _mf159 = true
-    ()
-
+    Some(Hit.Gap(k)) ->
+      if (double and true)
+        app.fit_all_columns
+      else
+        mut w = ((g.cols.find (fn (pair) = pair.0 == k)).map (fn (pair) = trunc_i64 pair.2)) ?? 8
+        app.drag = Some (Drag.Resize k x w)
+    Some(Hit.Expander(i)) ->
+      app.select i
+      if let Some(mut r) = app.rows.get i
+        ts_val = r["key"].as_str ?? ""
+        mut key = "$ts_val"
+        if (shift and true)
+          mut expanded = r["expanded"].as_bool ?? true
+          app.engine.set_subtree_expanded key (not expanded)
+        else
+          app.engine.toggle key
+    Some(Hit.Row(i)) ->
+      app.select i
+      if (ctrl and true)
+        mut p = app.cur_pid
+        app.toggle_tag p
+      elif (double and true)
+        mut r = app.rows[i]
+        if (r["group"].as_bool == (Some true)) and (r["hasChildren"].as_bool == (Some true))
+          app.toggle_current
+        else
+          mut p = app.cur_pid
+          app.toggle_focus p
+    Some(Hit.Command(i)) ->
+      app.select i
+      if (ctrl and true)
+        mut p = app.cur_pid
+        app.toggle_tag p
+      elif (double and true)
+        mut r = app.rows[i]
+        if (r["group"].as_bool == (Some true)) and (r["hasChildren"].as_bool == (Some true))
+          app.toggle_current
+        else
+          mut p = app.cur_pid
+          app.toggle_focus p
+    Some(Hit.Cell(i, _)) ->
+      app.select i
+      if (ctrl and true)
+        mut p = app.cur_pid
+        app.toggle_tag p
+      elif (double and true)
+        mut r = app.rows[i]
+        if (r["group"].as_bool == (Some true)) and (r["hasChildren"].as_bool == (Some true))
+          app.toggle_current
+        else
+          mut p = app.cur_pid
+          app.toggle_focus p
+    Some(Hit.Total(i)) ->
+      app.select i
+      if (ctrl and true)
+        mut p = app.cur_pid
+        app.toggle_tag p
+      elif (double and true)
+        mut r = app.rows[i]
+        if (r["group"].as_bool == (Some true)) and (r["hasChildren"].as_bool == (Some true))
+          app.toggle_current
+        else
+          mut p = app.cur_pid
+          app.toggle_focus p
+    Some(Hit.DetailsTab(i)) ->
+      if let Some(Popup.Details(mut d)) = app.popup
+        d.tab = i
+        app.popup = Some (Popup.Details d)
+    Some(Hit.DetailsRoot) -> app.inspect_as_root
+    Some(Hit.DetailsV) ->
+      if let (Some((mut t, mut start, mut len)), Some(Popup.Details(mut d))) = (g.dvbar, app.popup)
+        mut at = y - t.y
+        mut page = g.dsize.0
+        if (at >= start) and (at < (start + len))
+          app.drag = Some (Drag.DetailsV (at - start))
+        elif at < start
+          lhs_val = d.scroll[d.tab]
+          d.scroll[d.tab] = if (lhs_val > page) == true then (lhs_val - page) else 0
+          app.popup = Some (Popup.Details d)
+        else
+          d.scroll[d.tab] += page
+          app.popup = Some (Popup.Details d)
+    Some(Hit.DetailsH) ->
+      if let (Some((mut t, mut start, mut len)), Some(Popup.Details(mut d))) = (g.dhbar, app.popup)
+        mut at = x - t.x
+        mut page = g.dsize.2
+        if (at >= start) and (at < (start + len))
+          app.drag = Some (Drag.DetailsH (at - start))
+        elif at < start
+          lhs_val_2 = d.hscroll[d.tab]
+          d.hscroll[d.tab] = if (lhs_val_2 > page) == true then (lhs_val_2 - page) else 0
+          app.popup = Some (Popup.Details d)
+        else
+          d.hscroll[d.tab] += page
+          app.popup = Some (Popup.Details d)
+    Some(Hit.EnvFilter) ->
+      if let Some(Popup.Details(mut d)) = app.popup
+        d.editing_filter = true
+        app.popup = Some (Popup.Details d)
+    _ -> ()
 def right inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 -> ()
   mut gpu: Option[(ratatui.Rect, Hit)] = None
   for _hp_g in g.hits.rev
@@ -1494,120 +809,51 @@ def right inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 -> ()
           gpu = Some _hp_g
           break
         _ -> ()
-  _ifl197 = gpu
-  mut _ifm198 = false
-  if not _ifm198
-    match _ifl197
-      Some(_vp199) ->
-        match _vp199.1
+  target = gpu
+  mut matched = false
+  if not matched
+    match target
+      Some(inner) ->
+        match inner.1
           Hit.GpuCard(p) ->
-            _ifm198 = true
-            if let Some(_ifb200) = app.gpus.find (fn (e) = e.pdev == p)
-              mut e = _ifb200
+            matched = true
+            if let Some(mut e) = app.gpus.find (fn (e) = e.pdev == p)
               mut items = app.gpu_menu e
               app.open_menu items x (y + 1)
             return ()
           _ -> ()
       _ -> ()
-  mut _mf201 = false
-  if not _mf201
-    match hit
-      Some(_vp202) ->
-        match _vp202
-          Hit.Row(i) ->
-            _mf201 = true
-            app.select i
-            mut items = app.signal_menu
-            app.open_menu items x y
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    match hit
-      Some(_vp203) ->
-        match _vp203
-          Hit.Command(i) ->
-            _mf201 = true
-            app.select i
-            mut items = app.signal_menu
-            app.open_menu items x y
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    match hit
-      Some(_vp204) ->
-        match _vp204
-          Hit.Cell(i, _) ->
-            _mf201 = true
-            app.select i
-            mut items = app.signal_menu
-            app.open_menu items x y
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    match hit
-      Some(_vp205) ->
-        match _vp205
-          Hit.Total(i) ->
-            _mf201 = true
-            app.select i
-            mut items = app.signal_menu
-            app.open_menu items x y
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    match hit
-      Some(_vp206) ->
-        match _vp206
-          Hit.Expander(i) ->
-            _mf201 = true
-            app.select i
-            mut items = app.signal_menu
-            app.open_menu items x y
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    match hit
-      Some(_vp207) ->
-        match _vp207
-          Hit.Header(_) ->
-            _mf201 = true
-            mut items = app.column_menu
-            app.open_menu items x (y + 1)
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    match hit
-      Some(_vp208) ->
-        match _vp208
-          Hit.Gap(_) ->
-            _mf201 = true
-            mut items = app.column_menu
-            app.open_menu items x (y + 1)
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    match hit
-      Some(_vp209) ->
-        match _vp209
-          Hit.Act(_np210) ->
-            if (_np210 == Act.ColumnMenu)
-              _mf201 = true
-              mut items = app.column_menu
-              app.open_menu items x (y + 1)
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    match hit
-      Some(_vp211) ->
-        match _vp211
-          Hit.Act(_np212) ->
-            if (_np212 == Act.ToggleResources)
-              _mf201 = true
-              mut items = app.resources_menu
-              app.open_menu items x (y + 1)
-          _ -> ()
-      _ -> ()
-  if not _mf201
-    _mf201 = true
-    ()
-
+  match hit
+    Some(Hit.Row(i)) ->
+      app.select i
+      mut items = app.signal_menu
+      app.open_menu items x y
+    Some(Hit.Command(i)) ->
+      app.select i
+      mut items = app.signal_menu
+      app.open_menu items x y
+    Some(Hit.Cell(i, _)) ->
+      app.select i
+      mut items = app.signal_menu
+      app.open_menu items x y
+    Some(Hit.Total(i)) ->
+      app.select i
+      mut items = app.signal_menu
+      app.open_menu items x y
+    Some(Hit.Expander(i)) ->
+      app.select i
+      mut items = app.signal_menu
+      app.open_menu items x y
+    Some(Hit.Header(_)) ->
+      mut items = app.column_menu
+      app.open_menu items x (y + 1)
+    Some(Hit.Gap(_)) ->
+      mut items = app.column_menu
+      app.open_menu items x (y + 1)
+    Some(Hit.Act(Act.ColumnMenu)) ->
+      mut items = app.column_menu
+      app.open_menu items x (y + 1)
+    Some(Hit.Act(Act.ToggleResources)) ->
+      mut items = app.resources_menu
+      app.open_menu items x (y + 1)
+    _ -> ()

@@ -66,44 +66,39 @@ pub enum Item
 impl Item
   pub def label self -> String
     match self
-      Item.Title(t) ->
-        mut t = t
+      Item.Title(mut t) ->
         t
-      Item.Act(t, _) ->
-        mut t = t
+      Item.Act(mut t, _) ->
         t
-      Item.Sub(t, _) ->
-        mut t = t
+      Item.Sub(mut t, _) ->
         t
-      Item.Check(t, on, _) ->
-        mut t = t
-        mut on = on
-        _fmt0 = if (on) == true then "☑" else "☐"
-        "$_fmt0 $t"
+      Item.Check(mut t, mut on, _) ->
+        formatted = if (on) == true then "☑" else "☐"
+        "$formatted $t"
       Item.Sep ->
         ""
 
   pub def selectable self -> bool
-    mut _mr1: Option[bool] = Some false
-    mut _mm2 = false
-    if not _mm2
+    mut match_result: Option[bool] = Some false
+    mut matched = false
+    if not matched
       match self
         Item.Title(_) ->
-          _mm2 = true
-          _mr1 = Some (true)
+          matched = true
+          match_result = Some (true)
         _ -> ()
-    if not _mm2
+    if not matched
       if (self == Item.Sep)
-        _mm2 = true
-        _mr1 = Some (true)
-    if not _mm2
+        matched = true
+        match_result = Some (true)
+    if not matched
       match self
-        Item.Act(_, _vp3) ->
-          if (_vp3 == Act.Nothing)
-            _mm2 = true
-            _mr1 = Some (true)
+        Item.Act(_, inner) ->
+          if (inner == Act.Nothing)
+            matched = true
+            match_result = Some (true)
         _ -> ()
-    not (_mr1 ?? false)
+    not (match_result ?? false)
 
 
 @derive(Debug)
@@ -297,7 +292,7 @@ impl App
     mut dirty = self.dirty
     mut o = self.opts
     mut cur = self.cur_key
-    _call17 = settings.update fn (s)
+    settings.update fn (s)
       for k in dirty
         match k
           "view" ->
@@ -344,7 +339,6 @@ impl App
           _ ->
             ()
       ()
-    _call17
 
   def mark inout self k:String -> ()
     self.dirty.insert k
@@ -368,54 +362,33 @@ impl App
     mut six = 6 * 1000
     if (((os_monotonic_ms ()) - at) >= six) and (self.status_hovered.is_none_or (fn (h) = ((os_monotonic_ms ()) - h) >= six))
       return None
-    _ifl18 = (self.status_rect, self.mouse)
-    if ((_ifl18.0.is_some) and (_ifl18.1.is_some))
-      mut x = ((_ifl18.0.unwrap)).0
-      mut y = ((_ifl18.0.unwrap)).1
-      mut w = ((_ifl18.0.unwrap)).2
-      mut mx = ((_ifl18.1.unwrap)).0
-      mut my = ((_ifl18.1.unwrap)).1
+    if let (Some((mut x, mut y, mut w)), Some((mut mx, mut my))) = (self.status_rect, self.mouse)
       if ((my == y) and (mx >= x)) and (mx < (x + w))
         self.status_hovered = Some (os_monotonic_ms ())
     Some t
 
   pub def on_msg inout self m:Msg -> ()
     match m
-      Msg.Update(v) ->
-        mut v = v
+      Msg.Update(mut v) ->
         self.apply v
-      Msg.Inspected(v) ->
-        mut v = v
-        _ifl19 = self.popup
-        mut _ifm20 = false
-        if not _ifm20
-          match _ifl19
-            Some(_vp21) ->
-              match _vp21
-                Popup.Details(_np22) ->
-                  mut d = _np22
-                  _ifm20 = true
-                  if v["pid"].as_i64 == (Some (trunc_i64 d.pid))
-                    d.waiting_root = false
-                    if let Some(_ifb23) = v["error"].as_str
-                      mut e = _ifb23
-                      self.status = Some ("$e", os_monotonic_ms ())
-                    else
-                      if d.info["environ"].is_null
-                        d.info["environ"] = v["environ"]
-                      if d.info["files"].is_null
-                        d.info["files"] = v["files"]
-                    self.popup = Some (Popup.Details d)
-                _ -> ()
-            _ -> ()
-
+      Msg.Inspected(mut v) ->
+        if let Some(Popup.Details(mut d)) = self.popup
+          if v["pid"].as_i64 == (Some (trunc_i64 d.pid))
+            d.waiting_root = false
+            if let Some(mut e) = v["error"].as_str
+              self.status = Some ("$e", os_monotonic_ms ())
+            else
+              if d.info["environ"].is_null
+                d.info["environ"] = v["environ"]
+              if d.info["files"].is_null
+                d.info["files"] = v["files"]
+            self.popup = Some (Popup.Details d)
   def apply inout self v_in:json.Json -> ()
     mut v = v_in
     if v["rowsOnly"].as_bool != (Some true)
       self.hist.push v
       for n in v["notices"].as_array ?? []
-        if let Some(_ifb24) = n.as_str
-          mut t = _ifb24
+        if let Some(mut t) = n.as_str
           self.notify t
       self.root_on = v["root"].as_bool ?? false
       self.root_starting = v["rootStarting"].as_bool ?? false
@@ -424,11 +397,9 @@ impl App
         mut o = _row_obj
         rows = o.remove "rows"
       self.snap = v
-      if let Some(_ifb25) = rows
-        mut r = _ifb25
+      if let Some(mut r) = rows
         v["rows"] = r
-    if let Some(_ifb26) = v["collapsedCount"].as_u64
-      mut c = _ifb26
+    if let Some(mut c) = v["collapsedCount"].as_u64
       self.collapsed_count = trunc_i64 c
     if not v["rows"].is_null
       mut d = v["rows"]
@@ -440,15 +411,13 @@ impl App
     mut count = trunc_i64 (d["count"].as_u64 ?? 0)
     mut at_top = self.top == 0
     mut sel = self.keys.position (fn (k) = k == self.cur_key)
-    _ifv29 = do
+    mut anchor = do
       if (at_top and true)
         None
-      elif let Some(_ifb28) = sel.filter (fn (s) = (s >= self.top) and (s < (self.top + self.page)))
-        mut s = _ifb28
+      elif let Some(mut s) = sel.filter (fn (s) = (s >= self.top) and (s < (self.top + self.page)))
         Some (self.cur_key, s - self.top)
       else
         (self.keys.get self.top).map (fn (k) = (k, 0))
-    mut anchor = _ifv29
     for pair in d["changed"].as_array.flatten
       mut i = trunc_i64 (pair[0].as_u64 ?? 0)
       mut row = pair[1]
@@ -457,36 +426,28 @@ impl App
       else
         self.rows.push row
     self.rows.truncate count
-    _tmp31 = fn (r)
-      _ts30 = r["key"].as_str ?? ""
-      "$_ts30"
-    _call32 = self.rows.map fn (r)
-      _ts30 = r["key"].as_str ?? ""
-      "$_ts30"
-    self.keys = _call32
-    _ifl33 = anchor
-    if (_ifl33.is_some)
-      mut k = ((_ifl33.unwrap)).0
-      mut off = ((_ifl33.unwrap)).1
-      if let Some(_ifb34) = self.keys.position (fn (x) = x == k)
-        mut j = _ifb34
+    helper = fn (r)
+      ts_val = r["key"].as_str ?? ""
+      "$ts_val"
+    call_res = self.rows.map fn (r)
+      ts_val = r["key"].as_str ?? ""
+      "$ts_val"
+    self.keys = call_res
+    if let Some((mut k, mut off)) = anchor
+      if let Some(mut j) = self.keys.position (fn (x) = x == k)
         self.top = if (j > off) == true then (j - off) else 0
     if not (self.keys.any (fn (k) = k == self.cur_key))
-      if let Some(_ifb35) = sel.r_or (if (self.restored) == true then None else (Some 0))
-        mut s = _ifb35
-        _ss36 = self.keys.length
-        _ss37 = 1
-        _mn38 = if (_ss36 > _ss37) == true then (_ss36 - _ss37) else 0
-        _ifl39 = self.keys.get (if (s < _mn38) == true then s else _mn38)
-        if (_ifl39.is_some)
-          mut k = (_ifl39.unwrap)
+      if let Some(mut s) = sel.r_or (if (self.restored) == true then None else (Some 0))
+        lhs_val = self.keys.length
+        lhs_val_2 = 1
+        min_val = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
+        if let Some(mut k) = self.keys.get (if (s < min_val) == true then s else min_val)
           self.cur_key = k
     if (not self.restored) and (not self.rows.is_empty)
       self.restored = true
-      if let Some(_ifb40) = self.cur_index
-        mut i = _ifb40
-        _ss41 = self.page / 3
-        self.top = if (i > _ss41) == true then (i - _ss41) else 0
+      if let Some(mut i) = self.cur_index
+        lhs_val_3 = self.page / 3
+        self.top = if (i > lhs_val_3) == true then (i - lhs_val_3) else 0
     self.cur_pid = trunc_i32 ((self.cur_row.and_then (fn (r) = r["pid"].as_i64)) ?? 0)
     self.clamp_scroll
 
@@ -531,53 +492,52 @@ impl App
   pub def select inout self i:i64 -> ()
     if self.rows.is_empty
       return ()
-    _mn42 = self.rows.length - 1
-    mut i = if (i < _mn42) == true then i else _mn42
+    min_val = self.rows.length - 1
+    mut i = if (i < min_val) == true then i else min_val
     self.cur_key = self.keys[i]
     self.cur_pid = trunc_i32 (self.rows[i]["pid"].as_i64 ?? 0)
     if i < self.top
       self.top = i
     else
-      _mx43 = self.page
-      _mx44 = 1
-      if i >= (self.top + (if (_mx43 > _mx44) == true then _mx43 else _mx44))
-        _mx45 = self.page
-        _mx46 = 1
-        self.top = (i + 1) - (if (_mx45 > _mx46) == true then _mx45 else _mx46)
+      max_val = self.page
+      max_val_2 = 1
+      if i >= (self.top + (if (max_val > max_val_2) == true then max_val else max_val_2))
+        max_val_3 = self.page
+        max_val_4 = 1
+        self.top = (i + 1) - (if (max_val_3 > max_val_4) == true then max_val_3 else max_val_4)
     self.mark "selectedKey"
 
   pub def move_sel inout self d:i64 -> ()
     mut i = trunc_i64 (self.cur_index ?? 0)
     mut n = trunc_i64 self.rows.length
     if n > 0
-      _cl47 = i + d
-      self.select (trunc_i64 (if (_cl47 < 0) == true then 0 else (if (_cl47 > (n - 1)) == true then (n - 1) else _cl47)))
+      clamped_in = i + d
+      self.select (trunc_i64 (if (clamped_in < 0) == true then 0 else (if (clamped_in > (n - 1)) == true then (n - 1) else clamped_in)))
 
   pub def scroll inout self d:i64 -> ()
-    _mx48 = (trunc_i64 self.top) + d
-    _mx49 = 0
-    self.top = trunc_i64 (if (_mx48 > _mx49) == true then _mx48 else _mx49)
+    max_val = (trunc_i64 self.top) + d
+    max_val_2 = 0
+    self.top = trunc_i64 (if (max_val > max_val_2) == true then max_val else max_val_2)
     self.clamp_scroll
 
   pub def clamp_scroll inout self -> ()
-    _mx50 = self.page
-    _mx51 = 1
-    _ss52 = self.rows.length
-    _ss53 = if (_mx50 > _mx51) == true then _mx50 else _mx51
-    mut max = if (_ss52 > _ss53) == true then (_ss52 - _ss53) else 0
-    _mn54 = self.top
-    self.top = if (_mn54 < max) == true then _mn54 else max
+    max_val = self.page
+    max_val_2 = 1
+    lhs_val = self.rows.length
+    lhs_val_2 = if (max_val > max_val_2) == true then max_val else max_val_2
+    mut max = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
+    min_val = self.top
+    self.top = if (min_val < max) == true then min_val else max
 
   ## One ←/→ press: a third of the visible width.
   pub def hstep self -> i64
-    _mx55 = (trunc_i64 self.view_w) / 3
-    _mx56 = 16
-    _tv57 = if (_mx55 > _mx56) == true then _mx55 else _mx56
-    _tv57
+    max_val = (trunc_i64 self.view_w) / 3
+    max_val_2 = 16
+    if (max_val > max_val_2) == true then max_val else max_val_2
 
   pub def hscroll_by inout self d:i64 -> ()
-    _cl58 = (trunc_i64 self.hscroll) + d
-    self.hscroll = trunc_i64 (if (_cl58 < 0) == true then 0 else (if (_cl58 > (trunc_i64 self.hmax)) == true then (trunc_i64 self.hmax) else _cl58))
+    clamped_in = (trunc_i64 self.hscroll) + d
+    self.hscroll = trunc_i64 (if (clamped_in < 0) == true then 0 else (if (clamped_in > (trunc_i64 self.hmax)) == true then (trunc_i64 self.hmax) else clamped_in))
 
   pub def set_view inout self v:String -> ()
     self.opts.view = v
@@ -614,21 +574,19 @@ impl App
     self.mark "filterText"
 
   pub def toggle_current inout self -> ()
-    if let Some(_ifb59) = self.cur_row
-      mut r = _ifb59
+    if let Some(mut r) = self.cur_row
       if r["hasChildren"].as_bool == (Some true)
-        _ts60 = r["key"].as_str ?? ""
-        mut k = "$_ts60"
+        ts_val = r["key"].as_str ?? ""
+        mut k = "$ts_val"
         self.engine.toggle k
 
   ## Expand (false) or collapse (true) the selected row.
   pub def set_collapsed inout self collapse:bool -> ()
-    if let Some(_ifb61) = self.cur_row
-      mut r = _ifb61
+    if let Some(mut r) = self.cur_row
       mut expanded = r["expanded"].as_bool ?? true
       if (r["hasChildren"].as_bool == (Some true)) and (expanded == collapse)
-        _ts62 = r["key"].as_str ?? ""
-        mut k = "$_ts62"
+        ts_val = r["key"].as_str ?? ""
+        mut k = "$ts_val"
         self.engine.toggle k
 
   pub def toggle_focus inout self pid:i32 -> ()
@@ -643,8 +601,8 @@ impl App
     if pids.is_empty
       return ()
     mut ni = trunc_i32 ((self.cur_row.and_then (fn (r) = r["ni"].as_i64)) ?? 0)
-    _cl63 = ni + delta
-    mut msg = self.engine.renice pids (if (_cl63 < -20) == true then -20 else (if (_cl63 > 19) == true then 19 else _cl63))
+    clamped_in = ni + delta
+    mut msg = self.engine.renice pids (if (clamped_in < -20) == true then -20 else (if (clamped_in > 19) == true then 19 else clamped_in))
     self.notify msg
 
   pub def signal inout self sig:i32 -> ()
@@ -664,8 +622,7 @@ impl App
     self.mark "pinnedGpus"
 
   pub def toggle_section inout self s:String -> ()
-    if let Some(_ifb64) = self.opts.collapsed.position (fn (c) = c == s)
-      mut i = _ifb64
+    if let Some(mut i) = self.opts.collapsed.position (fn (c) = c == s)
       self.opts.collapsed.remove i
     else
       self.opts.collapsed.push s
@@ -701,48 +658,34 @@ impl App
     self.popup = Some (Popup.Details (Details { pid: pid, info: info, tab: 0, scroll: [0, 0, 0, 0], hscroll: [0, 0, 0, 0], env_filter: "", editing_filter: false, waiting_root: false }))
 
   pub def inspect_as_root inout self -> ()
-    _ifl65 = self.popup
-    mut _ifm66 = false
-    if not _ifm66
-      match _ifl65
-        Some(_vp67) ->
-          match _vp67
-            Popup.Details(_np68) ->
-              mut d = _np68
-              _ifm66 = true
-              d.waiting_root = true
-              self.popup = Some (Popup.Details d)
-              mut tx = self.tx
-              self.engine.inspect_as_root d.pid fn (v)
-                tx.send (Msg.Inspected v)
-                ()
-            _ -> ()
-        _ -> ()
-
+    if let Some(Popup.Details(mut d)) = self.popup
+      d.waiting_root = true
+      self.popup = Some (Popup.Details d)
+      mut tx = self.tx
+      self.engine.inspect_as_root d.pid fn (v)
+        tx.send (Msg.Inspected v)
+        ()
   pub def open_menu inout self items:Array[Item] x:u16 y:u16 -> ()
     self.popup = Some (Popup.Menus [Menu.new items x y])
 
   pub def signal_menu self -> Array[Item]
     mut pids = self.selected_pids
-    _ifv70 = do
+    mut title = do
       if (self.tagged.length > 1) or ((not self.tagged.is_empty) and (not (self.tagged.contains self.cur_pid)))
         "${self.tagged.length} tagged processes"
-      elif let Some(_ifb69) = pids.first
-        mut p = _ifb69
+      elif let Some(mut p) = pids.first
         "PID $p"
       else
         "No process"
-    mut title = _ifv70
     mut focused = (self.cur_pid > 0) and (self.cur_pid == self.focus_pid)
-    mut sigs: Array[Item] = self.signals.map (fn (_cp0) = Item.Act "${_cp0.0} (${_cp0.1})" (Act.Signal _cp0.1))
+    mut sigs: Array[Item] = self.signals.map (fn ((a, b)) = Item.Act "${a} (${b})" (Act.Signal b))
     [Item.Title title, Item.Act (if (focused) == true then "Show all processes\tf" else "Focus on this process tree\tf") Act.ToggleFocusCurrent, Item.Sep, Item.Act "Terminate (15)" (Act.Signal 15), Item.Act "Kill (9)" (Act.Signal 9), Item.Act "Stop (19)" (Act.Signal 19), Item.Act "Continue (18)" (Act.Signal 18), Item.Sub "Send signal" sigs, Item.Sep, Item.Act "Nice +1\tF8" (Act.Renice 1), Item.Act "Nice −1\tF7" (Act.Renice -1), Item.Sep, Item.Act "Details…\tEnter" Act.Details, Item.Act "Collapse / expand\t+ −" Act.ToggleCurrent, Item.Act "Expand all\t*" Act.ExpandAll, Item.Act "Collapse all\t_" Act.CollapseAll, Item.Sep, if (self.tagged.is_empty) == true then (Item.Act "Clear tags\tU" Act.Nothing) else (Item.Act "Clear tags\tU" Act.ClearTags)]
 
   pub def column_menu self -> Array[Item]
-    _tmp71 = fn (c)
+    helper = fn (c)
       Item.Check "${c.title}" (not (self.opts.hidden_cols.any (fn (h) = h == c.key))) (Act.ToggleColumn c.key)
-    _call72 = (columns.COLUMNS.filter (fn (c) = c.key != "command")).map fn (c)
+    mut v: Array[Item] = (columns.COLUMNS.filter (fn (c) = c.key != "command")).map fn (c)
       Item.Check "${c.title}" (not (self.opts.hidden_cols.any (fn (h) = h == c.key))) (Act.ToggleColumn c.key)
-    mut v: Array[Item] = _call72
     v.push Item.Sep
     mut st = "${self.opts.effective_store_style}"
     v.push (Item.Sub "/nix/store paths" [Item.Check "Full" (st == "full") (Act.StoreStyle "full"), Item.Check "Short hash (/nix/store/abcde…-)" (st == "hash") (Act.StoreStyle "hash"), Item.Check "Compact (/n…/s…/abcde…-)" (st == "compact") (Act.StoreStyle "compact")])
@@ -750,15 +693,14 @@ impl App
     v
 
   pub def gpu_items self -> Array[Item]
-    _tmp74 = fn (g)
-      _fmt73 = if (g.idle) == true then "  (idle)" else ""
-      mut name = "GPU${g.number} — ${g.name}$_fmt73"
+    helper = fn (g)
+      formatted = if (g.idle) == true then "  (idle)" else ""
+      mut name = "GPU${g.number} — ${g.name}$formatted"
       Item.Check name g.shown (Act.SetGpuShown g.pdev (not g.shown))
-    _call75 = self.gpus.map fn (g)
-      _fmt73 = if (g.idle) == true then "  (idle)" else ""
-      mut name = "GPU${g.number} — ${g.name}$_fmt73"
+    self.gpus.map fn (g)
+      formatted = if (g.idle) == true then "  (idle)" else ""
+      mut name = "GPU${g.number} — ${g.name}$formatted"
       Item.Check name g.shown (Act.SetGpuShown g.pdev (not g.shown))
-    _call75
 
   pub def options_menu self -> Array[Item]
     mut o = self.opts
@@ -766,13 +708,12 @@ impl App
     [Item.Check root self.root_on (if (self.root_starting) == true then Act.Nothing else Act.ToggleRoot), Item.Sub "GPUs" self.gpu_items, Item.Sep, Item.Check "Show resources\tr" o.show_resources Act.ToggleResources, Item.Check "Graphs" o.show_cards Act.ToggleCards, Item.Check "Meters" o.show_meters Act.ToggleMeters, Item.Check "Combine CPU cores\t1" o.cpu_combined Act.ToggleCpuCombined, Item.Check "Tint resource columns" o.tint Act.ToggleTint, Item.Check "Kernel threads\tK" o.show_kernel Act.ToggleKernel, Item.Sub "Update every" self.interval_items, Item.Sep, Item.Act "Keys…\th" Act.Help, Item.Act "Quit\tq" Act.Quit]
 
   pub def interval_items self -> Array[Item]
-    _tmp76 = fn (ms)
+    helper = fn (ms)
       mut label = if (ms < 1000) == true then "${((trunc_i64 ms) as f64) / 1000.0} s" else "${ms / 1000} s"
       Item.Check label (self.opts.interval == ms) (Act.SetInterval ms)
-    _call77 = [250, 500, 1000, 2000, 5000].map fn (ms)
+    [250, 500, 1000, 2000, 5000].map fn (ms)
       mut label = if (ms < 1000) == true then "${((trunc_i64 ms) as f64) / 1000.0} s" else "${ms / 1000} s"
       Item.Check label (self.opts.interval == ms) (Act.SetInterval ms)
-    _call77
 
   pub def resources_menu self -> Array[Item]
     mut o = self.opts
@@ -788,11 +729,9 @@ impl App
   ## Runs an action (from a key, a click or a menu).
   pub def run inout self a:Act -> ()
     match a
-      Act.SetView(v) ->
-        mut v = v
+      Act.SetView(mut v) ->
         self.set_view v
-      Act.ToggleView(v) ->
-        mut v = v
+      Act.ToggleView(mut v) ->
         mut next = if (self.opts.view == v) == true then "tree" else v
         self.set_view next
       Act.ExpandOrCollapseAll ->
@@ -812,14 +751,13 @@ impl App
       Act.ToggleRoot ->
         mut on = not self.root_on
         self.set_root on
-      Act.SetInterval(ms) ->
-        mut ms = ms
+      Act.SetInterval(mut ms) ->
         self.opts.interval = ms
         self.engine.set_interval (trunc_i32 ms)
         self.mark "interval"
       Act.ChooseView ->
         mut v = self.opts.view
-        mut items = ([("Tree\tt", "tree"), ("List\tF5", "flat"), ("Containers\tc", "containers"), ("GPU\tg", "gpu")].map (fn (_cp0) = Item.Check _cp0.0 (v == _cp0.1) (Act.SetView _cp0.1)))
+        mut items = ([("Tree\tt", "tree"), ("List\tF5", "flat"), ("Containers\tc", "containers"), ("GPU\tg", "gpu")].map (fn ((a, b)) = Item.Check a (v == b) (Act.SetView b)))
         self.open_menu items 4 1
       Act.Options ->
         mut items = self.options_menu
@@ -839,38 +777,32 @@ impl App
       Act.ToggleTint ->
         self.opts.tint = not self.opts.tint
         self.mark "tintColumns"
-      Act.ToggleSection(s) ->
-        mut s = s
+      Act.ToggleSection(mut s) ->
         self.toggle_section s
-      Act.SetGpuShown(p, show) ->
-        mut p = p
-        mut show = show
+      Act.SetGpuShown(mut p, mut show) ->
         self.set_gpu_shown p show
       Act.ChooseGpus ->
         mut items = [Item.Title "GPUs to show"]
         items.extend self.gpu_items
         self.open_menu items 2 6
-      Act.Signal(s) ->
-        mut s = s
+      Act.Signal(mut s) ->
         self.signal s
       Act.SignalMenu ->
         mut items = self.signal_menu
-        _tmp79 = fn (i)
-          _ss78 = self.top
-          if (i > _ss78) == true then (i - _ss78) else 0
-        _call80 = self.cur_index.map fn (i)
-          _ss78 = self.top
-          if (i > _ss78) == true then (i - _ss78) else 0
-        mut y = (self.table_y + (trunc_u16 (_call80 ?? 0))) + 1
+        helper = fn (i)
+          lhs_val = self.top
+          if (i > lhs_val) == true then (i - lhs_val) else 0
+        call_res = self.cur_index.map fn (i)
+          lhs_val = self.top
+          if (i > lhs_val) == true then (i - lhs_val) else 0
+        mut y = (self.table_y + (trunc_u16 (call_res ?? 0))) + 1
         self.open_menu items (65535 - 1) y
-      Act.Renice(d) ->
-        mut d = d
+      Act.Renice(mut d) ->
         self.renice d
       Act.ToggleFocusCurrent ->
         mut p = self.cur_pid
         self.toggle_focus p
-      Act.Focus(p) ->
-        mut p = p
+      Act.Focus(mut p) ->
         self.engine.set_focus p
       Act.Details ->
         mut p = self.cur_pid
@@ -879,8 +811,7 @@ impl App
         self.toggle_current
       Act.ClearTags ->
         self.tagged.clear
-      Act.ToggleColumn(k) ->
-        mut k = k
+      Act.ToggleColumn(mut k) ->
         self.opts.hidden_cols = columns.toggle_hidden self.opts.hidden_cols k
         self.mark "hiddenColumns"
       Act.ShowAllColumns ->
@@ -889,8 +820,7 @@ impl App
       Act.ColumnMenu ->
         mut items = self.column_menu
         self.open_menu items 65535 3
-      Act.StoreStyle(s) ->
-        mut s = s
+      Act.StoreStyle(mut s) ->
         self.opts.store_style = "$s"
         self.opts.shorten = true
         self.engine.set_store_style s

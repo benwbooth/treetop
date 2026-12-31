@@ -52,7 +52,7 @@ pub def environ pid:i32 -> Option[json.Json]
     else
       vars.push (e, "")
   vars.sort
-  mut pairs_j: Array[json.Json] = vars.map (fn (_cp0) = json.from_array [json.from_str _cp0.0, json.from_str _cp0.1])
+  mut pairs_j: Array[json.Json] = vars.map (fn ((a, b)) = json.from_array [json.from_str a, json.from_str b])
   Some (json.from_array pairs_j)
 
 def hex_port h:String -> u16
@@ -60,30 +60,25 @@ def hex_port h:String -> u16
 
 ## "0100007F:1F90" -> "127.0.0.1:8080"; IPv6 is four little-endian words.
 def addr field:String v6:bool -> String
-  _so9 = field
-  _dlm10 = ":"
-  _soi11 = str_index_of _so9 _dlm10
-  _le12 = if _soi11 >= 0 then Some (_so9[0:_soi11], _so9[(_soi11 + _dlm10.length):]) else None
-  if _le12.is_none
+  split_src = field
+  delim = ":"
+  split_idx = str_index_of split_src delim
+  let Some((mut ip, mut port)) = if split_idx >= 0 then Some (split_src[0:split_idx], split_src[(split_idx + delim.length):]) else None else
     return field
-  mut ip = ((_le12.unwrap)).0
-  mut port = ((_le12.unwrap)).1
   mut port = hex_port port
   if not v6
     mut n = (_ben_from_str_radix_u32 ip (16 as i64)) ?? 0
-    _leb13 = n
-    mut b = [trunc_u8 (_leb13 & 255), trunc_u8 ((_leb13 >> 8) & 255), trunc_u8 ((_leb13 >> 16) & 255), trunc_u8 ((_leb13 >> 24) & 255)]
+    leb_val = n
+    mut b = [trunc_u8 (leb_val & 255), trunc_u8 ((leb_val >> 8) & 255), trunc_u8 ((leb_val >> 16) & 255), trunc_u8 ((leb_val >> 24) & 255)]
     return "${b[0]}.${b[1]}.${b[2]}.${b[3]}:$port"
   mut bytes = [0; 16]
   for w in 0..4
     mut word = (_ben_from_str_radix_u32 ((ip.get (w * 8)..((w * 8) + 8)) ?? "0") (16 as i64)) ?? 0
-    _leb14 = word
-    bytes[w * 4:(w * 4) + 4].copy_from_slice [trunc_u8 (_leb14 & 255), trunc_u8 ((_leb14 >> 8) & 255), trunc_u8 ((_leb14 >> 16) & 255), trunc_u8 ((_leb14 >> 24) & 255)]
+    leb_val_2 = word
+    bytes[w * 4:(w * 4) + 4].copy_from_slice [trunc_u8 (leb_val_2 & 255), trunc_u8 ((leb_val_2 >> 8) & 255), trunc_u8 ((leb_val_2 >> 16) & 255), trunc_u8 ((leb_val_2 >> 24) & 255)]
   mut a = Ipv6Addr.r_from bytes
-  _m15 = a.to_ipv4_mapped
-  match _m15
-    Some(v4) ->
-      mut v4 = v4
+  match a.to_ipv4_mapped
+    Some(mut v4) ->
       "$v4:$port"
     None ->
       "[$a]:$port"
@@ -118,14 +113,9 @@ def tcp_state code:String -> String
 ## Socket inode -> description, from the process's own network namespace.
 def sockets pid:i32 -> Dict[u64, String]
   mut map: Dict[u64, String] = Dict {}
-  for _for16 in [("tcp", "TCP", false), ("tcp6", "TCP", true), ("udp", "UDP", false), ("udp6", "UDP", true)]
-    mut file = _for16.0
-    mut proto = _for16.1
-    mut v6 = _for16.2
-    _le17 = fs.read_to_string "/proc/$pid/net/$file"
-    if _le17.is_err
+  for (mut file, mut proto, mut v6) in [("tcp", "TCP", false), ("tcp6", "TCP", true), ("udp", "UDP", false), ("udp6", "UDP", true)]
+    let Ok(mut text) = fs.read_to_string "/proc/$pid/net/$file" else
       continue
-    mut text = (_le17.unwrap)
     for line in (str_lines text).skip 1
       mut f: Array[String] = line.split_whitespace
       if f.length < 10
@@ -133,7 +123,7 @@ def sockets pid:i32 -> Dict[u64, String]
       mut inode: u64 = f[9].parse[u64] ?? 0
       mut local = addr f[1] v6
       mut remote = addr f[2] v6
-      _ifv18 = do
+      mut desc = do
         if (proto == "TCP") and (f[3] == "0A")
           "$proto $local LISTEN"
         elif (remote.ends_with ":0") and ((remote.starts_with "0.0.0.0") or (remote.starts_with "[::]"))
@@ -141,42 +131,34 @@ def sockets pid:i32 -> Dict[u64, String]
         else
           mut st = if (proto == "TCP") == true then (tcp_state f[3]) else ""
           "$proto $local → $remote $st".trim_end
-      mut desc = _ifv18
       map.insert inode desc
-  if let Ok(_ifb19) = fs.read_to_string "/proc/$pid/net/netlink"
-    mut text = _ifb19
+  if let Ok(mut text) = fs.read_to_string "/proc/$pid/net/netlink"
     for line in (str_lines text).skip 1
       mut f: Array[String] = line.split_whitespace
       if f.length < 10
         continue
       mut inode: u64 = f[9].parse[u64] ?? 0
-      _mv21 = do
-        _m20 = f[1]
-        match _m20
+      mut kind = do
+        scrutinee = f[1]
+        match scrutinee
           "0" -> "route (network config)"
           "4" -> "sock_diag"
           "9" -> "audit"
           "15" -> "uevent (udev/devices)"
           "16" -> "generic"
           _ ->
-            mut p = _m20
+            mut p = scrutinee
             p
-      mut kind = _mv21
       map.insert inode "netlink $kind"
-  for _for22 in [("raw", "RAW"), ("raw6", "RAW6"), ("udplite", "UDPLITE")]
-    mut file = _for22.0
-    mut proto = _for22.1
-    _le23 = fs.read_to_string "/proc/$pid/net/$file"
-    if _le23.is_err
+  for (mut file, mut proto) in [("raw", "RAW"), ("raw6", "RAW6"), ("udplite", "UDPLITE")]
+    let Ok(mut text) = fs.read_to_string "/proc/$pid/net/$file" else
       continue
-    mut text = (_le23.unwrap)
     for line in (str_lines text).skip 1
       mut f: Array[String] = line.split_whitespace
       if f.length > 9
-        _fmt24 = addr f[1] (file.ends_with "6")
-        map.insert (f[9].parse[u64] ?? 0) "$proto $_fmt24"
-  if let Ok(_ifb25) = fs.read_to_string "/proc/$pid/net/unix"
-    mut text = _ifb25
+        formatted = addr f[1] (file.ends_with "6")
+        map.insert (f[9].parse[u64] ?? 0) "$proto $formatted"
+  if let Ok(mut text) = fs.read_to_string "/proc/$pid/net/unix"
     for line in (str_lines text).skip 1
       mut f: Array[String] = line.split_whitespace
       if f.length < 7
@@ -198,24 +180,20 @@ pub def files pid:i32 -> Option[json.Json]
       if fdo.is_some and lko.is_some
         fds.push (fdo.unwrap, "${lko.unwrap.display}")
   fds.sort
-  mut socks = if (fds.any (fn (_cp0) = _cp0.1.starts_with "socket:")) == true then (sockets pid) else (Dict {})
-  _tmp36 = fn (_cp0)
-    mut fd = _cp0.0
-    mut target = _cp0.1
-    _ifv35 = do
-      _sp28 = target
-      _pfx29 = "socket:["
-      _tmp32 = fn (s)
-        _ss30 = s
-        _sfx31 = "]"
-        if (_ss30.ends_with _sfx31) == true then Some _ss30[0:(_ss30.length - _sfx31.length)] else None
-      _call33 = (if (_sp28.starts_with _pfx29) == true then Some _sp28[_pfx29.length:] else None).and_then fn (s)
-        _ss30 = s
-        _sfx31 = "]"
-        if (_ss30.ends_with _sfx31) == true then Some _ss30[0:(_ss30.length - _sfx31.length)] else None
-      _ifl34 = _call33
-      if (_ifl34.is_some)
-        mut inode = (_ifl34.unwrap)
+  mut socks = if (fds.any (fn (pair) = pair.1.starts_with "socket:")) == true then (sockets pid) else (Dict {})
+  helper = fn ((mut fd, mut target))
+    branch_val = do
+      text = target
+      prefix_str = "socket:["
+      helper_2 = fn (s)
+        lhs_val = s
+        suffix_str = "]"
+        if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None
+      call_res = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).and_then fn (s)
+        lhs_val = s
+        suffix_str = "]"
+        if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None
+      if let Some(mut inode) = call_res
         mut desc = inode.parse[u64].ok.and_then (fn (i) = socks.get i)
         ("socket", desc ?? "socket (inode $inode)")
       elif target.starts_with "pipe:"
@@ -228,25 +206,21 @@ pub def files pid:i32 -> Option[json.Json]
         ("memfd", target)
       else
         ("file", target)
-    mut (kind, shown) = _ifv35
+    mut (kind, shown) = branch_val
     Dict { "fd": fd, "kind": kind, "target": shown }
-  _call37 = fds.map fn (_cp0)
-    mut fd = _cp0.0
-    mut target = _cp0.1
-    _ifv35 = do
-      _sp28 = target
-      _pfx29 = "socket:["
-      _tmp32 = fn (s)
-        _ss30 = s
-        _sfx31 = "]"
-        if (_ss30.ends_with _sfx31) == true then Some _ss30[0:(_ss30.length - _sfx31.length)] else None
-      _call33 = (if (_sp28.starts_with _pfx29) == true then Some _sp28[_pfx29.length:] else None).and_then fn (s)
-        _ss30 = s
-        _sfx31 = "]"
-        if (_ss30.ends_with _sfx31) == true then Some _ss30[0:(_ss30.length - _sfx31.length)] else None
-      _ifl34 = _call33
-      if (_ifl34.is_some)
-        mut inode = (_ifl34.unwrap)
+  mut out: Array[json.Json] = fds.map fn ((mut fd, mut target))
+    branch_val = do
+      text = target
+      prefix_str = "socket:["
+      helper_2 = fn (s)
+        lhs_val = s
+        suffix_str = "]"
+        if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None
+      call_res = (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).and_then fn (s)
+        lhs_val = s
+        suffix_str = "]"
+        if (lhs_val.ends_with suffix_str) == true then Some lhs_val[0:(lhs_val.length - suffix_str.length)] else None
+      if let Some(mut inode) = call_res
         mut desc = inode.parse[u64].ok.and_then (fn (i) = socks.get i)
         ("socket", desc ?? "socket (inode $inode)")
       elif target.starts_with "pipe:"
@@ -259,33 +233,30 @@ pub def files pid:i32 -> Option[json.Json]
         ("memfd", target)
       else
         ("file", target)
-    mut (kind, shown) = _ifv35
+    mut (kind, shown) = branch_val
     Dict { "fd": fd, "kind": kind, "target": shown }
-  mut out: Array[json.Json] = _call37
-  _tmp38 = fn (k:String)
+  helper_3 = fn (k:String)
     (["file", "device", "socket", "pipe", "memfd", "anon"].position (fn (x) = x == k)) ?? 9
   mut out = out
-  _tmp44 = fn (a, b)
-    _ca39 = do
+  helper_4 = fn (a, b)
+    arg_val = do
       mut k: String = a["kind"].as_str ?? ""
       (["file", "device", "socket", "pipe", "memfd", "anon"].position (fn (x) = x == k)) ?? 9
-    _ca40 = do
+    arg_val_2 = do
       mut k: String = b["kind"].as_str ?? ""
       (["file", "device", "socket", "pipe", "memfd", "anon"].position (fn (x) = x == k)) ?? 9
-    _ord41 = if (_ca39 < _ca40) == true then -1 else (if (_ca39 > _ca40) == true then 1 else 0)
-    _ord42 = if (_ord41 != 0) == true then _ord41 else (if ((a["target"].as_str ?? "") < (b["target"].as_str ?? "")) == true then -1 else (if ((a["target"].as_str ?? "") > (b["target"].as_str ?? "")) == true then 1 else 0))
-    _tv43 = if (_ord42 != 0) == true then _ord42 else (if (a["fd"].as_i64 < b["fd"].as_i64) == true then -1 else (if (a["fd"].as_i64 > b["fd"].as_i64) == true then 1 else 0))
-    _tv43
+    cmp_ord = if (arg_val < arg_val_2) == true then -1 else (if (arg_val > arg_val_2) == true then 1 else 0)
+    cmp_ord_2 = if (cmp_ord != 0) == true then cmp_ord else (if ((a["target"].as_str ?? "") < (b["target"].as_str ?? "")) == true then -1 else (if ((a["target"].as_str ?? "") > (b["target"].as_str ?? "")) == true then 1 else 0))
+    if (cmp_ord_2 != 0) == true then cmp_ord_2 else (if (a["fd"].as_i64 < b["fd"].as_i64) == true then -1 else (if (a["fd"].as_i64 > b["fd"].as_i64) == true then 1 else 0))
   out.sort_by fn (a, b)
-    _ca39 = do
+    arg_val = do
       mut k: String = a["kind"].as_str ?? ""
       (["file", "device", "socket", "pipe", "memfd", "anon"].position (fn (x) = x == k)) ?? 9
-    _ca40 = do
+    arg_val_2 = do
       mut k: String = b["kind"].as_str ?? ""
       (["file", "device", "socket", "pipe", "memfd", "anon"].position (fn (x) = x == k)) ?? 9
-    _ord41 = if (_ca39 < _ca40) == true then -1 else (if (_ca39 > _ca40) == true then 1 else 0)
-    _ord42 = if (_ord41 != 0) == true then _ord41 else (if ((a["target"].as_str ?? "") < (b["target"].as_str ?? "")) == true then -1 else (if ((a["target"].as_str ?? "") > (b["target"].as_str ?? "")) == true then 1 else 0))
-    _tv43 = if (_ord42 != 0) == true then _ord42 else (if (a["fd"].as_i64 < b["fd"].as_i64) == true then -1 else (if (a["fd"].as_i64 > b["fd"].as_i64) == true then 1 else 0))
-    _tv43
+    cmp_ord = if (arg_val < arg_val_2) == true then -1 else (if (arg_val > arg_val_2) == true then 1 else 0)
+    cmp_ord_2 = if (cmp_ord != 0) == true then cmp_ord else (if ((a["target"].as_str ?? "") < (b["target"].as_str ?? "")) == true then -1 else (if ((a["target"].as_str ?? "") > (b["target"].as_str ?? "")) == true then 1 else 0))
+    if (cmp_ord_2 != 0) == true then cmp_ord_2 else (if (a["fd"].as_i64 < b["fd"].as_i64) == true then -1 else (if (a["fd"].as_i64 > b["fd"].as_i64) == true then 1 else 0))
   Some out
 

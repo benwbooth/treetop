@@ -35,33 +35,20 @@ def _close_child_pipes inout child:process.Child -> ()
 ## Runs `liquidctl status --json` (killed after a few seconds if a device
 ## hangs) and turns it into sensors.
 pub def query -> Array[json.Json]
-  _le0 = liquidctl
-  if _le0.is_none
+  let Some(mut bin) = liquidctl else
     return []
-  mut bin = (_le0.unwrap)
-  _le1 = ((((process.Command.new bin).args ["status", "--json"]).stdout 1).stderr 2).spawn
-  if _le1.is_err
+  let Ok(mut child) = ((((process.Command.new bin).args ["status", "--json"]).stdout 1).stderr 2).spawn else
     return []
-  mut child = (_le1.unwrap)
   mut deadline = (os_monotonic_ms ()) + (5 * 1000)
   while true
-    _m2 = child.try_wait
-    mut _mf3 = false
-    if not _mf3
-      if ((_m2.is_ok) and ((_m2.unwrap).is_some))
-        _mf3 = true
-        break
-    if not _mf3
-      if ((_m2.is_ok) and ((_m2.unwrap).is_none))
-        if ((os_monotonic_ms ()) < deadline)
-          _mf3 = true
-          sync.sleep_ms 50
-    if not _mf3
-      _mf3 = true
-      _ = child.kill
-      _ = child.wait
-      _close_child_pipes child
-      return []
+    match child.try_wait
+      Ok(Some(_)) -> break
+      Ok(None) if (os_monotonic_ms ()) < deadline -> sync.sleep_ms 50
+      _ ->
+        _ = child.kill
+        _ = child.wait
+        _close_child_pipes child
+        return []
   mut out = ""
   if let Some(p_out) = child.stdout
     mut s = p_out
@@ -72,27 +59,22 @@ pub def query -> Array[json.Json]
   parse out
 
 pub def parse text:String -> Array[json.Json]
-  _le5 = json.try_parse text
-  if not (((_le5.is_ok) and ((_le5.unwrap).as_array.is_some)))
+  let Ok(json.Json.Array(mut devices)) = json.try_parse text else
     return []
-  mut devices = ((_le5.unwrap).as_array.unwrap)
   mut out = []
   for d in devices
-    _ts6 = d["description"].as_str ?? "liquidctl device"
-    mut dev = "$_ts6"
+    ts_val = d["description"].as_str ?? "liquidctl device"
+    mut dev = "$ts_val"
     for st in d["status"].as_array.flatten
       mut key = st["key"].as_str ?? ""
       mut unit = st["unit"].as_str ?? ""
-      _le7 = st["value"].as_f64
-      if _le7.is_none
+      let Some(mut value) = st["value"].as_f64 else
         continue
-      mut value = (_le7.unwrap)
-      _mv8 = do
-        match unit
-          "rpm" -> ("fan", _ben_trim_end_matches key " speed")
-          "°C" -> ("temp", _ben_trim_end_matches key " temperature")
-          _ -> continue
-      mut (kind, label) = _mv8
+      match_val = match unit
+        "rpm" -> ("fan", _ben_trim_end_matches key " speed")
+        "°C" -> ("temp", _ben_trim_end_matches key " temperature")
+        _ -> continue
+      mut (kind, label) = match_val
       if (kind == "fan") and (value <= 0.0)
         continue
       out.push (Dict { "dev": dev, "label": label, "kind": kind, "value": value })
@@ -103,38 +85,33 @@ pub def parse text:String -> Array[json.Json]
 const LIGHTS_OUT: String = "/run/lights-out/cooler.json"
 ## The cooler's fans and pump from lights-out, if it published recently.
 pub def lights_out -> Array[json.Json]
-  _le9 = fs.read_text LIGHTS_OUT
-  if _le9.is_err
+  let Ok(mut text) = fs.read_text LIGHTS_OUT else
     return []
-  mut text = (_le9.unwrap)
   mut now = ((Ok (datetime.now_utc.timestamp_millis - 0)).map (fn (d) = d / 1000)) ?? 0
   parse_lights_out text now
 
 pub def parse_lights_out text:String now:u64 -> Array[json.Json]
-  _le10 = json.try_parse text
-  if _le10.is_err
+  let Ok(mut v) = json.try_parse text else
     return []
-  mut v = (_le10.unwrap)
-  _ss11 = v["updated"].as_u64 ?? 0
-  if (if (now > _ss11) == true then (now - _ss11) else 0) > 30
+  lhs_val = v["updated"].as_u64 ?? 0
+  if (if (now > lhs_val) == true then (now - lhs_val) else 0) > 30
     return []
-  _ts12 = v["device"].as_str ?? "Cooler"
-  mut dev = "$_ts12"
-  _tmp14 = fn (c)
+  ts_val = v["device"].as_str ?? "Cooler"
+  mut dev = "$ts_val"
+  helper = fn (c)
     mut duty = (c["duty"].as_u64.map (fn (d) = " $d%")) ?? ""
-    _fmt13 = c["name"].as_str ?? "fan"
-    Dict { "dev": dev, "label": "$_fmt13$duty", "kind": "fan", "value": c["rpm"].as_f64 ?? 0.0 }
-  _call15 = (v["channels"].as_array.flatten.filter (fn (c) = (c["rpm"].as_f64 ?? 0.0) > 0.0)).map fn (c)
+    formatted = c["name"].as_str ?? "fan"
+    Dict { "dev": dev, "label": "$formatted$duty", "kind": "fan", "value": c["rpm"].as_f64 ?? 0.0 }
+  (v["channels"].as_array.flatten.filter (fn (c) = (c["rpm"].as_f64 ?? 0.0) > 0.0)).map fn (c)
     mut duty = (c["duty"].as_u64.map (fn (d) = " $d%")) ?? ""
-    _fmt13 = c["name"].as_str ?? "fan"
-    Dict { "dev": dev, "label": "$_fmt13$duty", "kind": "fan", "value": c["rpm"].as_f64 ?? 0.0 }
-  _call15
+    formatted = c["name"].as_str ?? "fan"
+    Dict { "dev": dev, "label": "$formatted$duty", "kind": "fan", "value": c["rpm"].as_f64 ?? 0.0 }
 
 ## Polls liquidctl every few seconds on its own thread.
 pub def spawn_poller -> Shared
   mut shared: Shared = Mutex.new []
   mut out = shared
-  _tmp16 = fn ()
+  helper = fn ()
     if liquidctl.is_none
       return ()
     while true
@@ -142,7 +119,7 @@ pub def spawn_poller -> Shared
       out.set v
       sync.sleep_ms (5 * 1000)
     ()
-  _call17 = (sync.ThreadBuilder.new.name "treetop-liquidctl").spawn fn ()
+  call_res = (sync.ThreadBuilder.new.name "treetop-liquidctl").spawn fn ()
     if liquidctl.is_none
       return ()
     while true
@@ -150,20 +127,19 @@ pub def spawn_poller -> Shared
       out.set v
       sync.sleep_ms (5 * 1000)
     ()
-  _call17.ok
+  call_res.ok
   shared
 
 @test
 def test_parses_lights_out -> ()
   mut t = "{\"device\":\"MSI MPG CORELIQUID\",\"mode\":\"quiet\",\"cooling\":\"Quiet\",\"cpu\":63.4,\"updated\":1000,\"channels\":[{\"name\":\"Radiator fan 1\",\"rpm\":1100,\"duty\":40},{\"name\":\"Radiator fan 2\",\"rpm\":0,\"duty\":0},{\"name\":\"Pump\",\"rpm\":2400,\"duty\":60}]}"
   mut v = parse_lights_out t 1005
-  _tmp19 = fn (x)
-    _ts18 = x["label"].as_str.unwrap
-    ("$_ts18", x["value"].as_f64.unwrap)
-  _call20 = v.map fn (x)
-    _ts18 = x["label"].as_str.unwrap
-    ("$_ts18", x["value"].as_f64.unwrap)
-  mut got: Array[_] = _call20
+  helper = fn (x)
+    ts_val = x["label"].as_str.unwrap
+    ("$ts_val", x["value"].as_f64.unwrap)
+  mut got: Array[_] = v.map fn (x)
+    ts_val = x["label"].as_str.unwrap
+    ("$ts_val", x["value"].as_f64.unwrap)
   assert_eq got [("Radiator fan 1 40%", 1100.0), ("Pump 60%", 2400.0)]
   assert (parse_lights_out t 1100).is_empty
 

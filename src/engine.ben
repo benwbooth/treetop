@@ -194,77 +194,70 @@ def row_diff inout st:State hold:bool -> json.Json
   rows = dec_rows
   if hold and (not st.shown.is_empty)
     mut held: Set[String] = st.shown.filter_map (fn (r) = r["key"].as_str)
-    _tmp0 = fn (r_in)
+    helper = fn (r_in)
       mut r = r_in
       mut r = r
       r["prefix"] = ""
       r["depth"] = 0
       r
-    _call1 = (rows.filter (fn (r) = not (held.contains (r["key"].as_str ?? "")))).map fn (r_in)
+    mut newcomers: Array[json.Json] = (rows.filter (fn (r) = not (held.contains (r["key"].as_str ?? "")))).map fn (r_in)
       mut r = r_in
       mut r = r
       r["prefix"] = ""
       r["depth"] = 0
       r
-    mut newcomers: Array[json.Json] = _call1
-    _tmp3 = fn (r)
-      _ts2 = r["key"].as_str ?? ""
-      ("$_ts2", r)
-    _call4 = rows.map fn (r)
-      _ts2 = r["key"].as_str ?? ""
-      ("$_ts2", r)
-    mut by_key: Dict[String, json.Json] = _call4
-    _tmp10 = fn (old)
+    helper_2 = fn (r)
+      ts_val = r["key"].as_str ?? ""
+      ("$ts_val", r)
+    mut by_key: Dict[String, json.Json] = rows.map fn (r)
+      ts_val = r["key"].as_str ?? ""
+      ("$ts_val", r)
+    helper_3 = fn (old)
       mut key = old["key"].as_str ?? ""
-      _rmk5 = key
-      _rmv6 = by_key.get _rmk5
-      _ = by_key.remove _rmk5
-      match _rmv6
-        Some(r) ->
-          mut r = r
+      rem_key = key
+      rem_val = by_key.get rem_key
+      _ = by_key.remove rem_key
+      match rem_val
+        Some(mut r) ->
           r["prefix"] = old["prefix"]
           r["depth"] = old["depth"]
           r
         None ->
           mut r = old
           r["exited"] = true
-          if let Some(_ifb7) = r["colors"].as_array_mut
-            mut c = _ifb7
-            _tmp8 = fn (x_in)
+          if let Some(mut c) = r["colors"].as_array_mut
+            helper_4 = fn (x_in)
               mut x = x_in
               x = json.null_val
-            mut _fei9: i64 = 0
-            while _fei9 < c.length
-              mut x = c[_fei9]
-              c[_fei9] = json.null_val
-              _fei9 += 1
+            mut fei_val: i64 = 0
+            while fei_val < c.length
+              mut x = c[fei_val]
+              c[fei_val] = json.null_val
+              fei_val += 1
           r
-    _call11 = st.shown.map fn (old)
+    rows = st.shown.map fn (old)
       mut key = old["key"].as_str ?? ""
-      _rmk5 = key
-      _rmv6 = by_key.get _rmk5
-      _ = by_key.remove _rmk5
-      match _rmv6
-        Some(r) ->
-          mut r = r
+      rem_key = key
+      rem_val = by_key.get rem_key
+      _ = by_key.remove rem_key
+      match rem_val
+        Some(mut r) ->
           r["prefix"] = old["prefix"]
           r["depth"] = old["depth"]
           r
         None ->
           mut r = old
           r["exited"] = true
-          if let Some(_ifb7) = r["colors"].as_array_mut
-            mut c = _ifb7
-            _tmp8 = fn (x_in)
+          if let Some(mut c) = r["colors"].as_array_mut
+            helper_4 = fn (x_in)
               mut x = x_in
               x = json.null_val
-            mut _fei9: i64 = 0
-            while _fei9 < c.length
-              mut x = c[_fei9]
-              c[_fei9] = json.null_val
-              _fei9 += 1
+            mut fei_val: i64 = 0
+            while fei_val < c.length
+              mut x = c[fei_val]
+              c[fei_val] = json.null_val
+              fei_val += 1
           r
-    rows = _call11
     rows.extend newcomers
   ## Build the diff's JSON text directly: the row `Json` values already hold
   ## valid compact object text, and stdlib `from_array` would re-scan and
@@ -310,18 +303,18 @@ def _apply_collapsed_ops inout p:Processes ops:Array[String] -> ()
     elif (op.starts_with "sub_exp:") or (op.starts_with "sub_col:")
       expanded = op.starts_with "sub_exp:"
       key = op[8:]
-      _pfx43 = "p:"
-      _le44 = (if (key.starts_with _pfx43) == true then Some key[_pfx43.length:] else None).and_then (fn (k) = k.parse[i32].ok)
-      if _le44.is_none
+      prefix_str = "p:"
+      extracted = (if (key.starts_with prefix_str) == true then Some key[prefix_str.length:] else None).and_then (fn (k) = k.parse[i32].ok)
+      if extracted.is_none
         if expanded
           p.collapsed.remove key
         else
           p.collapsed.insert key
       else
-        mut root = (_le44.unwrap)
+        mut root = (extracted.unwrap)
         mut children: Dict[i32, Array[i32]] = Dict {}
-        for _pk2 in p.procs
-          x = _pk2.1
+        for pk_val in p.procs
+          x = pk_val.1
           (children.entry x.ppid).or_default.push x.pid
         mut stack = [root]
         while let Some(pid) = stack.pop
@@ -385,7 +378,7 @@ impl Engine
     mut on_update = on_update_in
     shared = self.shared
     actions = self.actions
-    _call36 = (sync.ThreadBuilder.new.name "treetop-sampler").spawn fn ()
+    call_res = (sync.ThreadBuilder.new.name "treetop-sampler").spawn fn ()
       mut init_p: Option[Processes] = None
       shared.init_procs.with_lock fn (inout ip:Option[Processes])
         init_p = ip
@@ -450,43 +443,40 @@ impl Engine
         else
           next = (os_monotonic_ms ()) + st.interval
           st.system.sample
-          _call19 = st.system.snapshot["gpus"].as_array.map fn (a)
+          call_res_2 = st.system.snapshot["gpus"].as_array.map fn (a)
             a.map fn (g)
-              _ts15 = g["pdev"].as_str ?? ""
-              "$_ts15"
-          st.procs.gpu_order = _call19 ?? []
-          _call21 = st.system.snapshot["gpus"].as_array.map fn (a)
+              ts_val = g["pdev"].as_str ?? ""
+              "$ts_val"
+          st.procs.gpu_order = call_res_2 ?? []
+          call_res_3 = st.system.snapshot["gpus"].as_array.map fn (a)
             a.map (fn (g) = g["busy"].as_f64 ?? 0.0)
-          st.procs.gpu_busy = _call21 ?? []
+          st.procs.gpu_busy = call_res_3 ?? []
           st.procs.sample st.system.interval st.system.mem_total
           mut snap_out = st.system.snapshot
           mut unattributed: f64 = 0.0
           mut gpus_arr = snap_out["gpus"].items
-          for _for22 in st.procs.gpu_engine_totals.enumerate
-            mut i = _for22.0
-            mut e = _for22.1
+          for (mut i, mut e) in st.procs.gpu_engine_totals.enumerate
             if i < gpus_arr.length
               mut gobj = gpus_arr[i]
               mut busy = gobj["busy"].as_f64 ?? 0.0
-              _mx23 = busy - (e.fold 0.0 f64.max)
-              _mx24 = 0.0
-              mut un = if (_mx23 > _mx24) == true then _mx23 else _mx24
+              max_val = busy - (e.fold 0.0 f64.max)
+              max_val_2 = 0.0
+              mut un = if (max_val > max_val_2) == true then max_val else max_val_2
               raw_set gobj "unattributed" "$un"
               unattributed = if (unattributed > un) == true then unattributed else un
               gobj["engines"] = e
-              _ts25 = gobj["pdev"].as_str ?? ""
-              mut pdev = "$_ts25"
+              ts_val_2 = gobj["pdev"].as_str ?? ""
+              mut pdev = "$ts_val_2"
               raw_set gobj "rocm" (if st.procs.rocm_on pdev then "true" else "false")
               gpus_arr[i] = gobj
           raw_set snap_out "gpus" (raw_array gpus_arr)
-          _ms26 = st.procs.root.map (fn (r) = r.cooling)
+          scrutinee = st.procs.root.map (fn (r) = r.cooling)
           mut cool_items: Array[json.Json] = []
-          if _ms26.is_some and (not (_ms26.unwrap).is_empty)
-            cool_items = _ms26.unwrap
+          if scrutinee.is_some and (not (scrutinee.unwrap).is_empty)
+            cool_items = scrutinee.unwrap
           else
             cool_items = st.cooling.get
-          if let Some(_ifb30) = snap_out["sensors"].as_array_mut
-            mut list = _ifb30
+          if let Some(mut list) = snap_out["sensors"].as_array_mut
             list.extend cool_items
             list.extend cooling.lights_out
             raw_set snap_out "sensors" (raw_array list)
@@ -495,15 +485,14 @@ impl Engine
           mut top_obj = st.procs.top
           raw_set top_obj "gpuUnattributed" "$unattributed"
           raw_set top_obj "memTotal" (raw_value (snap_out["mem"]["total"]))
-          _call32 = snap_out["gpus"].as_array.map fn (a)
+          call_res_4 = snap_out["gpus"].as_array.map fn (a)
             (a.filter_map (fn (g) = g["vramTotal"].as_f64)).sum
-          mut vram_total: f64 = _call32 ?? 0.0
+          mut vram_total: f64 = call_res_4 ?? 0.0
           raw_set top_obj "vramTotal" "$vram_total"
           raw_set snap_out "top" (raw_value top_obj)
           _ = _sync_ctrl shared st
           mut notices = actions.drain
-          if let Some(_ifb33) = st.procs.focus
-            mut f = _ifb33
+          if let Some(mut f) = st.procs.focus
             if not (st.procs.procs.contains_key f)
               st.procs.focus = None
               notices.push "PID $f exited; showing everything again"
@@ -514,8 +503,8 @@ impl Engine
             c.relayout = false
           shared.proc_meta.with_lock fn (inout pm:Dict[i32, ProcDetail])
             pm.clear
-            for _pk3 in st.procs.procs
-              p = _pk3.1
+            for pk_val in st.procs.procs
+              p = pk_val.1
               pm[p.pid] = ProcDetail { name: p.name, cmd: p.cmd, container: p.container, gpus: p.gpus, vram: p.vram, gtt: p.gtt, gpu_engines: p.gpu_engines }
           out = snap_out
         st.procs.save_view
@@ -527,7 +516,7 @@ impl Engine
         if not (on_update out)
           break
       ()
-    _call36.expect "spawn sampler thread"
+    call_res.expect "spawn sampler thread"
 
   def with_ctrl self f:fn (inout Control) -> () -> ()
     _ = self.shared.wake_mu.raw_lock
@@ -579,13 +568,11 @@ impl Engine
       c.collapsed_ops.push op
 
   pub def set_view self view:String -> ()
-    _mv46 = do
-      match view
-        "flat" -> View.Flat
-        "containers" -> View.Containers
-        "gpu" -> View.Gpu
-        _ -> View.Tree
-    mut v = _mv46
+    mut v = match view
+      "flat" -> View.Flat
+      "containers" -> View.Containers
+      "gpu" -> View.Gpu
+      _ -> View.Tree
     self.with_ctrl fn (inout c:Control)
       c.view = v
       c.view_dirty = true
@@ -640,15 +627,13 @@ impl Engine
       self.actions.notify "Root access off"
       self.refresh
       return ()
-    if (self.shared.root.with_lock (fn (_mg52) = _mg52.is_some)) or (self.shared.root_starting.swap true 0)
+    if (self.shared.root.with_lock (fn (guard) = guard.is_some)) or (self.shared.root_starting.swap true 0)
       return ()
     shared = self.shared
     actions = self.actions
     spawn fn ()
-      _m53 = Helper.start_with launcher
-      match _m53
-        Ok(h) ->
-          mut h = h
+      match Helper.start_with launcher
+        Ok(mut h) ->
           mut prev: Option[Helper] = None
           shared.root.with_lock fn (inout cur:Option[Helper])
             prev = cur
@@ -657,8 +642,7 @@ impl Engine
             mut oh = old_h
             oh.close
           actions.notify "Root access on: showing every process's I/O, GPU, paths and files"
-        Err(e) ->
-          mut e = e
+        Err(mut e) ->
           actions.notify e
       shared.root_starting.store false 0
       _ = shared.wake_mu.raw_lock
@@ -669,7 +653,7 @@ impl Engine
       ()
 
   pub def root_on self -> bool
-    self.shared.root.with_lock (fn (_mg54) = _mg54.is_some)
+    self.shared.root.with_lock (fn (guard) = guard.is_some)
 
   ## Reads a process's environment and open files as root (the helper,
   ## or a one-time prompt); answers through `done` on another thread with
@@ -681,13 +665,10 @@ impl Engine
       if let Some(_h_val) = root.get
         mut _h = _h_val
         via_helper = _h.request "inspect $pid"
-      _mv55 = do
-        match via_helper
-          Some(v) ->
-            mut v = v
-            v
-          None -> if ((root.inspect_once pid).is_some) == true then (root.inspect_once pid).unwrap else ((fn (e) = Dict { "error": e }) ())
-      mut v = _mv55
+      mut v = match via_helper
+        Some(mut v) ->
+          v
+        None -> if ((root.inspect_once pid).is_some) == true then (root.inspect_once pid).unwrap else ((fn (e) = Dict { "error": e }) ())
       v["pid"] = pid
       done v
       ()
@@ -700,170 +681,166 @@ impl Engine
 
   ## [{name, value}] for the "Send signal" menu.
   pub def signal_list self -> json.Json
-    actions.SIGNALS.map (fn (_cp0) = Dict { "name": _cp0.0, "value": _cp0.1 })
+    actions.SIGNALS.map (fn ((a, b)) = Dict { "name": a, "value": b })
 
   ## Everything the details dialog shows about one process.
   pub def details self pid:i32 -> json.Json
     mut base = "/proc/$pid"
-    _ca56 = do
+    mut status = do
       mut f: String = "status"
       (fs.read_text "$base/$f") ?? ""
-    mut status = _ca56
-    _tmp61 = fn (k:String)
-      _tmp59 = fn (l)
-        _sp57 = l
-        _pfx58 = k
-        (if (_sp57.starts_with _pfx58) == true then Some _sp57[_pfx58.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call60 = (str_lines status).find_map fn (l)
-        _sp57 = l
-        _pfx58 = k
-        (if (_sp57.starts_with _pfx58) == true then Some _sp57[_pfx58.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call60 ?? json.Json.Null
+    helper = fn (k:String)
+      helper_2 = fn (l)
+        text = l
+        prefix_str = k
+        (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res = (str_lines status).find_map fn (l)
+        text = l
+        prefix_str = k
+        (if (text.starts_with prefix_str) == true then Some text[prefix_str.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res ?? json.Json.Null
     mut cwd = ((fs.read_link "$base/cwd").map (fn (p) = "${p.display}")) ?? ""
     mut exe = ((fs.read_link "$base/exe").map (fn (p) = "${p.display}")) ?? ""
     mut fds = ((fs.read_dir "$base/fd").map (fn (d) = trunc_i64 d.length)) ?? -1
-    _ca62 = do
+    mut io = do
       mut f: String = "io"
       (fs.read_text "$base/$f") ?? ""
-    mut io = _ca62
-    _tmp66 = fn (k:String)
-      _tmp65 = fn (l)
-        _sp63 = l
-        _pfx64 = k
-        (if (_sp63.starts_with _pfx64) == true then Some _sp63[_pfx64.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+    helper_3 = fn (k:String)
+      helper_4 = fn (l)
+        text_2 = l
+        prefix_str_2 = k
+        (if (text_2.starts_with prefix_str_2) == true then Some text_2[prefix_str_2.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
       (str_lines io).find_map fn (l)
-        _sp63 = l
-        _pfx64 = k
-        (if (_sp63.starts_with _pfx64) == true then Some _sp63[_pfx64.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
-    _ca67 = do
+        text_2 = l
+        prefix_str_2 = k
+        (if (text_2.starts_with prefix_str_2) == true then Some text_2[prefix_str_2.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+    arg_val = do
       mut f: String = "cgroup"
       (fs.read_text "$base/$f") ?? ""
-    _ts68 = (((str_lines _ca67).next ?? "").rsplit ":").next ?? ""
-    mut cgroup = "$_ts68"
+    ts_val = (((str_lines arg_val).next ?? "").rsplit ":").next ?? ""
+    mut cgroup = "$ts_val"
     mut environ = inspect.environ pid
     mut files = inspect.files pid
     if environ.is_none or files.is_none
       if let Some(_h_val) = self.shared.root.get
         mut _h = _h_val
-        if let Some(_ifb69) = _h.request "inspect $pid"
-          mut v = _ifb69
+        if let Some(mut v) = _h.request "inspect $pid"
           environ = environ.or_else (fn () = if ((not v["environ"].is_null)) == true then Some v["environ"] else None)
           files = files.or_else (fn () = if ((not v["files"].is_null)) == true then Some v["files"] else None)
     mut p: Option[ProcDetail] = None
     self.shared.proc_meta.with_lock fn (inout pm:Dict[i32, ProcDetail])
       p = pm.get pid
     mut container = p.and_then (fn (x) = x.container)
-    _call72 = container.and_then fn (id)
-      self.shared.proc_names.with_lock (fn (_mg70) = _mg70.get id)
-    mut cinfo = _call72
-    _ca77 = do
+    mut cinfo = container.and_then fn (id)
+      self.shared.proc_names.with_lock (fn (guard) = guard.get id)
+    arg_val_2 = do
       mut k: String = "State"
-      _tmp75 = fn (l)
-        _sp73 = l
-        _pfx74 = k
-        (if (_sp73.starts_with _pfx74) == true then Some _sp73[_pfx74.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call76 = (str_lines status).find_map fn (l)
-        _sp73 = l
-        _pfx74 = k
-        (if (_sp73.starts_with _pfx74) == true then Some _sp73[_pfx74.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call76 ?? json.Json.Null
-    _ca82 = do
+      helper_5 = fn (l)
+        text_3 = l
+        prefix_str_3 = k
+        (if (text_3.starts_with prefix_str_3) == true then Some text_3[prefix_str_3.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_2 = (str_lines status).find_map fn (l)
+        text_3 = l
+        prefix_str_3 = k
+        (if (text_3.starts_with prefix_str_3) == true then Some text_3[prefix_str_3.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_2 ?? json.Json.Null
+    arg_val_3 = do
       mut k: String = "Threads"
-      _tmp80 = fn (l)
-        _sp78 = l
-        _pfx79 = k
-        (if (_sp78.starts_with _pfx79) == true then Some _sp78[_pfx79.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call81 = (str_lines status).find_map fn (l)
-        _sp78 = l
-        _pfx79 = k
-        (if (_sp78.starts_with _pfx79) == true then Some _sp78[_pfx79.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call81 ?? json.Json.Null
-    _ca87 = do
+      helper_6 = fn (l)
+        text_4 = l
+        prefix_str_4 = k
+        (if (text_4.starts_with prefix_str_4) == true then Some text_4[prefix_str_4.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_3 = (str_lines status).find_map fn (l)
+        text_4 = l
+        prefix_str_4 = k
+        (if (text_4.starts_with prefix_str_4) == true then Some text_4[prefix_str_4.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_3 ?? json.Json.Null
+    arg_val_4 = do
       mut k: String = "PPid"
-      _tmp85 = fn (l)
-        _sp83 = l
-        _pfx84 = k
-        (if (_sp83.starts_with _pfx84) == true then Some _sp83[_pfx84.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call86 = (str_lines status).find_map fn (l)
-        _sp83 = l
-        _pfx84 = k
-        (if (_sp83.starts_with _pfx84) == true then Some _sp83[_pfx84.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call86 ?? json.Json.Null
-    _ca92 = do
+      helper_7 = fn (l)
+        text_5 = l
+        prefix_str_5 = k
+        (if (text_5.starts_with prefix_str_5) == true then Some text_5[prefix_str_5.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_4 = (str_lines status).find_map fn (l)
+        text_5 = l
+        prefix_str_5 = k
+        (if (text_5.starts_with prefix_str_5) == true then Some text_5[prefix_str_5.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_4 ?? json.Json.Null
+    arg_val_5 = do
       mut k: String = "Uid"
-      _tmp90 = fn (l)
-        _sp88 = l
-        _pfx89 = k
-        (if (_sp88.starts_with _pfx89) == true then Some _sp88[_pfx89.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call91 = (str_lines status).find_map fn (l)
-        _sp88 = l
-        _pfx89 = k
-        (if (_sp88.starts_with _pfx89) == true then Some _sp88[_pfx89.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call91 ?? json.Json.Null
-    _ca97 = do
+      helper_8 = fn (l)
+        text_6 = l
+        prefix_str_6 = k
+        (if (text_6.starts_with prefix_str_6) == true then Some text_6[prefix_str_6.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_5 = (str_lines status).find_map fn (l)
+        text_6 = l
+        prefix_str_6 = k
+        (if (text_6.starts_with prefix_str_6) == true then Some text_6[prefix_str_6.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_5 ?? json.Json.Null
+    arg_val_6 = do
       mut k: String = "VmPeak"
-      _tmp95 = fn (l)
-        _sp93 = l
-        _pfx94 = k
-        (if (_sp93.starts_with _pfx94) == true then Some _sp93[_pfx94.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call96 = (str_lines status).find_map fn (l)
-        _sp93 = l
-        _pfx94 = k
-        (if (_sp93.starts_with _pfx94) == true then Some _sp93[_pfx94.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call96 ?? json.Json.Null
-    _ca102 = do
+      helper_9 = fn (l)
+        text_7 = l
+        prefix_str_7 = k
+        (if (text_7.starts_with prefix_str_7) == true then Some text_7[prefix_str_7.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_6 = (str_lines status).find_map fn (l)
+        text_7 = l
+        prefix_str_7 = k
+        (if (text_7.starts_with prefix_str_7) == true then Some text_7[prefix_str_7.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_6 ?? json.Json.Null
+    arg_val_7 = do
       mut k: String = "VmSwap"
-      _tmp100 = fn (l)
-        _sp98 = l
-        _pfx99 = k
-        (if (_sp98.starts_with _pfx99) == true then Some _sp98[_pfx99.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call101 = (str_lines status).find_map fn (l)
-        _sp98 = l
-        _pfx99 = k
-        (if (_sp98.starts_with _pfx99) == true then Some _sp98[_pfx99.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call101 ?? json.Json.Null
-    _ca107 = do
+      helper_10 = fn (l)
+        text_8 = l
+        prefix_str_8 = k
+        (if (text_8.starts_with prefix_str_8) == true then Some text_8[prefix_str_8.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_7 = (str_lines status).find_map fn (l)
+        text_8 = l
+        prefix_str_8 = k
+        (if (text_8.starts_with prefix_str_8) == true then Some text_8[prefix_str_8.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_7 ?? json.Json.Null
+    arg_val_8 = do
       mut k: String = "voluntary_ctxt_switches"
-      _tmp105 = fn (l)
-        _sp103 = l
-        _pfx104 = k
-        (if (_sp103.starts_with _pfx104) == true then Some _sp103[_pfx104.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call106 = (str_lines status).find_map fn (l)
-        _sp103 = l
-        _pfx104 = k
-        (if (_sp103.starts_with _pfx104) == true then Some _sp103[_pfx104.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call106 ?? json.Json.Null
-    _ca112 = do
+      helper_11 = fn (l)
+        text_9 = l
+        prefix_str_9 = k
+        (if (text_9.starts_with prefix_str_9) == true then Some text_9[prefix_str_9.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_8 = (str_lines status).find_map fn (l)
+        text_9 = l
+        prefix_str_9 = k
+        (if (text_9.starts_with prefix_str_9) == true then Some text_9[prefix_str_9.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_8 ?? json.Json.Null
+    arg_val_9 = do
       mut k: String = "nonvoluntary_ctxt_switches"
-      _tmp110 = fn (l)
-        _sp108 = l
-        _pfx109 = k
-        (if (_sp108.starts_with _pfx109) == true then Some _sp108[_pfx109.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call111 = (str_lines status).find_map fn (l)
-        _sp108 = l
-        _pfx109 = k
-        (if (_sp108.starts_with _pfx109) == true then Some _sp108[_pfx109.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
-      _call111 ?? json.Json.Null
-    _ca116 = do
+      helper_12 = fn (l)
+        text_10 = l
+        prefix_str_10 = k
+        (if (text_10.starts_with prefix_str_10) == true then Some text_10[prefix_str_10.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_9 = (str_lines status).find_map fn (l)
+        text_10 = l
+        prefix_str_10 = k
+        (if (text_10.starts_with prefix_str_10) == true then Some text_10[prefix_str_10.length:] else None).map (fn (v) = (_ben_trim_start_matches v ":").trim)
+      call_res_9 ?? json.Json.Null
+    arg_val_10 = do
       mut k: String = "read_bytes"
-      _tmp115 = fn (l)
-        _sp113 = l
-        _pfx114 = k
-        (if (_sp113.starts_with _pfx114) == true then Some _sp113[_pfx114.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+      helper_13 = fn (l)
+        text_11 = l
+        prefix_str_11 = k
+        (if (text_11.starts_with prefix_str_11) == true then Some text_11[prefix_str_11.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
       (str_lines io).find_map fn (l)
-        _sp113 = l
-        _pfx114 = k
-        (if (_sp113.starts_with _pfx114) == true then Some _sp113[_pfx114.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
-    _ca120 = do
+        text_11 = l
+        prefix_str_11 = k
+        (if (text_11.starts_with prefix_str_11) == true then Some text_11[prefix_str_11.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+    arg_val_11 = do
       mut k: String = "write_bytes"
-      _tmp119 = fn (l)
-        _sp117 = l
-        _pfx118 = k
-        (if (_sp117.starts_with _pfx118) == true then Some _sp117[_pfx118.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+      helper_14 = fn (l)
+        text_12 = l
+        prefix_str_12 = k
+        (if (text_12.starts_with prefix_str_12) == true then Some text_12[prefix_str_12.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
       (str_lines io).find_map fn (l)
-        _sp117 = l
-        _pfx118 = k
-        (if (_sp117.starts_with _pfx118) == true then Some _sp117[_pfx118.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
-    Dict { "pid": pid, "name": p.map (fn (p) = p.name), "command": p.map (fn (p) = p.cmd), "exe": exe, "cwd": cwd, "fds": fds, "cgroup": cgroup, "state": _ca77, "threads": _ca82, "ppid": _ca87, "uid": _ca92, "vmPeak": _ca97, "vmSwap": _ca102, "ctxtVoluntary": _ca107, "ctxtInvoluntary": _ca112, "readBytes": _ca116, "writeBytes": _ca120, "containerId": container, "containerName": cinfo.map (fn (c) = c.name), "containerImage": cinfo.map (fn (c) = c.image), "containerStatus": cinfo.map (fn (c) = c.status), "engine": cinfo.map (fn (c) = c.engine), "gpus": p.map (fn (p) = p.gpus), "vram": p.map (fn (p) = p.vram), "gtt": p.map (fn (p) = p.gtt), "gpuEngines": p.map (fn (p) = p.gpu_engines.to_vec), "environ": environ, "files": files }
+        text_12 = l
+        prefix_str_12 = k
+        (if (text_12.starts_with prefix_str_12) == true then Some text_12[prefix_str_12.length:] else None).and_then (fn (v) = (_ben_trim_start_matches v ":").trim.parse[u64].ok)
+    Dict { "pid": pid, "name": p.map (fn (p) = p.name), "command": p.map (fn (p) = p.cmd), "exe": exe, "cwd": cwd, "fds": fds, "cgroup": cgroup, "state": arg_val_2, "threads": arg_val_3, "ppid": arg_val_4, "uid": arg_val_5, "vmPeak": arg_val_6, "vmSwap": arg_val_7, "ctxtVoluntary": arg_val_8, "ctxtInvoluntary": arg_val_9, "readBytes": arg_val_10, "writeBytes": arg_val_11, "containerId": container, "containerName": cinfo.map (fn (c) = c.name), "containerImage": cinfo.map (fn (c) = c.image), "containerStatus": cinfo.map (fn (c) = c.status), "engine": cinfo.map (fn (c) = c.engine), "gpus": p.map (fn (p) = p.gpus), "vram": p.map (fn (p) = p.vram), "gtt": p.map (fn (p) = p.gtt), "gpuEngines": p.map (fn (p) = p.gpu_engines.to_vec), "environ": environ, "files": files }
 
 

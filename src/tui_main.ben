@@ -41,34 +41,32 @@ def leave -> ()
 ## One sample, printed: a check that sampling works here (used in CI).
 def self_test -> i32
   mut e = Engine.new
-  _ch0 = make_chan[Json] 0
-  mut (tx, rx) = (_ch0, _ch0)
+  chan = make_chan[Json] 0
+  mut (tx, rx) = (chan, chan)
   e.start (fn (v) = tx.send v)
   mut last = json.null_val
   for _ in 0..2
-    _rto1 = rx.recv_timeout (10 * 1000)
-    _m2 = if (_rto1.is_some) == true then Ok (_rto1.unwrap) else Err "timeout"
-    match _m2
-      Ok(v) ->
-        mut v = v
+    rto_val = rx.recv_timeout (10 * 1000)
+    match if (rto_val.is_some) == true then Ok (rto_val.unwrap) else Err "timeout"
+      Ok(mut v) ->
         last = v
       Err(_) ->
         eprint "no sample within 10 s"
         return 1
   for l in layout.summary last []
     print "$l"
-  _fmt3 = last["procs"]["tasks"]
-  _fmt4 = last["rows"]["count"]
-  print "$_fmt3 processes in $_fmt4 rows"
+  formatted = last["procs"]["tasks"]
+  formatted_2 = last["rows"]["count"]
+  print "$formatted processes in $formatted_2 rows"
   if (env.get "TREETOP_DEBUG_TOP").is_some
-    _fmt5 = last["top"]
-    print "$_fmt5"
+    formatted_3 = last["top"]
+    print "$formatted_3"
     for g in last["gpus"].as_array.flatten
-      _fmt6 = g["pdev"]
-      _fmt7 = g["busy"]
-      _fmt8 = g["unattributed"]
-      _fmt9 = g["rocm"]
-      print "$_fmt6 busy $_fmt7 unattributed $_fmt8 rocm $_fmt9"
+      formatted_4 = g["pdev"]
+      formatted_5 = g["busy"]
+      formatted_6 = g["unattributed"]
+      formatted_7 = g["rocm"]
+      print "$formatted_4 busy $formatted_5 unattributed $formatted_6 rocm $formatted_7"
   if (last["rows"]["count"].as_u64 ?? 0) == 0
     return 1
   0
@@ -87,7 +85,7 @@ def sudo_then_root inout app:App -> ()
     app.opts.root_mode = false
 
 static QUIT: sync.AtomicBool = sync.AtomicBool.new false
-def on_quit_signal _unused0:i64 -> ()
+def on_quit_signal unused:i64 -> ()
   QUIT.store true 0
 
 ## Makes sure we leave when asked (TERM/HUP/INT) or when our terminal is
@@ -95,8 +93,8 @@ def on_quit_signal _unused0:i64 -> ()
 ## can spin there forever). The main loop gets a moment to save and leave
 ## properly first.
 def watchdog -> ()
-  _tmp11 = fn ()
-    mut _lres10: Option[i64] = None
+  helper = fn ()
+    mut match_result: Option[i64] = None
     while true
       sync.sleep_ms 500
       mut t: libc.termios = libc.termios {}
@@ -105,9 +103,9 @@ def watchdog -> ()
       if QUIT.load 0
         sync.sleep_ms 1500
         process.exit 0
-    _lres10.unwrap
-  _call12 = (sync.ThreadBuilder.new.name "treetop-watchdog").spawn fn ()
-    mut _lres10: Option[i64] = None
+    match_result.unwrap
+  call_res = (sync.ThreadBuilder.new.name "treetop-watchdog").spawn fn ()
+    mut match_result: Option[i64] = None
     while true
       sync.sleep_ms 500
       mut t: libc.termios = libc.termios {}
@@ -116,41 +114,21 @@ def watchdog -> ()
       if QUIT.load 0
         sync.sleep_ms 1500
         process.exit 0
-    _lres10.unwrap
-  _call12.ok
+    match_result.unwrap
+  call_res.ok
 
 def run -> Result[(), String]
   for sig in [libc.SIGTERM, libc.SIGHUP, libc.SIGINT]
     libc.signal sig (trunc_i64 0)
   mut engine = Engine.new
-  _ch13 = make_chan[Msg] 256
-  mut (tx, rx) = (_ch13, _ch13)
+  chan = make_chan[Msg] 256
+  mut (tx, rx) = (chan, chan)
   mut app = App.new engine tx
   mut tx = tx
-  _tmp18 = fn (v)
-    _ms14 = tx.try_send (Msg.Update v)
-    mut _mr15: Option[bool] = Some false
-    mut _mm16 = false
-    if not _mm16
-      match _ms14
-        Err(_vp17) ->
-          if (_vp17 == "closed")
-            _mm16 = true
-            _mr15 = Some (true)
-        _ -> ()
-    not (_mr15 ?? false)
+  helper = fn (v)
+    not (tx.try_send (Msg.Update v) is Err("closed"))
   engine.start fn (v)
-    _ms14 = tx.try_send (Msg.Update v)
-    mut _mr15: Option[bool] = Some false
-    mut _mm16 = false
-    if not _mm16
-      match _ms14
-        Err(_vp17) ->
-          if (_vp17 == "closed")
-            _mm16 = true
-            _mr15 = Some (true)
-        _ -> ()
-    not (_mr15 ?? false)
+    not (tx.try_send (Msg.Update v) is Err("closed"))
   watchdog
   enter?
   mut term = (Terminal.new (CrosstermBackend.new 1))?
@@ -162,12 +140,7 @@ def run -> Result[(), String]
     if QUIT.load 0
       app.quit = true
     app.update_hold
-    while true
-      _trv19 = rx.try_recv
-      _wl20 = if (_trv19.is_some) == true then Ok (_trv19.unwrap) else Err "empty"
-      if not ((_wl20.is_ok))
-        break
-      mut m = (_wl20.unwrap)
+    while let Some(mut m) = rx.try_recv
       app.on_msg m
       redraw = true
     if app.want_sudo
@@ -179,12 +152,12 @@ def run -> Result[(), String]
       redraw = true
     if (redraw and true)
       draw_box = Mutex.new (app, geo)
-      _call22 = term.draw fn (inout f)
+      call_res = term.draw fn (inout f)
         mut cur_pair = draw_box.get
         mut a_cur = cur_pair.0
         g_cur = ui.draw f a_cur
         draw_box.set (a_cur, Some g_cur)
-      _call22?
+      call_res?
       out_pair = draw_box.get
       app = out_pair.0
       geo = out_pair.1
@@ -193,32 +166,13 @@ def run -> Result[(), String]
     if app.quit
       break
     if (crossterm.poll 50)?
-      _m23 = crossterm.read?
-      mut _mf24 = false
-      if not _mf24
-        match _m23
-          Event.Key(k) ->
-            if (k.kind != KeyEventKind.Release)
-              _mf24 = true
-              input.key app k
-          _ -> ()
-      if not _mf24
-        match _m23
-          Event.Mouse(m) ->
-            _mf24 = true
-            if let Some(_ifb25) = geo
-              mut g = _ifb25
-              input.mouse app g m
-          _ -> ()
-      if not _mf24
-        match _m23
-          Event.Resize ->
-            _mf24 = true
-            ()
-          _ -> ()
-      if not _mf24
-        _mf24 = true
-        continue
+      match crossterm.read?
+        Event.Key(k) if k.kind != KeyEventKind.Release -> input.key app k
+        Event.Mouse(m) ->
+          if let Some(mut g) = geo
+            input.mouse app g m
+        Event.Resize -> ()
+        _ -> continue
       redraw = true
   app.save
   leave
@@ -226,54 +180,35 @@ def run -> Result[(), String]
 
 def main -> ()
   mut args: Array[String] = env.args.skip 1
-  _m26 = args.first.map (fn (_s:String) = _s)
-  mut _mf27 = false
-  if not _mf27
-    if ((_m26.is_some) and ((_m26.unwrap) == "--root-helper"))
-      _mf27 = true
+  match args.first.map (fn (_s:String) = _s)
+    Some("--root-helper") ->
       root.helper_main
       return ()
-  if not _mf27
-    if ((_m26.is_some) and ((_m26.unwrap) == "--inspect"))
-      _mf27 = true
+    Some("--inspect") ->
       root.inspect_main (trunc_i32 (((args.get 1).and_then (fn (p) = p.parse[i64].ok)) ?? 0))
       return ()
-  if not _mf27
-    if ((_m26.is_some) and ((_m26.unwrap) == "-h"))
-      _mf27 = true
+    Some("-h") ->
       print HELP
       return ()
-  if not _mf27
-    if ((_m26.is_some) and ((_m26.unwrap) == "--help"))
-      _mf27 = true
+    Some("--help") ->
       print HELP
       return ()
-  if not _mf27
-    if ((_m26.is_some) and ((_m26.unwrap) == "-V"))
-      _mf27 = true
-      _fmt28 = env.get "CARGO_PKG_VERSION" ?? "0.3.1"
-      print "treetop-tui $_fmt28"
+    Some("-V") ->
+      formatted = env.get "CARGO_PKG_VERSION" ?? "0.3.1"
+      print "treetop-tui $formatted"
       return ()
-  if not _mf27
-    if ((_m26.is_some) and ((_m26.unwrap) == "--version"))
-      _mf27 = true
-      _fmt29 = env.get "CARGO_PKG_VERSION" ?? "0.3.1"
-      print "treetop-tui $_fmt29"
+    Some("--version") ->
+      formatted_2 = env.get "CARGO_PKG_VERSION" ?? "0.3.1"
+      print "treetop-tui $formatted_2"
       return ()
-  if not _mf27
-    if ((_m26.is_some) and ((_m26.unwrap) == "--self-test"))
-      _mf27 = true
-      process.exit self_test
-  if not _mf27
-    _mf27 = true
-    ()
+    Some("--self-test") -> process.exit self_test
+    _ -> ()
   mut hook = fn () = (fn (_pi:String) = ())
   (fn (_ph:(String -> ())) = ()) fn (info)
     leave
     hook info
     ()
-  if let Err(_ifb30) = run
-    mut e = _ifb30
+  if let Err(mut e) = run
     leave
     eprint "treetop-tui: $e"
     Ok ()
