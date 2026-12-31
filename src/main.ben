@@ -12,7 +12,7 @@ import engine
 import layout
 import root as root
 import settings
-import qml.qml_registry
+import ui.qml_registry
 import ui_canvas
 import ui_controls_basic
 import ui_core
@@ -94,7 +94,7 @@ pub def audit_ui -> i32
   ui_controls_basic.init ()
   bridge.setup_context_props ""
   bridge.register_treetop ()
-  qml.qml_registry.register_all ()
+  ui.qml_registry.register_all ()
 
   win = ui_core.create "Main" (ui_core.root_ctx ()) -1
   if win < 0
@@ -208,7 +208,7 @@ pub def run start_hidden:bool toggle:bool -> i32
       break
   bridge.setup_context_props settings_url
   bridge.register_treetop ()
-  qml.qml_registry.register_all ()
+  ui.qml_registry.register_all ()
 
   if start_hidden
     ui_core.set_extra (ui_core.root_ctx ()) "startHidden" (ui_js.bool true)
