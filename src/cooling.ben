@@ -39,11 +39,11 @@ pub def query -> Array[json.Json]
     return []
   let Ok(mut child) = ((((process.Command.new bin).args ["status", "--json"]).stdout 1).stderr 2).spawn else
     return []
-  mut deadline = (os_monotonic_ms ()) + (5 * 1000)
+  mut deadline = os_monotonic_ms + (5 * 1000)
   while true
     match child.try_wait
       Ok(Some(_)) -> break
-      Ok(None) if (os_monotonic_ms ()) < deadline -> sync.sleep_ms 50
+      Ok(None) if os_monotonic_ms < deadline -> sync.sleep_ms 50
       _ ->
         _ = child.kill
         _ = child.wait

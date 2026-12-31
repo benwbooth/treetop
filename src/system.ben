@@ -467,7 +467,7 @@ impl System
     mut meminfo = (read "/proc/meminfo") ?? ""
     if stat.is_empty and meminfo.is_empty
       return ()
-    mut now = os_monotonic_ms ()
+    mut now = os_monotonic_ms
     max_val = (self.last.map (fn (l) = ((now - l) as f64) / 1000.0)) ?? 1.0
     max_val_2 = 0.05
     mut dt = if (max_val > max_val_2) == true then max_val else max_val_2

@@ -26,28 +26,28 @@ import TipGate
 import WindowControls
 
 pub def register_all -> ()
-  AppMenu.register ()
-  ChromeButtons.register ()
-  ChromeResizeEdges.register ()
-  ChromeTitleArea.register ()
-  GpuPanel.register ()
-  HiddenChip.register ()
-  KineticScroll.register ()
-  MacComboBox.register ()
-  MacComboItem.register ()
-  MacComboPopup.register ()
-  MacMenu.register ()
-  MacMenuBackground.register ()
-  MacMenuButton.register ()
-  MacMenuIcon.register ()
-  MacMenuItem.register ()
-  MacMenuSeparator.register ()
-  MacMenuStyle.register ()
-  Main.register ()
-  Meter.register ()
-  ProcessTable.register ()
-  SectionHeader.register ()
-  Sparkline.register ()
-  StatCard.register ()
-  TipGate.register ()
-  WindowControls.register ()
+  AppMenu.register
+  ChromeButtons.register
+  ChromeResizeEdges.register
+  ChromeTitleArea.register
+  GpuPanel.register
+  HiddenChip.register
+  KineticScroll.register
+  MacComboBox.register
+  MacComboItem.register
+  MacComboPopup.register
+  MacMenu.register
+  MacMenuBackground.register
+  MacMenuButton.register
+  MacMenuIcon.register
+  MacMenuItem.register
+  MacMenuSeparator.register
+  MacMenuStyle.register
+  Main.register
+  Meter.register
+  ProcessTable.register
+  SectionHeader.register
+  Sparkline.register
+  StatCard.register
+  TipGate.register
+  WindowControls.register

@@ -274,7 +274,7 @@ impl App
           signals.push (sn, sv)
     _emp_tg: Array[i32] = []
     mut _init_tg: Set[i32] = _emp_tg
-    mut app = App { engine: engine, tx: tx, opts: opts, dirty: Set {}, snap: Dict {}, hist: Histories.default_val, rows: [], keys: [], collapsed_count: 0, cur_key: cur_key, cur_pid: 0, top: 0, hscroll: 0, hmax: 0, view_w: 80, page: 20, table_y: 0, tagged: _init_tg, status: None, editing_filter: false, popup: None, frozen: false, held: false, over_table: false, last_input: (os_monotonic_ms ()) - (60 * 1000), drag: None, mouse: None, mouse_moved: os_monotonic_ms (), status_rect: None, status_hovered: None, last_click: None, quit: false, root_on: false, root_starting: false, signals: signals, want_sudo: false, restored: false }
+    mut app = App { engine: engine, tx: tx, opts: opts, dirty: Set {}, snap: Dict {}, hist: Histories.default_val, rows: [], keys: [], collapsed_count: 0, cur_key: cur_key, cur_pid: 0, top: 0, hscroll: 0, hmax: 0, view_w: 80, page: 20, table_y: 0, tagged: _init_tg, status: None, editing_filter: false, popup: None, frozen: false, held: false, over_table: false, last_input: os_monotonic_ms - (60 * 1000), drag: None, mouse: None, mouse_moved: os_monotonic_ms, status_rect: None, status_hovered: None, last_click: None, quit: false, root_on: false, root_starting: false, signals: signals, want_sudo: false, restored: false }
     mut o = app.opts
     app.engine.set_view o.view
     app.engine.set_sort o.sort_key o.sort_desc
@@ -345,8 +345,8 @@ impl App
 
   ## Hold the order while the pointer is over the list or you just used it.
   pub def update_hold inout self -> ()
-    mut pointer = self.over_table and (((os_monotonic_ms ()) - self.mouse_moved) < (10 * 1000))
-    mut hold = pointer or (((os_monotonic_ms ()) - self.last_input) < (3 * 1000))
+    mut pointer = self.over_table and ((os_monotonic_ms - self.mouse_moved) < (10 * 1000))
+    mut hold = pointer or ((os_monotonic_ms - self.last_input) < (3 * 1000))
     if hold != self.frozen
       self.frozen = hold
       self.engine.set_frozen hold
@@ -354,17 +354,17 @@ impl App
   pub def notify inout self text:String -> ()
     mut t = text
     if not t.is_empty
-      self.status = Some (t, os_monotonic_ms ())
+      self.status = Some (t, os_monotonic_ms)
       self.status_hovered = None
 
   pub def status_text inout self -> Option[String]
     mut (t, at) = self.status?
     mut six = 6 * 1000
-    if (((os_monotonic_ms ()) - at) >= six) and (self.status_hovered.is_none_or (fn (h) = ((os_monotonic_ms ()) - h) >= six))
+    if ((os_monotonic_ms - at) >= six) and (self.status_hovered.is_none_or (fn (h) = (os_monotonic_ms - h) >= six))
       return None
     if let (Some((mut x, mut y, mut w)), Some((mut mx, mut my))) = (self.status_rect, self.mouse)
       if ((my == y) and (mx >= x)) and (mx < (x + w))
-        self.status_hovered = Some (os_monotonic_ms ())
+        self.status_hovered = Some os_monotonic_ms
     Some t
 
   pub def on_msg inout self m:Msg -> ()
@@ -376,7 +376,7 @@ impl App
           if v["pid"].as_i64 == (Some (trunc_i64 d.pid))
             d.waiting_root = false
             if let Some(mut e) = v["error"].as_str
-              self.status = Some ("$e", os_monotonic_ms ())
+              self.status = Some ("$e", os_monotonic_ms)
             else
               if d.info["environ"].is_null
                 d.info["environ"] = v["environ"]

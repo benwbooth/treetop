@@ -135,7 +135,7 @@ def run -> Result[(), String]
   term.clear?
   mut geo: Option[ui.Geometry] = None
   mut redraw = true
-  mut last_draw = os_monotonic_ms ()
+  mut last_draw = os_monotonic_ms
   while true
     if QUIT.load 0
       app.quit = true
@@ -148,7 +148,7 @@ def run -> Result[(), String]
       sudo_then_root app
       term.clear?
       redraw = true
-    if (((os_monotonic_ms ()) - app.mouse_moved) < 1500) and (((os_monotonic_ms ()) - last_draw) > 100)
+    if ((os_monotonic_ms - app.mouse_moved) < 1500) and ((os_monotonic_ms - last_draw) > 100)
       redraw = true
     if (redraw and true)
       draw_box = Mutex.new (app, geo)
@@ -162,7 +162,7 @@ def run -> Result[(), String]
       app = out_pair.0
       geo = out_pair.1
       redraw = false
-      last_draw = os_monotonic_ms ()
+      last_draw = os_monotonic_ms
     if app.quit
       break
     if (crossterm.poll 50)?

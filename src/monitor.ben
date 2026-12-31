@@ -301,7 +301,7 @@ impl Monitor
       while let Some(svg_ro) = tray_svg_rx.recv
         flip = not flip
         name = if flip then "tray-a.svg" else "tray-b.svg"
-        mut dir = (if (((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).is_some) == true then ((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).unwrap else (env.temp_dir ())).join "treetop"
+        mut dir = (if (((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).is_some) == true then ((env.get "XDG_RUNTIME_DIR").map (fn (_p) = Path _p)).unwrap else env.temp_dir).join "treetop"
         mut path = dir.join name
         if (fs.mkdir_p dir).is_ok and (fs.write_text path svg_ro).is_ok
           url = "file://${path.display}"

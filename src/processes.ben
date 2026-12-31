@@ -385,7 +385,7 @@ def dynamic_users -> Array[(u32, String)]
 
 impl Processes
   pub def new -> Processes
-    Processes { statics: Dict {}, prev_ticks: Dict {}, prev_io: Dict {}, prev_cnet: Dict {}, kfd: Dict {}, gpu_uses_cached: Dict {}, cnet: Dict {}, users: load_users, users_at: os_monotonic_ms (), clk_tck: (trunc_i64 (libc.sysconf libc._SC_CLK_TCK)) as f64, page: trunc_u64 (libc.sysconf libc._SC_PAGESIZE), procs: Dict {}, view: View.Tree, sort_key: "cpu", sort_desc: true, filter: "", show_kernel: false, collapsed: Set {}, names: containers.spawn_poller, gpu: gpu.spawn_poller, gpu_order: [], gpu_busy: [], rocm_last: Processes.load_rocm_last, frozen: false, focus: None, root: None, pending_collapsed: [], pending_focus: None, restored: false, saved_view: "", prev_rank: Dict {} }
+    Processes { statics: Dict {}, prev_ticks: Dict {}, prev_io: Dict {}, prev_cnet: Dict {}, kfd: Dict {}, gpu_uses_cached: Dict {}, cnet: Dict {}, users: load_users, users_at: os_monotonic_ms, clk_tck: (trunc_i64 (libc.sysconf libc._SC_CLK_TCK)) as f64, page: trunc_u64 (libc.sysconf libc._SC_PAGESIZE), procs: Dict {}, view: View.Tree, sort_key: "cpu", sort_desc: true, filter: "", show_kernel: false, collapsed: Set {}, names: containers.spawn_poller, gpu: gpu.spawn_poller, gpu_order: [], gpu_busy: [], rocm_last: Processes.load_rocm_last, frozen: false, focus: None, root: None, pending_collapsed: [], pending_focus: None, restored: false, saved_view: "", prev_rank: Dict {} }
 
   def rocm_file -> Path
     Processes.view_file.with_file_name "rocm-last.json"
@@ -698,7 +698,7 @@ impl Processes
         gpus_s2 += "$gn"
       p.gpus = gpus_s2
       procs.insert pid p
-    if ((os_monotonic_ms ()) - self.users_at) > (30 * 1000)
+    if (os_monotonic_ms - self.users_at) > (30 * 1000)
       mut missing_u = false
       for _upk in procs
         if not (self.users.contains_key _upk.1.uid)
@@ -706,7 +706,7 @@ impl Processes
           break
       if missing_u
         self.users = load_users
-        self.users_at = os_monotonic_ms ()
+        self.users_at = os_monotonic_ms
     self.procs = procs
     self.apply_saved_view
 

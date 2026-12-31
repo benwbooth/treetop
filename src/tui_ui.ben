@@ -1912,7 +1912,7 @@ def tooltip inout buf:Buffer app:App g:Geometry area:Rect -> ()
     return ()
   let Some((mut mx, mut my)) = app.mouse else
     return ()
-  mut since = (os_monotonic_ms ()) - app.mouse_moved
+  mut since = os_monotonic_ms - app.mouse_moved
   let Some(mut hit) = g.at mx my else
     return ()
   mut tip_hit: Option[Hit] = None

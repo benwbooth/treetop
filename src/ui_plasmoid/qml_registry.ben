@@ -5,7 +5,7 @@ import configGeneral
 import main
 
 pub def register_all -> ()
-  KStat.register ()
-  StackedLabel.register ()
-  configGeneral.register ()
-  main.register ()
+  KStat.register
+  StackedLabel.register
+  configGeneral.register
+  main.register

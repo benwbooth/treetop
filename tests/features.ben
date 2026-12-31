@@ -414,7 +414,7 @@ def check_probe_health pr:ProbeResult -> String
   ""
 
 def record inout st:SuiteState name:String ok:bool detail:String t0_ms:i64 -> ()
-  dt = fmt_secs ((os_monotonic_ms ()) - t0_ms)
+  dt = fmt_secs (os_monotonic_ms - t0_ms)
   if ok
     st.passed += 1
     print "[PASS] $name ($dt): $detail"
@@ -425,7 +425,7 @@ def record inout st:SuiteState name:String ok:bool detail:String t0_ms:i64 -> ()
   ()
 
 def main -> ()
-  suite_t0 = os_monotonic_ms ()
+  suite_t0 = os_monotonic_ms
   repo = env.get_env_or "TREETOP_REPO" REPO_DIR
   bin = find_binary repo
   if bin.is_empty
@@ -436,7 +436,7 @@ def main -> ()
   mut st = SuiteState { passed: 0, failed: 0, failures: [], baseline_js: [] }
 
   ## ── 1. CLI --help ────────────────────────────────────────────────────────
-  t1 = os_monotonic_ms ()
+  t1 = os_monotonic_ms
   v1 = run_cli bin ["--help"] 15
   r1 = v1.0
   c1 = v1.1
@@ -445,7 +445,7 @@ def main -> ()
   record st "CLI --help" ok1 "rc=${r1.rc}, len=${out1.length}, crashes=${c1.length}" t1
 
   ## ── 2. CLI --version ─────────────────────────────────────────────────────
-  t2 = os_monotonic_ms ()
+  t2 = os_monotonic_ms
   v2 = run_cli bin ["--version"] 15
   r2 = v2.0
   c2 = v2.1
@@ -454,7 +454,7 @@ def main -> ()
   record st "CLI --version" ok2 "rc=${r2.rc}, out='$ver_out', crashes=${c2.length}" t2
 
   ## ── 3. CLI --inspect 1 ───────────────────────────────────────────────────
-  t3 = os_monotonic_ms ()
+  t3 = os_monotonic_ms
   v3 = run_cli bin ["--inspect", "1"] 15
   r3 = v3.0
   c3 = v3.1
@@ -463,7 +463,7 @@ def main -> ()
   record st "CLI --inspect 1" ok3 "rc=${r3.rc}, has_environ=${parsed3.has "environ"}, has_files=${parsed3.has "files"}, crashes=${c3.length}" t3
 
   ## ── 4. CLI --self-test ───────────────────────────────────────────────────
-  t4 = os_monotonic_ms ()
+  t4 = os_monotonic_ms
   v4 = run_cli bin ["--self-test"] 30
   r4 = v4.0
   c4 = v4.1
@@ -478,7 +478,7 @@ def main -> ()
   record st "CLI --self-test" ok4 detail4 t4
 
   ## ── 5. CLI --top ─────────────────────────────────────────────────────────
-  t5 = os_monotonic_ms ()
+  t5 = os_monotonic_ms
   v5 = run_cli bin ["--top"] 30
   r5 = v5.0
   c5 = v5.1
@@ -487,7 +487,7 @@ def main -> ()
   record st "CLI --top" ok5 "rc=${r5.rc}, cpu=${parsed5.has "cpu"}, mem=${parsed5.has "mem"}, sensors=${parsed5.has "sensors"}, crashes=${c5.length}" t5
 
   ## ── 6. CLI --audit-ui ────────────────────────────────────────────────────
-  t6 = os_monotonic_ms ()
+  t6 = os_monotonic_ms
   v6 = run_cli bin ["--audit-ui"] 45
   r6 = v6.0
   c6 = v6.1
@@ -510,7 +510,7 @@ def main -> ()
   record st "CLI --audit-ui" ok6 detail6 t6
 
   ## ── Pass 1: Discover live UI structure, resources, clickables, coordinates
-  t7 = os_monotonic_ms ()
+  t7 = os_monotonic_ms
   pr1 = run_probe bin "discover" [
     "wait 600",
     "dump init",
@@ -536,7 +536,7 @@ def main -> ()
     for sn in (walk_nodes cg)
       if (sn.s "t") == "Meter"
         core_meters += 1
-  expected_cores = cpu_count ()
+  expected_cores = cpu_count
   mut has_res_header = false
   for txt in (all_texts init_nodes)
     if txt.contains "Resources"
@@ -587,10 +587,10 @@ def main -> ()
     missing_ctrls.push "ListView#list"
 
   if not missing_ctrls.is_empty
-    record st "Control discovery" false "missing controls: [${missing_ctrls.string.join ", "}]" (os_monotonic_ms ())
+    record st "Control discovery" false "missing controls: [${missing_ctrls.string.join ", "}]" os_monotonic_ms
   else
     ## ── Pass 2: Exercise AppMenu, Hold toggle, ProcessTable + Filter typing, Scrolling, Titlebar drag, Close
-    t_p2 = os_monotonic_ms ()
+    t_p2 = os_monotonic_ms
     dx2 = drag_x + 60
     dy2 = drag_y + 15
     pr2 = run_probe bin "interactive" [
@@ -735,7 +735,7 @@ def main -> ()
     record st "Titlebar drag" drag_ok "rc=${pr2.cmd.rc}, nodes_after_drag=${n8.length}" t_p2
 
     ## ── Pass 3: Tree/List toggle ───────────────────────────────────────────
-    t_p3 = os_monotonic_ms ()
+    t_p3 = os_monotonic_ms
     list_item = find_clickable c4_view "List" ""
     tree_item = find_clickable c4_view "Tree" ""
     if (not list_item.found) or (not tree_item.found)
@@ -774,7 +774,7 @@ def main -> ()
       cleanup_probe pr3
 
     ## ── Pass 4: Close (WindowControls close button + Ctrl+Q clean exit) ────
-    t_p4 = os_monotonic_ms ()
+    t_p4 = os_monotonic_ms
     pr4 = run_probe bin "close" [
       "wait 400",
       "click ${close_btn.x} ${close_btn.y}",
@@ -792,7 +792,7 @@ def main -> ()
     cleanup_probe pr2
 
   ## ── Pass 5: 960x860 2x HiDPI layout (StatCard bounds + unclipped toolbar/close)
-  t_p5 = os_monotonic_ms ()
+  t_p5 = os_monotonic_ms
   pr5 = run_probe_sized bin "hidpi960" [
     "wait 1500",
     "dump d960",
@@ -832,7 +832,7 @@ def main -> ()
   cleanup_probe pr5
 
   ## ── Pass 6: Tall viewport (>32 process rows) + readable Command colors + tooltips
-  t_p6 = os_monotonic_ms ()
+  t_p6 = os_monotonic_ms
   pr6 = run_probe_sized bin "tall_tips" [
     "wait 1800",
     "dump d_tall",
@@ -858,7 +858,7 @@ def main -> ()
   record st "Tall viewport (>32 rows), readable Command colors & tooltips" ok16 "visible_rows=$lv_rows (>32), corrupt_color=$has_corrupt_color, tip_png_delta=${tip_bytes.length - base_bytes.length}B" t_p6
 
   ## ── Pass 7: Seamless tree trace lines & compact disclosure triangle spacing
-  t_p7 = os_monotonic_ms ()
+  t_p7 = os_monotonic_ms
   mut tree_vert_full: i64 = 0
   mut tree_horiz_arms: i64 = 0
   mut compact_arrows: i64 = 0
@@ -885,7 +885,7 @@ def main -> ()
   cleanup_probe pr6
 
   ## ── Pass 8: Sequential 6-row tooltip sweep (no stuck/stacked tooltips, 0 JS errors)
-  t_p8 = os_monotonic_ms ()
+  t_p8 = os_monotonic_ms
   mut row0_y: i64 = 622
   if let Some(lvt8) = find_node n_tall "list" "ListView"
     row0_y = (trunc_i64 (lvt8.f "y")) + 8
@@ -922,7 +922,7 @@ def main -> ()
   cleanup_probe pr8
 
   ## ── Pass 9: 2x HiDPI column alignment, cell colors & Nix store command spans
-  t_p9 = os_monotonic_ms ()
+  t_p9 = os_monotonic_ms
   pr9 = run_probe_sized bin "hidpi_align" [
     "wait 1800",
     "dump d_2x_1",
@@ -975,7 +975,7 @@ def main -> ()
   cleanup_probe pr9
 
   ## ── Pass 10: Dialogs (InspectDialog tabs/scroll/Close, HelpDialog, AboutDialog 0.3.1)
-  t_p10 = os_monotonic_ms ()
+  t_p10 = os_monotonic_ms
   pr10 = run_probe_sized bin "dialogs_all" [
     "wait 600",
     "paint",
@@ -1089,7 +1089,7 @@ def main -> ()
   cleanup_probe pr10
 
   ## ── Pass 11: Auto-fitting columns & wide+tall 1920x1400 2x HiDPI smooth scroll perf
-  t_p11 = os_monotonic_ms ()
+  t_p11 = os_monotonic_ms
   mut p11_cmds: Array[String] = [
     "wait 500",
     "paint",
@@ -1189,7 +1189,7 @@ def main -> ()
   _ = fs.remove_tree pr11_dir
 
   ## ── Pass 12: Grouped Sensors section (atomic chips, clean labels, untruncated summary)
-  t_p12 = os_monotonic_ms ()
+  t_p12 = os_monotonic_ms
   pr12 = run_probe bin "pass12_sens" [
     "wait 2200",
     "paint",
@@ -1217,7 +1217,7 @@ def main -> ()
   cleanup_probe pr12
 
   total = st.passed + st.failed
-  elapsed = fmt_secs ((os_monotonic_ms ()) - suite_t0)
+  elapsed = fmt_secs (os_monotonic_ms - suite_t0)
   print "\nSummary: ${st.passed}/${total} feature tests passed ($elapsed)"
   if st.failed > 0
     for f in st.failures

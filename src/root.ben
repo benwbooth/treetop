@@ -135,8 +135,8 @@ def sample gpu:gpu.Shared inout net:NetAccounting inout last:i64 -> json.Json
   mut gpu: Map[String, json.Json] = gpu.get.map fn ((mut pid, mut uses))
     mut list: Array[json.Json] = uses.map (fn (u) = Dict { "pdev": u.pdev, "vram": u.vram, "gtt": u.gtt, "engines": u.engines })
     ("$pid", list)
-  mut secs = ((trunc_i64 ((os_monotonic_ms ()) - last)) as f64) / 1000.0
-  last = os_monotonic_ms ()
+  mut secs = ((trunc_i64 (os_monotonic_ms - last)) as f64) / 1000.0
+  last = os_monotonic_ms
   helper_2 = fn (pair)
     mut p = pair.0
     mut r = (pair.1).0
@@ -199,7 +199,7 @@ def serve input:String out_in:String st:Mutex[HelperState] -> ()
     mut reply = match parts.first
       Some("sample") ->
         mut cur_st = st.raw_lock
-        mut fresh = (cur_st.cached.filter (fn (pair) = ((os_monotonic_ms ()) - pair.0) < 700)).map (fn (pair) = pair.1)
+        mut fresh = (cur_st.cached.filter (fn (pair) = (os_monotonic_ms - pair.0) < 700)).map (fn (pair) = pair.1)
         match_val = match fresh
           Some(mut v) ->
             v
@@ -207,7 +207,7 @@ def serve input:String out_in:String st:Mutex[HelperState] -> ()
             mut s = cur_st
             mut v = sample s.gpu s.net s.last
             v["cooling"] = s.cooling.get
-            s.cached = Some (os_monotonic_ms (), v)
+            s.cached = Some (os_monotonic_ms, v)
             cur_st = s
             v
         st.raw_store cur_st
@@ -263,9 +263,9 @@ def own_scope -> ()
 ## for LINGER it exits (a restart or rebuild within that reconnects).
 pub def helper_main -> ()
   own_scope
-  mut st = Mutex.new (HelperState { gpu: gpu.spawn_poller, cooling: cooling.spawn_poller, net: NetAccounting.start, last: os_monotonic_ms (), cached: None })
+  mut st = Mutex.new (HelperState { gpu: gpu.spawn_poller, cooling: cooling.spawn_poller, net: NetAccounting.start, last: os_monotonic_ms, cached: None })
   mut active = sync.AtomicUsize.new 1
-  mut idle_since = Mutex.new (os_monotonic_ms ())
+  mut idle_since = Mutex.new os_monotonic_ms
   helper = fn (k)
     (env.get k).ok.and_then (fn (u) = u.parse[u32].ok)
   mut uid = ["PKEXEC_UID", "SUDO_UID"].find_map fn (k)
@@ -300,14 +300,14 @@ pub def helper_main -> ()
               reader.close
             stream.close
             if (active_in.fetch_sub 1 0) == 1
-              idle_since_in.set (os_monotonic_ms ())
+              idle_since_in.set os_monotonic_ms
               ()
             else
               ()
         ()
   serve "" "" st
   if (active.fetch_sub 1 0) == 1
-    idle_since.set (os_monotonic_ms ())
+    idle_since.set os_monotonic_ms
   if path.is_none
     return ()
   while true

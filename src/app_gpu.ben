@@ -203,10 +203,10 @@ def kfd_acc -> Mutex[Acc]
     KFD_ACC_PTR = Some m
     _ = (sync.ThreadBuilder.new.name "kfd-sampler").spawn fn ()
       mut files: Array[(String, Path)] = []
-      mut listed = (os_monotonic_ms ()) - (10 * 1000)
+      mut listed = os_monotonic_ms - (10 * 1000)
       while true
-        if ((os_monotonic_ms ()) - listed) >= 500
-          listed = os_monotonic_ms ()
+        if (os_monotonic_ms - listed) >= 500
+          listed = os_monotonic_ms
           files.clear
           for e in (fs.read_dir (KFD + "/proc")).flatten.flatten
             let Some(mut pid) = e.file_name.to_str.and_then (fn (s) = s.parse[i32].ok) else
@@ -338,7 +338,7 @@ pub def spawn_poller -> Shared
           for u in users
             ulist.push u
           ulist
-      mut now = os_monotonic_ms ()
+      mut now = os_monotonic_ms
       mut result: Dict[i32, Array[GpuUse]] = Dict {}
       _emp_s: Array[(i32, String, u64)] = []
       _emp_nu: Array[i32] = []

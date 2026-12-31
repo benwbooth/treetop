@@ -177,7 +177,7 @@ pub def encode v:String -> String
 impl Settings
   ## The shared settings file (missing is fine: everything defaults).
   pub def load -> Settings
-    Settings.load_from (path ())
+    Settings.load_from path
 
   pub def load_from path:Path -> Settings
     mut s = Settings { path: path, groups: [], loaded_at: None }
@@ -347,7 +347,7 @@ impl Settings
 ## changed into the shared file. A session left by an unclean exit is
 ## merged at the next start.
 def session_paths name:String -> (Path, Path)
-  mut p = path ()
+  mut p = path
   (p.with_file_name "$name.conf", p.with_file_name "$name.base.conf")
 
 pub def begin_session name:String -> Path
@@ -355,7 +355,7 @@ pub def begin_session name:String -> Path
   mut (private, base) = session_paths name
   if let Some(mut dir) = Some (private.parent)
     fs.mkdir_p dir
-  mut text = (fs.read_text (path ())) ?? ""
+  mut text = (fs.read_text path) ?? ""
   fs.write_text base text
   fs.write_text private text
   private
@@ -424,7 +424,7 @@ def test_sessions_merge_only_changes -> ()
   fs.remove_dir_all dir
   env.set_var "XDG_CONFIG_HOME" dir
   (fs.mkdir_p (dir.join "treetop")).unwrap
-  (fs.write_text (path ()) "[General]\nview=tree\nsortKey=cpu\n").unwrap
+  (fs.write_text path "[General]\nview=tree\nsortKey=cpu\n").unwrap
   mut mine = begin_session "window"
   (fs.write_text mine "[General]\nview=tree\nsortKey=mem\n").unwrap
   (update (fn (s) = s.set "view" "flat")).unwrap

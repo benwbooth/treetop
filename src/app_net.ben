@@ -182,10 +182,10 @@ impl NetAccounting
     mut counts: Dict[Key, (u64, u64)] = taken
     mut table = socket_table
     mut unknown = table.values.any (fn (i) = not (self.inode_pid.contains_key i))
-    mut age = (self.last_scan.map (fn (t) = (os_monotonic_ms ()) - t)) ?? 9223372036854775807
+    mut age = (self.last_scan.map (fn (t) = os_monotonic_ms - t)) ?? 9223372036854775807
     if (age > (2 * 1000)) or (unknown and (age > 500))
       self.inode_pid = scan_inodes
-      self.last_scan = Some (os_monotonic_ms ())
+      self.last_scan = Some os_monotonic_ms
     mut per_pid: Dict[i32, (u64, u64)] = Dict {}
     entries = counts
     for key in entries.keys

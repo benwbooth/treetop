@@ -9,7 +9,7 @@ import ui_core
 import ui_js
 
 static mut G_MONS: Array[monitor.Monitor] = []
-static mut G_OBJ_TO_IDX: Dict[i64, i64] = Dict.new ()
+static mut G_OBJ_TO_IDX: Dict[i64, i64] = Dict.new
 static mut G_MON_OBJS: Array[i64] = []
 static mut G_REGISTERED: bool = false
 
@@ -174,7 +174,7 @@ pub def wait_samples count:i64 timeout_ms:i64 -> bool
       got += 1
     else
       break
-  _ = pump ()
+  _ = pump
   got >= count
 
 pub def refresh_all -> ()
@@ -398,8 +398,8 @@ def read_kde_fixed_font -> (String, f64)
   (family, pt)
 
 pub def setup_context_props settings_url:String -> ()
-  ctx = ui_core.root_ctx ()
-  (fam, pt) = read_kde_fixed_font ()
+  ctx = ui_core.root_ctx
+  (fam, pt) = read_kde_fixed_font
   fval = ui_js.obj_of ["family", "pointSize"] [(ui_js.str fam), (ui_js.num pt)]
   ui_core.set_extra ctx "systemFixedFont" fval
   if not settings_url.is_empty
@@ -419,7 +419,7 @@ pub def register_treetop -> ()
   ui_core.native_method "Fmt" "uptime" fmt_uptime
   ui_core.native_method "Fmt" "escape" fmt_escape
   ui_core.native_method "Fmt" "hue" fmt_hue
-  fmt_obj = ui_core.create "Fmt" (ui_core.root_ctx ()) -1
+  fmt_obj = ui_core.create "Fmt" ui_core.root_ctx -1
   ui_core.register_singleton "Fmt" fmt_obj
 
   ## Register Monitor QObject

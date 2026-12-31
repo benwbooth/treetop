@@ -66,7 +66,7 @@ def activate inout app:App level:i64 i:i64 -> ()
     _ -> app.popup = Some (Popup.Menus stack)
 pub def key inout app:App k:KeyEvent -> ()
   if app.popup.is_none and (not app.editing_filter)
-    app.last_input = os_monotonic_ms ()
+    app.last_input = os_monotonic_ms
     app.update_hold
   mut ctrl = k.modifiers.contains KeyModifiers.CONTROL
   mut cond = ctrl
@@ -416,13 +416,13 @@ pub def mouse inout app:App g:Geometry m:MouseEvent -> ()
   mut shift = m.modifiers.contains KeyModifiers.SHIFT
   if app.mouse != (Some (x, y))
     app.mouse = Some (x, y)
-    app.mouse_moved = os_monotonic_ms ()
+    app.mouse_moved = os_monotonic_ms
   mut (w, h) = crossterm.terminal_size ?? (65535, 65535)
   mut edge = (((x == 0) or (y == 0)) or ((x + 1) >= w)) or ((y + 1) >= h)
   app.over_table = ((in_table g x y) and app.popup.is_none) and (not edge)
   scrutinee = m.kind
   if (not (scrutinee == MouseEventKind.Moved)) and app.over_table
-    app.last_input = os_monotonic_ms ()
+    app.last_input = os_monotonic_ms
   app.update_hold
   mut hit = g.at x y
   match m.kind
@@ -546,7 +546,7 @@ pub def mouse inout app:App g:Geometry m:MouseEvent -> ()
       else
         app.drag = None
     MouseEventKind.Down(btn) ->
-      mut now = os_monotonic_ms ()
+      mut now = os_monotonic_ms
       mut double = (btn == MouseButton.Left) and (app.last_click.is_some_and (fn (pair) = (((now - pair.0) < 400) and (pair.1 == x)) and (pair.2 == y)))
       if btn == MouseButton.Left
         app.last_click = Some (now, x, y)

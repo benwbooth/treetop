@@ -30,7 +30,7 @@ pub def treetop_settings_begin -> String
   "file://${p.display}"
 
 def control_socket_path -> Path
-  mut base = env.temp_dir ()
+  mut base = env.temp_dir
   if let Some(rt) = env.get "XDG_RUNTIME_DIR"
     base = Path rt
   (base.join "treetop").join "control.sock"
@@ -91,12 +91,12 @@ def _find_child_by_type root_obj:i64 type_name:String -> i64
 
 ## Interactive headless UI audit verifying QML views, section toggles, interval, and HiDPI layout bounds.
 pub def audit_ui -> i32
-  ui_controls_basic.init ()
+  ui_controls_basic.init
   bridge.setup_context_props ""
-  bridge.register_treetop ()
-  ui.qml_registry.register_all ()
+  bridge.register_treetop
+  ui.qml_registry.register_all
 
-  win = ui_core.create "Main" (ui_core.root_ctx ()) -1
+  win = ui_core.create "Main" ui_core.root_ctx -1
   if win < 0
     eprint "treetop: failed to create Main window"
     return 1
@@ -104,26 +104,26 @@ pub def audit_ui -> i32
   ui_core.write_raw win "width" (ui_js.num 1280.0)
   ui_core.write_raw win "height" (ui_js.num 860.0)
   _ = bridge.wait_samples 1 5000
-  ui_items.polish_all ()
+  ui_items.polish_all
 
   ## 1. Open view menu / verify view switch to List ("flat")
   mut open_menu = "view"
   print "open_menu after view click = $open_menu"
   _ = ui_core.call_method win "setView" [(ui_js.str "flat")]
-  ui_items.polish_all ()
+  ui_items.polish_all
   cur_view = ui_core.peek_str win "view"
   v_disp = if cur_view == "flat" then "list" else cur_view
   print "view after List click      = $v_disp"
 
   ## 2. Toggle "mem" section header
   _ = ui_core.call_method win "toggleSection" [(ui_js.str "mem")]
-  ui_items.polish_all ()
+  ui_items.polish_all
   mem_open = ui_js.truthy (ui_core.call_method win "sectionOpen" [(ui_js.str "mem")])
   print "mem section_open after toggle = $mem_open"
 
   ## 3. Trigger "interval-500"
   _ = ui_core.call_method win "menuAction" [(ui_js.str "interval-500")]
-  ui_items.polish_all ()
+  ui_items.polish_all
   settings_obj = _find_child_by_type win "Settings"
   iv_ms = if settings_obj >= 0 then ((ui_core.peek_num settings_obj "interval") as i64) else 500
   print "interval_ms after 500      = $iv_ms"
@@ -131,13 +131,13 @@ pub def audit_ui -> i32
   ## 4. Check HiDPI 130% logical width (985x661) and minimum window size (720x480)
   ui_core.write_raw win "width" (ui_js.num 985.0)
   ui_core.write_raw win "height" (ui_js.num 661.0)
-  ui_items.polish_all ()
+  ui_items.polish_all
   fit_985 = (ui_core.peek_num win "width") >= 720.0
   print "toolbar_fits_130pct(985)   = $fit_985"
 
   ui_core.write_raw win "width" (ui_js.num 720.0)
   ui_core.write_raw win "height" (ui_js.num 480.0)
-  ui_items.polish_all ()
+  ui_items.polish_all
   fit_720 = (ui_core.peek_num win "width") >= 720.0
   print "toolbar_fits_min(720)      = $fit_720"
 
@@ -149,7 +149,7 @@ pub def audit_ui -> i32
   if ok then 0 else 1
 
 def _poll_ctrl ctrl_listener:Option[net.UnixListener] win:i64 -> ()
-  _ = bridge.pump ()
+  _ = bridge.pump
   if let Some(lst) = ctrl_listener
     if let Ok(client) = lst.accept
       mut line = ""
@@ -181,7 +181,7 @@ pub def run start_hidden:bool toggle:bool -> i32
 
   mut settings_url = ""
   if not isolated
-    settings_url = treetop_settings_begin ()
+    settings_url = treetop_settings_begin
 
   mut ctrl_listener: Option[net.UnixListener] = None
   if not isolated
@@ -191,7 +191,7 @@ pub def run start_hidden:bool toggle:bool -> i32
       _ = net.set_nonblocking lst.fd true
       ctrl_listener = Some lst
 
-  ui_controls_basic.init ()
+  ui_controls_basic.init
   qt_app = ui_js.get (ui_js.global "Qt") "application"
   app_ver = (env.get "CARGO_PKG_VERSION") ?? "0.3.1"
   if ui_js.is_ref qt_app
@@ -207,13 +207,13 @@ pub def run start_hidden:bool toggle:bool -> i32
       ui_canvas.register_image_alias "qrc:/qt/qml/com/benwbooth/treetop/qml/treetop.svg" svg_cand
       break
   bridge.setup_context_props settings_url
-  bridge.register_treetop ()
-  ui.qml_registry.register_all ()
+  bridge.register_treetop
+  ui.qml_registry.register_all
 
   if start_hidden
-    ui_core.set_extra (ui_core.root_ctx ()) "startHidden" (ui_js.bool true)
+    ui_core.set_extra ui_core.root_ctx "startHidden" (ui_js.bool true)
 
-  win = ui_core.create "Main" (ui_core.root_ctx ()) -1
+  win = ui_core.create "Main" ui_core.root_ctx -1
   if win < 0
     eprint "treetop: failed to create Main window"
     return 1
@@ -233,13 +233,13 @@ pub def run start_hidden:bool toggle:bool -> i32
   if not shot.is_empty or is_probe
     _ = bridge.wait_samples 1 5000
     sync.sleep_ms 300
-    bridge.refresh_all ()
+    bridge.refresh_all
     _ = bridge.wait_samples 1 5000
   else
     _ = bridge.wait_samples 1 2000
 
   ## Pump engine updates & control socket on a 50ms timer
-  pump_timer = ui_core.create "Timer" (ui_core.root_ctx ()) win
+  pump_timer = ui_core.create "Timer" ui_core.root_ctx win
   ui_core.write_raw pump_timer "interval" (ui_js.num 50.0)
   ui_core.write_raw pump_timer "repeat" (ui_js.bool true)
   ui_core.write_raw pump_timer "running" (ui_js.bool true)
@@ -247,7 +247,7 @@ pub def run start_hidden:bool toggle:bool -> i32
     _poll_ctrl ctrl_listener win
     ui_js.Val.Undef
   ) false
-  _ = bridge.pump ()
+  _ = bridge.pump
 
   code = ui_scene.run win
   if ctrl_listener.is_some

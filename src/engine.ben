@@ -390,14 +390,14 @@ impl Engine
           p2.load_view
           p2
       mut st = State { system: System.new, cooling: cooling.spawn_poller, procs: procs_local, shown: [], shown_cache: Dict {}, shown_style: StoreStyle.Compact, rows_enabled: true, interval: 1000, store_style: StoreStyle.Compact }
-      mut next = os_monotonic_ms ()
+      mut next = os_monotonic_ms
       while true
         while true
           _ = shared.wake_mu.raw_lock
           mut wait_ms: i64 = 0
           mut should_wait = false
           shared.ctrl.with_lock fn (inout c:Control)
-            now = os_monotonic_ms ()
+            now = os_monotonic_ms
             if (not c.relayout) and (now < next)
               wait_ms = next - now
               should_wait = true
@@ -407,7 +407,7 @@ impl Engine
           _ = shared.wake.wait_timeout shared.wake_mu wait_ms
           shared.wake_mu.unlock
         (do_relayout, _) = _sync_ctrl shared st
-        mut sampling = st.procs.procs.is_empty or (not (do_relayout and ((os_monotonic_ms ()) < next)))
+        mut sampling = st.procs.procs.is_empty or (not (do_relayout and (os_monotonic_ms < next)))
         if sampling
           mut rh_opt = shared.root.get
           mut reply: Option[Option[json.Json]] = None
@@ -441,7 +441,7 @@ impl Engine
             c.relayout = false
           out = Dict { "rowsOnly": true }
         else
-          next = (os_monotonic_ms ()) + st.interval
+          next = os_monotonic_ms + st.interval
           st.system.sample
           call_res_2 = st.system.snapshot["gpus"].as_array.map fn (a)
             a.map fn (g)
