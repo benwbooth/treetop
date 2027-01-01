@@ -17,6 +17,7 @@ import layout
 from tui_app import App
 from tui_app import Msg
 from crossterm import Event
+from crossterm import MouseEventKind
 from ratatui import CrosstermBackend
 from ratatui import Terminal
 from engine import Engine
@@ -136,6 +137,7 @@ def run -> Result[(), String]
   mut geo: Option[ui.Geometry] = None
   mut redraw = true
   mut last_draw = os_monotonic_ms
+  mut pending: Option[Event] = None
   while true
     if QUIT.load 0
       app.quit = true
@@ -165,15 +167,38 @@ def run -> Result[(), String]
       last_draw = os_monotonic_ms
     if app.quit
       break
-    if (crossterm.poll 50)?
-      match crossterm.read?
+    ## A trackpad can queue hundreds of wheel and motion reports. Apply them
+    ## in order but bound the work per frame so engine updates still run.
+    mut batch = 0
+    while batch < 64
+      mut ev: Event = Event.Resize
+      if let Some(next_event) = pending
+        ev = next_event
+        pending = None
+      else
+        if not ((crossterm.poll (if batch == 0 then 50 else 0))?)
+          break
+        ev = crossterm.read?
+      mut continuous = false
+      if let Event.Mouse(m) = ev
+        match m.kind
+          MouseEventKind.ScrollDown | MouseEventKind.ScrollUp | MouseEventKind.ScrollLeft | MouseEventKind.ScrollRight | MouseEventKind.Moved ->
+            continuous = true
+          _ -> ()
+      ## Refresh hit targets before dispatching a click after a scroll.
+      if batch > 0 and not continuous
+        pending = Some ev
+        break
+      match ev
         Event.Key(k) if k.kind != KeyEventKind.Release -> input.key app k
         Event.Mouse(m) ->
           if let Some(mut g) = geo
             input.mouse app g m
-        Event.Resize -> ()
-        _ -> continue
+        _ -> ()
       redraw = true
+      if not continuous
+        break
+      batch += 1
   app.save
   leave
   Ok ()
