@@ -44,12 +44,8 @@ def view2 -> ui.Entry
     @readonly capH: real = (num 0.0)
     h: 22.0
     dpr:
-      mut value0 = undefined
-      if truthy (gt (get (ui.lookup s "Screen") "devicePixelRatio") (num 0.0))
-        value0 = (get (ui.lookup s "Screen") "devicePixelRatio")
-      else
-        value0 = (num 1.0)
-      value0
+      value0 = if truthy (gt (get (ui.lookup s "Screen") "devicePixelRatio") (num 0.0)) then (get (ui.lookup s "Screen") "devicePixelRatio") else (num 1.0)
+      if truthy (gt (get (ui.lookup s "Screen") "devicePixelRatio") (num 0.0)) then (get (ui.lookup s "Screen") "devicePixelRatio") else (num 1.0)
     rowDev:
       (call_method (ui.lookup s "Math") "max" [(num 1.0), (call_method (ui.lookup s "Math") "floor" [(mul (div (mul (ui.lookup s "h") (num 0.92)) (num 4.0)) (ui.lookup s "dpr"))])])
     row: div (ui.lookup s "rowDev") (ui.lookup s "dpr")

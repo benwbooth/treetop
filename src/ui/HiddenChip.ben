@@ -7,11 +7,7 @@ from ui_values import str, bool, add, lnot
 
 pub def chip_border_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value4 = undefined
-  if truthy (lookup context scopeObject locals "inline")
-    value4 = (num 0.0)
-  else
-    value4 = (num 0.5)
+  value4 = if truthy (lookup context scopeObject locals "inline") then (num 0.0) else (num 0.5)
   (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "win") "dimColor") "r"), (get (get (lookup context scopeObject locals "win") "dimColor") "g"), (get (get (lookup context scopeObject locals "win") "dimColor") "b"), value4])
 
 pub def build_HiddenChip buildRequest:ui_core.BuildReq -> i64
@@ -25,26 +21,14 @@ def view1 -> ui.Entry
     ui.signal "restore" []
     inline: false
     implicitWidth:
-      mut value0 = undefined
-      if truthy (ui.lookup s "inline")
-        value0 = (get (ui.lookup s "row") "implicitWidth")
-      else
-        value0 = (get (ui.lookup s "col") "implicitWidth")
+      value0 = if truthy (ui.lookup s "inline") then (get (ui.lookup s "row") "implicitWidth") else (get (ui.lookup s "col") "implicitWidth")
       (add value0 (num 16.0))
     implicitHeight:
-      mut value1 = undefined
-      if truthy (ui.lookup s "inline")
-        value1 = (add (get (ui.lookup s "row") "implicitHeight") (num 4.0))
-      else
-        value1 = (add (get (ui.lookup s "col") "implicitHeight") (num 12.0))
-      value1
+      value1 = if truthy (ui.lookup s "inline") then (add (get (ui.lookup s "row") "implicitHeight") (num 4.0)) else (add (get (ui.lookup s "col") "implicitHeight") (num 12.0))
+      if truthy (ui.lookup s "inline") then (add (get (ui.lookup s "row") "implicitHeight") (num 4.0)) else (add (get (ui.lookup s "col") "implicitHeight") (num 12.0))
     radius:
-      mut value2 = undefined
-      if truthy (ui.lookup s "inline")
-        value2 = (num 3.0)
-      else
-        value2 = (num 6.0)
-      value2
+      value2 = if truthy (ui.lookup s "inline") then (num 3.0) else (num 6.0)
+      if truthy (ui.lookup s "inline") then (num 3.0) else (num 6.0)
     color:
       mut value3 = undefined
       if truthy (get (ui.lookup s "hover") "hovered")

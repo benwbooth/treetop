@@ -136,19 +136,11 @@ def view2 -> ui.Entry
           locals = rootScope
           (arr [(invoke context scopeObject locals "i18n" [(str "Space used")]), (invoke context scopeObject locals "i18n" [(str "Read + write speed")])])
         currentIndex:
-          mut value17 = undefined
-          if truthy (seq (ui.lookup s "cfg_diskMode") (str "io"))
-            value17 = (num 1.0)
-          else
-            value17 = (num 0.0)
-          value17
+          value17 = if truthy (seq (ui.lookup s "cfg_diskMode") (str "io")) then (num 1.0) else (num 0.0)
+          if truthy (seq (ui.lookup s "cfg_diskMode") (str "io")) then (num 1.0) else (num 0.0)
         ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
           locals = rootScope
-          mut value18 = undefined
-          if truthy (seq (lookup context scopeObject locals "currentIndex") (num 1.0))
-            value18 = (str "io")
-          else
-            value18 = (str "usage")
+          value18 = if truthy (seq (lookup context scopeObject locals "currentIndex") (num 1.0)) then (str "io") else (str "usage")
           assign context scopeObject locals "cfg_diskMode" value18
           undefined
       QQC2.TextField

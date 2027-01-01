@@ -46,11 +46,7 @@ def view1 -> ui.Entry
       spacing: 6.0
       Text
         text:
-          mut value1 = undefined
-          if truthy (get (ui.lookup s "h") "open")
-            value1 = (str "▾ ")
-          else
-            value1 = (str "▸ ")
+          value1 = if truthy (get (ui.lookup s "h") "open") then (str "▾ ") else (str "▸ ")
           (add value1 (get (ui.lookup s "h") "title"))
         font.family: get (get (ui.lookup s "win") "mono") "family"
         font.pointSize: get (get (ui.lookup s "win") "mono") "pointSize"
@@ -71,12 +67,8 @@ def view1 -> ui.Entry
         font.pointSize: get (get (ui.lookup s "win") "mono") "pointSize"
         font.underline: get (ui.lookup s "actHover") "hovered"
         color:
-          mut value3 = undefined
-          if truthy (get (ui.lookup s "actHover") "hovered")
-            value3 = (get (ui.lookup s "win") "cMagenta")
-          else
-            value3 = (get (ui.lookup s "win") "dimColor")
-          value3
+          value3 = if truthy (get (ui.lookup s "actHover") "hovered") then (get (ui.lookup s "win") "cMagenta") else (get (ui.lookup s "win") "dimColor")
+          if truthy (get (ui.lookup s "actHover") "hovered") then (get (ui.lookup s "win") "cMagenta") else (get (ui.lookup s "win") "dimColor")
         @attached ToolTip
           visible:
             mut value6 = (get (ui.lookup s "actHover") "hovered")

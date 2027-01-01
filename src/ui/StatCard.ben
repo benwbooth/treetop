@@ -36,11 +36,7 @@ def view1 -> ui.Entry
     collapsible: false
     radius: 6.0
     color:
-      mut value3 = undefined
-      if truthy (get (ui.lookup s "hover") "hovered")
-        value3 = (num 0.14)
-      else
-        value3 = (num 0.08)
+      value3 = if truthy (get (ui.lookup s "hover") "hovered") then (num 0.14) else (num 0.08)
       (call_method (ui.lookup s "Qt") "rgba" [(get (ui.lookup s "accent") "r"), (get (ui.lookup s "accent") "g"), (get (ui.lookup s "accent") "b"), value3])
     ui.bind "color" card_border_color "border"
     implicitHeight: 92.0
@@ -60,12 +56,8 @@ def view1 -> ui.Entry
           visible: get (ui.lookup s "card") "collapsible"
           text: "▾"
           color:
-            mut value5 = undefined
-            if truthy (get (ui.lookup s "collapseHover") "hovered")
-              value5 = (get (ui.lookup s "card") "accent")
-            else
-              value5 = (get (ui.lookup s "card") "dimColor")
-            value5
+            value5 = if truthy (get (ui.lookup s "collapseHover") "hovered") then (get (ui.lookup s "card") "accent") else (get (ui.lookup s "card") "dimColor")
+            if truthy (get (ui.lookup s "collapseHover") "hovered") then (get (ui.lookup s "card") "accent") else (get (ui.lookup s "card") "dimColor")
           font.pointSize: get (get (ui.lookup s "card") "font") "pointSize"
           font.family: get (get (ui.lookup s "card") "font") "family"
           HoverHandler

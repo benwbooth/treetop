@@ -45,11 +45,7 @@ pub def push context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
   obj_put locals "a" (arg arguments 0)
   obj_put locals "v" (arg arguments 1)
-  mut value6 = undefined
-  if truthy (ge (get (lookup context scopeObject locals "a") "length") (lookup context scopeObject locals "historyLength"))
-    value6 = (num 1.0)
-  else
-    value6 = (num 0.0)
+  value6 = if truthy (ge (get (lookup context scopeObject locals "a") "length") (lookup context scopeObject locals "historyLength")) then (num 1.0) else (num 0.0)
   obj_put locals "b" (call_method (lookup context scopeObject locals "a") "slice" [value6])
   value7 = orDefault (lookup context scopeObject locals "v") (num 0.0)
   call_method (lookup context scopeObject locals "b") "push" [(call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), value7])]
@@ -94,11 +90,7 @@ pub def tempColor context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy (ge (lookup context scopeObject locals "t") (num 80.0))
     value15 = (str "#e05a4f")
   else
-    mut value16 = undefined
-    if truthy (ge (lookup context scopeObject locals "t") (num 60.0))
-      value16 = (str "#e3c25a")
-    else
-      value16 = (str "#43c96b")
+    value16 = if truthy (ge (lookup context scopeObject locals "t") (num 60.0)) then (str "#e3c25a") else (str "#43c96b")
     value15 = value16
   return value15
   undefined
@@ -124,11 +116,7 @@ pub def lbl context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy value18
     value20 = (lookup context scopeObject locals "full")
   else
-    mut value21 = undefined
-    if truthy (seq (get (lookup context scopeObject locals "cfg") "labels") (str "none"))
-      value21 = (str "")
-    else
-      value21 = (lookup context scopeObject locals "letter")
+    value21 = if truthy (seq (get (lookup context scopeObject locals "cfg") "labels") (str "none")) then (str "") else (lookup context scopeObject locals "letter")
     value20 = value21
   return value20
   undefined
@@ -141,11 +129,7 @@ pub def fmtTop context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if not (truthy value22)
     value22 = (seq (lookup context scopeObject locals "kind") (str "gpu"))
   if truthy value22
-    mut value23 = undefined
-    if truthy (lt (lookup context scopeObject locals "v") (num 10.0))
-      value23 = (num 1.0)
-    else
-      value23 = (num 0.0)
+    value23 = if truthy (lt (lookup context scopeObject locals "v") (num 10.0)) then (num 1.0) else (num 0.0)
     return (add (call_method (lookup context scopeObject locals "v") "toFixed" [value23]) (str "%"))
   mut value24 = (seq (lookup context scopeObject locals "kind") (str "mem"))
   if not (truthy value24)
@@ -160,11 +144,7 @@ pub def sensorsText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   mut value25 = (lookup context scopeObject locals "topData")
   if truthy value25
     value25 = (get (lookup context scopeObject locals "topData") "sensors")
-  mut value26 = undefined
-  if truthy value25
-    value26 = (get (lookup context scopeObject locals "topData") "sensors")
-  else
-    value26 = nullValue
+  value26 = if truthy value25 then (get (lookup context scopeObject locals "topData") "sensors") else nullValue
   obj_put locals "list" value26
   mut value27 = (lnot (lookup context scopeObject locals "list"))
   if not (truthy value27)
@@ -213,11 +193,7 @@ pub def topText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy value34
     return (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "Open treetop to see which programs are using this.")])
   obj_put locals "list" (get_idx (lookup context scopeObject locals "topData") (lookup context scopeObject locals "kind"))
-  mut value35 = undefined
-  if truthy (seq (lookup context scopeObject locals "kind") (str "gpu"))
-    value35 = (invoke context scopeObject locals "gpuUnattributedText" [])
-  else
-    value35 = (str "")
+  value35 = if truthy (seq (lookup context scopeObject locals "kind") (str "gpu")) then (invoke context scopeObject locals "gpuUnattributedText" []) else (str "")
   obj_put locals "extra" value35
   if truthy (lnot (get (lookup context scopeObject locals "list") "length"))
     mut value36 = (lookup context scopeObject locals "extra")
@@ -229,11 +205,7 @@ pub def topText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy (seq (lookup context scopeObject locals "kind") (str "mem"))
     value37 = (get (lookup context scopeObject locals "topData") "memTotal")
   else
-    mut value38 = undefined
-    if truthy (seq (lookup context scopeObject locals "kind") (str "vram"))
-      value38 = (get (lookup context scopeObject locals "topData") "vramTotal")
-    else
-      value38 = (num 0.0)
+    value38 = if truthy (seq (lookup context scopeObject locals "kind") (str "vram")) then (get (lookup context scopeObject locals "topData") "vramTotal") else (num 0.0)
     value37 = value38
   obj_put locals "total" value37
   for value39 in for_of_values (lookup context scopeObject locals "list")
@@ -241,19 +213,11 @@ pub def topText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     mut value40 = lookup context scopeObject locals "t"
     mut value41 = undefined
     if truthy (gt (lookup context scopeObject locals "total") (num 0.0))
-      mut value42 = undefined
-      if truthy (lt (div (get (lookup context scopeObject locals "x") "v") (lookup context scopeObject locals "total")) (num 0.1))
-        value42 = (num 1.0)
-      else
-        value42 = (num 0.0)
+      value42 = if truthy (lt (div (get (lookup context scopeObject locals "x") "v") (lookup context scopeObject locals "total")) (num 0.1)) then (num 1.0) else (num 0.0)
       value41 = (add (add (str "<td align='right'>&nbsp;") (invoke context scopeObject locals "c" [(get_idx (lookup context scopeObject locals "kindColor") (lookup context scopeObject locals "kind")), (add (call_method (mul (div (get (lookup context scopeObject locals "x") "v") (lookup context scopeObject locals "total")) (num 100.0)) "toFixed" [value42]) (str "%"))])) (str "</td>"))
     else
       value41 = (str "")
-    mut value43 = undefined
-    if truthy (gt (get (lookup context scopeObject locals "x") "n") (num 1.0))
-      value43 = (add (str "×") (get (lookup context scopeObject locals "x") "n"))
-    else
-      value43 = (str "")
+    value43 = if truthy (gt (get (lookup context scopeObject locals "x") "n") (num 1.0)) then (add (str "×") (get (lookup context scopeObject locals "x") "n")) else (str "")
     value40 = assign context scopeObject locals "t" (add value40 (add (add (add (add (add (add (add (add (str "<tr><td align='right'>") (invoke context scopeObject locals "c" [(get_idx (lookup context scopeObject locals "kindColor") (lookup context scopeObject locals "kind")), (add (add (str "<b>") (invoke context scopeObject locals "fmtTop" [(lookup context scopeObject locals "kind"), (get (lookup context scopeObject locals "x") "v")])) (str "</b>"))])) (str "</td>")) value41) (str "<td>&nbsp;&nbsp;")) (invoke context scopeObject locals "esc" [(get (lookup context scopeObject locals "x") "name")])) (str "</td><td>&nbsp;")) (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), value43])) (str "</td></tr>")))
     value40
   mut value44 = lookup context scopeObject locals "t"
@@ -266,11 +230,7 @@ pub def topText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     mut value46 = lookup context scopeObject locals "t"
     value46 = assign context scopeObject locals "t" (add value46 (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "<br>Other users' processes need root access in treetop.")]))
     value46
-  mut value47 = undefined
-  if truthy (lookup context scopeObject locals "extra")
-    value47 = (add (str "<br>") (lookup context scopeObject locals "extra"))
-  else
-    value47 = (str "")
+  value47 = if truthy (lookup context scopeObject locals "extra") then (add (str "<br>") (lookup context scopeObject locals "extra")) else (str "")
   return (add (lookup context scopeObject locals "t") value47)
   undefined
 
@@ -292,11 +252,7 @@ pub def gpuUnattributedText context:i64 scopeObject:i64 arguments:Array[Value] -
     for value51 in for_of_values (lookup context scopeObject locals "holders")
       obj_put locals "x" value51
       mut value52 = lookup context scopeObject locals "t"
-      mut value53 = undefined
-      if truthy (gt (get (lookup context scopeObject locals "x") "n") (num 1.0))
-        value53 = (add (str "×") (get (lookup context scopeObject locals "x") "n"))
-      else
-        value53 = (str "")
+      value53 = if truthy (gt (get (lookup context scopeObject locals "x") "n") (num 1.0)) then (add (str "×") (get (lookup context scopeObject locals "x") "n")) else (str "")
       value52 = assign context scopeObject locals "t" (add value52 (add (add (add (add (add (add (str "<tr><td align='right'>") (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "palette") "vram"), (add (add (str "<b>") (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "x") "v")])) (str "</b>"))])) (str "</td><td>&nbsp;&nbsp;")) (invoke context scopeObject locals "esc" [(get (lookup context scopeObject locals "x") "name")])) (str "</td><td>&nbsp;")) (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), value53])) (str "</td></tr>")))
       value52
     mut value54 = lookup context scopeObject locals "t"
@@ -465,12 +421,8 @@ def view2 -> ui.Entry
           value68 = (str "–")
         value68
       history:
-        mut value70 = undefined
-        if truthy (get (ui.lookup s "parent") "g")
-          value70 = (get (get (ui.lookup s "parent") "g") "hist")
-        else
-          value70 = (arr [])
-        value70
+        value70 = if truthy (get (ui.lookup s "parent") "g") then (get (get (ui.lookup s "parent") "g") "hist") else (arr [])
+        if truthy (get (ui.lookup s "parent") "g") then (get (get (ui.lookup s "parent") "g") "hist") else (arr [])
       showGraph: get (get (ui.lookup s "root") "cfg") "showGraphs"
       colorLabel: get (get (ui.lookup s "root") "cfg") "colorLabels"
       graphWidthFactor: get (ui.lookup s "strip") "gw"
@@ -498,12 +450,8 @@ def view2 -> ui.Entry
           value71 = (str "–")
         value71
       history:
-        mut value74 = undefined
-        if truthy (get (ui.lookup s "parent") "g")
-          value74 = (get (get (ui.lookup s "parent") "g") "vhist")
-        else
-          value74 = (arr [])
-        value74
+        value74 = if truthy (get (ui.lookup s "parent") "g") then (get (get (ui.lookup s "parent") "g") "vhist") else (arr [])
+        if truthy (get (ui.lookup s "parent") "g") then (get (get (ui.lookup s "parent") "g") "vhist") else (arr [])
       showGraph: get (get (ui.lookup s "root") "cfg") "showGraphs"
       colorLabel: get (get (ui.lookup s "root") "cfg") "colorLabels"
       graphWidthFactor: get (ui.lookup s "strip") "gw"
@@ -627,11 +575,7 @@ pub def root_gpuTempCCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] 
   if truthy (get (lookup context scopeObject locals "gpuIndexes") "length")
     value87 = (get_idx (lookup context scopeObject locals "gpuIndexes") (num 0.0))
   else
-    mut value88 = undefined
-    if truthy (get (lookup context scopeObject locals "gpuPresent") "length")
-      value88 = (get_idx (lookup context scopeObject locals "gpuPresent") (num 0.0))
-    else
-      value88 = (neg (num 1.0))
+    value88 = if truthy (get (lookup context scopeObject locals "gpuPresent") "length") then (get_idx (lookup context scopeObject locals "gpuPresent") (num 0.0)) else (neg (num 1.0))
     value87 = value88
   obj_put locals "i" value87
   mut value89 = undefined
@@ -1090,45 +1034,29 @@ def view4 -> ui.Entry
           mut value122 = (get (ui.lookup s "root") "inTray")
           if not (truthy value122)
             value122 = (ui.lookup s "vertical")
-          mut value123 = undefined
-          if truthy value122
-            value123 = (neg (num 1.0))
-          else
-            value123 = (get (ui.lookup s "strip") "implicitWidth")
-          value123
+          value123 = if truthy value122 then (neg (num 1.0)) else (get (ui.lookup s "strip") "implicitWidth")
+          if truthy value122 then (neg (num 1.0)) else (get (ui.lookup s "strip") "implicitWidth")
       @attached Layout
         preferredWidth:
           mut value125 = (get (ui.lookup s "root") "inTray")
           if not (truthy value125)
             value125 = (ui.lookup s "vertical")
-          mut value126 = undefined
-          if truthy value125
-            value126 = (neg (num 1.0))
-          else
-            value126 = (get (ui.lookup s "strip") "implicitWidth")
-          value126
+          value126 = if truthy value125 then (neg (num 1.0)) else (get (ui.lookup s "strip") "implicitWidth")
+          if truthy value125 then (neg (num 1.0)) else (get (ui.lookup s "strip") "implicitWidth")
       @attached Layout
         minimumHeight:
           mut value128 = (get (ui.lookup s "root") "inTray")
           if not (truthy value128)
             value128 = (lnot (ui.lookup s "vertical"))
-          mut value129 = undefined
-          if truthy value128
-            value129 = (neg (num 1.0))
-          else
-            value129 = (get (ui.lookup s "strip") "implicitHeight")
-          value129
+          value129 = if truthy value128 then (neg (num 1.0)) else (get (ui.lookup s "strip") "implicitHeight")
+          if truthy value128 then (neg (num 1.0)) else (get (ui.lookup s "strip") "implicitHeight")
       @attached Layout
         preferredHeight:
           mut value131 = (get (ui.lookup s "root") "inTray")
           if not (truthy value131)
             value131 = (lnot (ui.lookup s "vertical"))
-          mut value132 = undefined
-          if truthy value131
-            value132 = (neg (num 1.0))
-          else
-            value132 = (get (ui.lookup s "strip") "implicitHeight")
-          value132
+          value132 = if truthy value131 then (neg (num 1.0)) else (get (ui.lookup s "strip") "implicitHeight")
+          if truthy value131 then (neg (num 1.0)) else (get (ui.lookup s "strip") "implicitHeight")
       hoverEnabled: true
       ui.action "clicked" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "root") "toggleTreetop" []))
       Row
@@ -1152,26 +1080,14 @@ def view4 -> ui.Entry
         visible: lnot (get (ui.lookup s "root") "inTray")
         anchors.fill: ui.lookup s "parent"
         flow:
-          mut value133 = undefined
-          if truthy (get (ui.lookup s "compact") "vertical")
-            value133 = (get (ui.lookup s "GridLayout") "TopToBottom")
-          else
-            value133 = (get (ui.lookup s "GridLayout") "LeftToRight")
-          value133
+          value133 = if truthy (get (ui.lookup s "compact") "vertical") then (get (ui.lookup s "GridLayout") "TopToBottom") else (get (ui.lookup s "GridLayout") "LeftToRight")
+          if truthy (get (ui.lookup s "compact") "vertical") then (get (ui.lookup s "GridLayout") "TopToBottom") else (get (ui.lookup s "GridLayout") "LeftToRight")
         rows:
-          mut value134 = undefined
-          if truthy (get (ui.lookup s "compact") "vertical")
-            value134 = (neg (num 1.0))
-          else
-            value134 = (num 1.0)
-          value134
+          value134 = if truthy (get (ui.lookup s "compact") "vertical") then (neg (num 1.0)) else (num 1.0)
+          if truthy (get (ui.lookup s "compact") "vertical") then (neg (num 1.0)) else (num 1.0)
         columns:
-          mut value135 = undefined
-          if truthy (get (ui.lookup s "compact") "vertical")
-            value135 = (num 1.0)
-          else
-            value135 = (neg (num 1.0))
-          value135
+          value135 = if truthy (get (ui.lookup s "compact") "vertical") then (num 1.0) else (neg (num 1.0))
+          if truthy (get (ui.lookup s "compact") "vertical") then (num 1.0) else (neg (num 1.0))
         columnSpacing:
           (call_method (ui.lookup s "Math") "round" [(mul (get (ui.lookup s "compact") "h") (num 0.16))])
         rowSpacing: 2.0
@@ -1279,11 +1195,7 @@ def view4 -> ui.Entry
               if truthy (get (ui.lookup s "root") "slabels")
                 value143 = (get (ui.lookup s "netStacked") "implicitWidth")
               else
-                mut value144 = undefined
-                if truthy (get (ui.lookup s "root") "vlabels")
-                  value144 = (get (ui.lookup s "netLabel") "implicitHeight")
-                else
-                  value144 = (get (ui.lookup s "netLabel") "implicitWidth")
+                value144 = if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "netLabel") "implicitHeight") else (get (ui.lookup s "netLabel") "implicitWidth")
                 value143 = value144
               value143
             implicitHeight:
@@ -1291,11 +1203,7 @@ def view4 -> ui.Entry
               if truthy (get (ui.lookup s "root") "slabels")
                 value145 = (get (ui.lookup s "netStacked") "implicitHeight")
               else
-                mut value146 = undefined
-                if truthy (get (ui.lookup s "root") "vlabels")
-                  value146 = (get (ui.lookup s "netLabel") "implicitWidth")
-                else
-                  value146 = (get (ui.lookup s "netLabel") "implicitHeight")
+                value146 = if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "netLabel") "implicitWidth") else (get (ui.lookup s "netLabel") "implicitHeight")
                 value145 = value146
               value145
             StackedLabel
@@ -1305,47 +1213,27 @@ def view4 -> ui.Entry
               text: "NET"
               h: get (ui.lookup s "compact") "h"
               color:
-                mut value147 = undefined
-                if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels")
-                  value147 = (get (get (ui.lookup s "root") "palette") "net")
-                else
-                  value147 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
-                value147
+                value147 = if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels") then (get (get (ui.lookup s "root") "palette") "net") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+                if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels") then (get (get (ui.lookup s "root") "palette") "net") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
             Text
               @id netLabel
               visible: lnot (get (ui.lookup s "root") "slabels")
               anchors.centerIn: ui.lookup s "parent"
               rotation:
-                mut value148 = undefined
-                if truthy (get (ui.lookup s "root") "vlabels")
-                  value148 = (neg (num 90.0))
-                else
-                  value148 = (num 0.0)
-                value148
+                value148 = if truthy (get (ui.lookup s "root") "vlabels") then (neg (num 90.0)) else (num 0.0)
+                if truthy (get (ui.lookup s "root") "vlabels") then (neg (num 90.0)) else (num 0.0)
               text:
                 (call_method (ui.lookup s "root") "lbl" [(str "NET"), (str "N")])
               horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
               lineHeightMode:
-                mut value149 = undefined
-                if truthy (get (ui.lookup s "root") "slabels")
-                  value149 = (get (ui.lookup s "Text") "FixedHeight")
-                else
-                  value149 = (get (ui.lookup s "Text") "ProportionalHeight")
-                value149
+                value149 = if truthy (get (ui.lookup s "root") "slabels") then (get (ui.lookup s "Text") "FixedHeight") else (get (ui.lookup s "Text") "ProportionalHeight")
+                if truthy (get (ui.lookup s "root") "slabels") then (get (ui.lookup s "Text") "FixedHeight") else (get (ui.lookup s "Text") "ProportionalHeight")
               lineHeight:
-                mut value150 = undefined
-                if truthy (get (ui.lookup s "root") "slabels")
-                  value150 = (call_method (ui.lookup s "Math") "floor" [(div (mul (get (ui.lookup s "compact") "h") (num 0.92)) (num 4.0))])
-                else
-                  value150 = (num 1.0)
-                value150
+                value150 = if truthy (get (ui.lookup s "root") "slabels") then (call_method (ui.lookup s "Math") "floor" [(div (mul (get (ui.lookup s "compact") "h") (num 0.92)) (num 4.0))]) else (num 1.0)
+                if truthy (get (ui.lookup s "root") "slabels") then (call_method (ui.lookup s "Math") "floor" [(div (mul (get (ui.lookup s "compact") "h") (num 0.92)) (num 4.0))]) else (num 1.0)
               color:
-                mut value151 = undefined
-                if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels")
-                  value151 = (get (get (ui.lookup s "root") "palette") "net")
-                else
-                  value151 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
-                value151
+                value151 = if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels") then (get (get (ui.lookup s "root") "palette") "net") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+                if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels") then (get (get (ui.lookup s "root") "palette") "net") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
               ui.bind "pixelSize" netLabel_font_pixelSize "font"
               ui.value "bold" (bool true) "font"
               renderType: get (ui.lookup s "Text") "NativeRendering"
@@ -1390,11 +1278,7 @@ def view4 -> ui.Entry
               if truthy (get (ui.lookup s "root") "slabels")
                 value159 = (get (ui.lookup s "tempStacked") "implicitWidth")
               else
-                mut value160 = undefined
-                if truthy (get (ui.lookup s "root") "vlabels")
-                  value160 = (get (ui.lookup s "tempLabel") "implicitHeight")
-                else
-                  value160 = (get (ui.lookup s "tempLabel") "implicitWidth")
+                value160 = if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "tempLabel") "implicitHeight") else (get (ui.lookup s "tempLabel") "implicitWidth")
                 value159 = value160
               value159
             implicitHeight:
@@ -1402,11 +1286,7 @@ def view4 -> ui.Entry
               if truthy (get (ui.lookup s "root") "slabels")
                 value161 = (get (ui.lookup s "tempStacked") "implicitHeight")
               else
-                mut value162 = undefined
-                if truthy (get (ui.lookup s "root") "vlabels")
-                  value162 = (get (ui.lookup s "tempLabel") "implicitWidth")
-                else
-                  value162 = (get (ui.lookup s "tempLabel") "implicitHeight")
+                value162 = if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "tempLabel") "implicitWidth") else (get (ui.lookup s "tempLabel") "implicitHeight")
                 value161 = value162
               value161
             StackedLabel
@@ -1416,32 +1296,20 @@ def view4 -> ui.Entry
               text: "TEMP"
               h: get (ui.lookup s "compact") "h"
               color:
-                mut value163 = undefined
-                if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels")
-                  value163 = (get (get (ui.lookup s "root") "palette") "temp")
-                else
-                  value163 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
-                value163
+                value163 = if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels") then (get (get (ui.lookup s "root") "palette") "temp") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+                if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels") then (get (get (ui.lookup s "root") "palette") "temp") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
             Text
               @id tempLabel
               visible: lnot (get (ui.lookup s "root") "slabels")
               anchors.centerIn: ui.lookup s "parent"
               rotation:
-                mut value164 = undefined
-                if truthy (get (ui.lookup s "root") "vlabels")
-                  value164 = (neg (num 90.0))
-                else
-                  value164 = (num 0.0)
-                value164
+                value164 = if truthy (get (ui.lookup s "root") "vlabels") then (neg (num 90.0)) else (num 0.0)
+                if truthy (get (ui.lookup s "root") "vlabels") then (neg (num 90.0)) else (num 0.0)
               text:
                 (call_method (ui.lookup s "root") "lbl" [(str "TEMP"), (str "T")])
               color:
-                mut value165 = undefined
-                if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels")
-                  value165 = (get (get (ui.lookup s "root") "palette") "temp")
-                else
-                  value165 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
-                value165
+                value165 = if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels") then (get (get (ui.lookup s "root") "palette") "temp") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+                if truthy (get (get (ui.lookup s "root") "cfg") "colorLabels") then (get (get (ui.lookup s "root") "palette") "temp") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
               ui.bind "pixelSize" tempLabel_font_pixelSize "font"
               ui.value "bold" (bool true) "font"
               renderType: get (ui.lookup s "Text") "NativeRendering"

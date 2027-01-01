@@ -76,11 +76,7 @@ pub def graph_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "hh" (lookup context scopeObject locals "height")
   obj_put locals "has" (invoke context scopeObject locals "shape" [(lookup context scopeObject locals "ctx"), (lookup context scopeObject locals "w"), (lookup context scopeObject locals "hh")])
   if truthy (lookup context scopeObject locals "has")
-    mut value25 = undefined
-    if truthy (get (lookup context scopeObject locals "stat") "bar")
-      value25 = (num 0.75)
-    else
-      value25 = (num 0.6)
+    value25 = if truthy (get (lookup context scopeObject locals "stat") "bar") then (num 0.75) else (num 0.6)
     set (lookup context scopeObject locals "ctx") "fillStyle" (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "stat") "color") "r"), (get (get (lookup context scopeObject locals "stat") "color") "g"), (get (get (lookup context scopeObject locals "stat") "color") "b"), value25])
     call_method (lookup context scopeObject locals "ctx") "fill" []
   obj_put locals "v" (get (lookup context scopeObject locals "stat") "history")
@@ -199,12 +195,8 @@ def view1 -> ui.Entry
       text: get (ui.lookup s "stat") "label"
       h: get (ui.lookup s "stat") "h"
       color:
-        mut value8 = undefined
-        if truthy (get (ui.lookup s "stat") "colorLabel")
-          value8 = (get (ui.lookup s "stat") "color")
-        else
-          value8 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
-        value8
+        value8 = if truthy (get (ui.lookup s "stat") "colorLabel") then (get (ui.lookup s "stat") "color") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+        if truthy (get (ui.lookup s "stat") "colorLabel") then (get (ui.lookup s "stat") "color") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
     Item
       visible:
         mut value9 = (get (ui.lookup s "stat") "verticalLabel")
@@ -222,12 +214,8 @@ def view1 -> ui.Entry
         rotation: neg (num 90.0)
         text: get (ui.lookup s "stat") "label"
         color:
-          mut value11 = undefined
-          if truthy (get (ui.lookup s "stat") "colorLabel")
-            value11 = (get (ui.lookup s "stat") "color")
-          else
-            value11 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
-          value11
+          value11 = if truthy (get (ui.lookup s "stat") "colorLabel") then (get (ui.lookup s "stat") "color") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+          if truthy (get (ui.lookup s "stat") "colorLabel") then (get (ui.lookup s "stat") "color") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
         ui.bind "pixelSize" vlabel_font_pixelSize "font"
         ui.value "bold" (bool true) "font"
         renderType: get (ui.lookup s "Text") "NativeRendering"
@@ -242,12 +230,8 @@ def view1 -> ui.Entry
         value12
       text: get (ui.lookup s "stat") "label"
       color:
-        mut value14 = undefined
-        if truthy (get (ui.lookup s "stat") "colorLabel")
-          value14 = (get (ui.lookup s "stat") "color")
-        else
-          value14 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
-        value14
+        value14 = if truthy (get (ui.lookup s "stat") "colorLabel") then (get (ui.lookup s "stat") "color") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+        if truthy (get (ui.lookup s "stat") "colorLabel") then (get (ui.lookup s "stat") "color") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
       ui.bind "pixelSize" Text_font_pixelSize "font"
       ui.value "bold" (bool true) "font"
       renderType: get (ui.lookup s "Text") "NativeRendering"
