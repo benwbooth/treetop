@@ -3,7 +3,7 @@ import string
 import fs
 import sync
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -25,11 +25,11 @@ pub const ENGINES: Array[String] = ["gfx", "compute", "dma", "dec", "enc"]
 @derive(Default, Debug)
 pub struct GpuUse
   ## PCI address of the GPU (drm-pdev), e.g. "0000:03:00.0".
-  pdev: String
-  vram: u64
-  gtt: u64
+  pub pdev: String
+  pub vram: u64
+  pub gtt: u64
   ## Busy % per engine, ENGINES order.
-  engines: Array[f64]
+  pub engines: Array[f64]
 
 impl GpuUse
   pub def default -> GpuUse
@@ -47,11 +47,11 @@ impl GpuUse
 
 pub type Shared = Mutex[Dict[i32, Array[GpuUse]]]
 @derive(Default)
-struct Client
-  pdev: String
-  vram: u64
-  gtt: u64
-  ns: Array[u64]
+pub struct Client
+  pub pdev: String
+  pub vram: u64
+  pub gtt: u64
+  pub ns: Array[u64]
 
 impl Client
   pub def default -> Client
@@ -62,7 +62,7 @@ impl Client
       ns: []
   pub def default_val -> Client = Client.default
 
-def parse_size v:String -> u64
+pub def parse_size v:String -> u64
   mut it = v.split_whitespace
   mut n: u64 = (it.next.and_then (fn (x) = x.parse[u64].ok)) ?? 0
   match it.next
@@ -73,7 +73,7 @@ def parse_size v:String -> u64
 
 ## Reads every DRM client a process holds, keyed by (pdev, client-id) so
 ## several fds on one client are counted once.
-def read_clients pid:i32 -> Option[Dict[(String, u64), Client]]
+pub def read_clients pid:i32 -> Option[Dict[(String, u64), Client]]
   mut dir = (fs.read_dir "/proc/$pid/fd").ok?
   mut out: Dict[(String, u64), Client] = Dict {}
   for e in dir.flatten
@@ -162,22 +162,22 @@ def read_clients pid:i32 -> Option[Dict[(String, u64), Client]]
 ## process's VRAM, queues, and how many compute units its waves occupy.
 @derive(Default, Debug)
 pub struct Compute
-  pdev: String
-  vram: u64
-  queues: u32
+  pub pdev: String
+  pub vram: u64
+  pub queues: u32
   ## Share of the GPU's compute units its waves occupied, in %, averaged
   ## over the samples since the last call.
-  cu_pct: f64
+  pub cu_pct: f64
   ## Fraction (0..1) of those samples in which it had waves on the GPU.
-  active: f64
+  pub active: f64
   ## Its estimated share of the GPU's busy time, in % (set by Processes).
-  pct: f64
+  pub pct: f64
   ## That share is busy time with no compute work running: idle queues
   ## left after its last work (llama.cpp/ollama with a model loaded).
-  idle: bool
+  pub idle: bool
   ## Whose idle queues those are is a guess (the newest of several
   ## holders: treetop hasn't seen which one last ran work).
-  guess: bool
+  pub guess: bool
 
 impl Compute
   pub def default -> Compute
@@ -194,10 +194,10 @@ impl Compute
 
 ## Running occupancy per (pid, gpu_id) since the last `kfd()`:
 ## (samples, samples with waves, occupancy sum).
-type Acc = Dict[String, (u32, u32, f64)]
-static KFD_ACC_INIT: sync.AtomicBool = sync.AtomicBool.new false
-static mut KFD_ACC_PTR: Option[Mutex[Acc]] = None
-def kfd_acc -> Mutex[Acc]
+pub type Acc = Dict[String, (u32, u32, f64)]
+pub static KFD_ACC_INIT: sync.AtomicBool = sync.AtomicBool.new false
+pub static mut KFD_ACC_PTR: Option[Mutex[Acc]] = None
+pub def kfd_acc -> Mutex[Acc]
   if not (KFD_ACC_INIT.swap true 0)
     m: Mutex[Acc] = Mutex.new (Dict {})
     KFD_ACC_PTR = Some m
@@ -242,16 +242,16 @@ def kfd_acc -> Mutex[Acc]
     sync.sleep_ms 1
   KFD_ACC_PTR.unwrap
 
-const KFD: String = "/sys/class/kfd/kfd"
+pub const KFD: String = "/sys/class/kfd/kfd"
 ## gpu_id -> (PCI address, compute units), from the KFD topology.
-def _kfd_prop props:String key:String -> u64
+pub def _kfd_prop props:String key:String -> u64
   pfx = key + " "
   for l in str_lines props
     if l.starts_with pfx
       return l[pfx.length:].trim.parse[u64] ?? 0
   0
 
-def kfd_gpus -> Dict[String, (String, f64)]
+pub def kfd_gpus -> Dict[String, (String, f64)]
   mut out: Dict[String, (String, f64)] = Dict {}
   for n in (fs.read_dir (KFD + "/topology/nodes")).flatten.flatten
     mut id = ((fs.read_to_string (n.path.join "gpu_id")) ?? "").trim

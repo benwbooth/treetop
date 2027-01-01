@@ -1,0 +1,3 @@
+# benOS native dependency manifest for treetop
+name = "treetop"
+inputs = ["wayland", "dbus", "cairo", "librsvg"]

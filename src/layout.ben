@@ -6,7 +6,7 @@ from format import bytes
 from format import pct
 from format import rate
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -30,15 +30,15 @@ pub const HISTORY: i64 = 90
 ## The graphs' histories, fed every sample.
 @derive(Default, Debug)
 pub struct Histories
-  cpu: Array[f64]
-  mem: Array[f64]
-  rx: Array[f64]
-  tx: Array[f64]
-  rd: Array[f64]
-  wr: Array[f64]
+  pub cpu: Array[f64]
+  pub mem: Array[f64]
+  pub rx: Array[f64]
+  pub tx: Array[f64]
+  pub rd: Array[f64]
+  pub wr: Array[f64]
   ## Per GPU: busy %, VRAM %.
-  gpu: Array[Array[f64]]
-  vram: Array[Array[f64]]
+  pub gpu: Array[Array[f64]]
+  pub vram: Array[Array[f64]]
 
 impl Histories
   pub def default -> Histories
@@ -53,7 +53,7 @@ impl Histories
       vram: []
   pub def default_val -> Histories = Histories.default
 
-def push inout v:Array[f64] x:f64 -> ()
+pub def push inout v:Array[f64] x:f64 -> ()
   if v.length >= HISTORY
     v.remove 0
   v.push (if ((x == x) and (x < 1.7976931348623157e308) and (x > -1.7976931348623157e308)) == true then x else 0.0)
@@ -125,15 +125,15 @@ pub def gpu_idle gpu:json.Json busy_history:Array[f64] -> bool
 @derive(Debug, Eq)
 pub struct GpuEntry
   ## Index into the snapshot's gpus.
-  index: i64
+  pub index: i64
   ## GPU1, GPU2... (display-driving first, as the snapshot orders them).
-  number: i64
-  pdev: String
-  name: String
-  idle: bool
-  shown: bool
+  pub number: i64
+  pub pdev: String
+  pub name: String
+  pub idle: bool
+  pub shown: bool
   ## Why it isn't shown: "hidden" (by you) or "idle".
-  reason: String
+  pub reason: String
 
 ## Every GPU with whether it's shown. `histories[i]` is GPU i's busy%.
 pub def gpus snap:json.Json histories:Array[Array[f64]] hidden:Array[String] pinned:Array[String] -> Array[GpuEntry]
@@ -199,34 +199,34 @@ pub def sensor_groups snap:json.Json -> Array[(String, Array[json.Json])]
 ## The inputs to section packing. Widths are in the front end's own units
 ## (pixels for the Qt app, characters for the terminal).
 pub struct PlanInput
-  width: f64
-  gap: f64
+  pub width: f64
+  pub gap: f64
   ## Narrowest a column may be when there's more than one.
-  min_col: f64
+  pub min_col: f64
   ## Width of one per-core CPU meter column.
-  core_col: f64
+  pub core_col: f64
   ## Characters per width unit (for wrapping the sensor lines).
-  chars_per_unit: f64
-  snap: json.Json
-  cpu_combined: bool
+  pub chars_per_unit: f64
+  pub snap: json.Json
+  pub cpu_combined: bool
   ## Collapsed sections ("mem", "gpu", "storage", "system", "sensors").
-  collapsed: Array[String]
-  shown_gpus: i64
+  pub collapsed: Array[String]
+  pub shown_gpus: i64
 
 @derive(Debug, Eq)
 pub struct Plan
-  cols: i64
-  col_w: f64
+  pub cols: i64
+  pub col_w: f64
   ## Per-core CPU meters across.
-  core_cols: i64
+  pub core_cols: i64
   ## Section names per column.
-  columns: Array[Array[String]]
+  pub columns: Array[Array[String]]
 
 impl PlanInput
-  def open self s:String -> bool
+  pub def open self s:String -> bool
     not (self.collapsed.any (fn (c) = c == s))
 
-  def core_cols self col_w:f64 -> i64
+  pub def core_cols self col_w:f64 -> i64
     clamped_in = (trunc_i32 (math_floor (col_w / self.core_col))) as i64
     if (clamped_in < 1) == true then 1 else (if (clamped_in > 4) == true then 4 else clamped_in)
 
@@ -314,10 +314,10 @@ impl PlanInput
     Some p
 
 
-def arr v:json.Json -> Array[json.Json]
+pub def arr v:json.Json -> Array[json.Json]
   v.as_array ?? []
 
-def num v:json.Json -> f64
+pub def num v:json.Json -> f64
   v.as_f64 ?? 0.0
 
 ## The Resources line (and tray tooltip): CPU · MEM · GPUs, net, disk.
@@ -400,7 +400,7 @@ pub def load snap:json.Json -> String
   ((arr snap["load"]).map (fn (v) = format.fixed (num v) 2)).join " "
 
 @test
-def test_gpu_rules -> ()
+pub def test_gpu_rules -> ()
   mut busy = Dict { "display": false, "vramUsed": 1.0, "vramTotal": 100.0 }
   assert (not (gpu_idle busy [0.0; 10]))
   assert (gpu_idle busy [0.0; 30])
@@ -414,7 +414,7 @@ test "gpu_rules"
   test_gpu_rules
 
 @test
-def test_packing -> ()
+pub def test_packing -> ()
   mut snap = Dict { "cpu": Dict { "cores": [[0, 0, 0, 0]; 24] }, "mem": Dict { "swapTotal": 1.0 }, "gpus": [Dict {}], "disk": Dict { "filesystems": [Dict {}, Dict {}] }, "sensors": [Dict { "dev": "CPU", "label": "Tctl", "kind": "temp", "value": 50.0 }] }
   mut input = PlanInput { width: 1600.0, gap: 18.0, min_col: 300.0, core_col: 150.0, chars_per_unit: 0.1, snap: snap, cpu_combined: false, collapsed: [], shown_gpus: 1 }
   mut p = input.plan.unwrap

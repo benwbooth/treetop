@@ -6,7 +6,7 @@ from command import StoreStyle
 from format import bytes
 from format import Rgb
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -27,16 +27,16 @@ def _ben_utf8_chars s:String -> Array[String]
   out
 @derive(Debug, Eq)
 pub struct Column
-  key: String
-  title: String
+  pub key: String
+  pub title: String
   ## Width in characters; 0 = the flexible Command column.
-  chars: i64
-  right: bool
+  pub chars: i64
+  pub right: bool
   ## Only shown when some process is in a container.
-  optional: bool
-  tip: String
+  pub optional: bool
+  pub tip: String
 
-const def col key:String title:String chars:i64 right:bool tip:String -> Column
+pub const def col key:String title:String chars:i64 right:bool tip:String -> Column
   Column { key: key, title: title, chars: chars, right: right, optional: false, tip: tip }
 
 pub const COLUMNS: Array[Column] = [col "pid" "PID" 8 true "Process ID. The kernel's number for this process; signals and most tools refer to processes by it.", col "user" "USER" 10 false "The account the process runs as (its real user). Inside containers this is the UID as seen from the host, so it may show as a bare number.", col "pri" "PRI" 4 true "Kernel scheduling priority. For normal processes this is 20 + nice; lower means scheduled sooner. \"RT\" marks real-time processes, which always run before normal ones.", col "ni" "NI" 4 true "Nice value, from -20 (greedy, highest priority) to 19 (polite, lowest). Changed with F7/F8; lowering it below the current value needs authorization.", col "virt" "VIRT" 7 true "Virtual memory size: everything the process has mapped — code, libraries, heap, memory-mapped files and reserved-but-unused address space. Usually far bigger than what it really uses; RES is the better measure.", col "res" "RES" 7 true "Resident memory: the part of the process that is actually in RAM right now, including shared libraries it uses. This is the number to look at for \"how much memory is it using\".", col "shr" "SHR" 7 true "Shared memory: the portion of RES backed by files or shared with other processes (libraries, shared buffers). Pages counted here may also be counted in other processes' RES.", col "state" "S" 2 true "State. R running or runnable, S sleeping (waiting for something), D uninterruptible sleep (usually disk or driver I/O; can't be killed until it returns), T stopped, Z zombie (exited, waiting for its parent to collect it), I idle kernel thread.", col "cpu" "CPU%" 6 true "Share of CPU time over the last update, where 100% is one full core. A process using several cores can go above 100%, up to 100% × the number of cores.", col "mem" "MEM%" 6 true "Resident memory (RES) as a percentage of total physical RAM.", col "gpu" "GPU%" 6 true "How busy this process keeps the GPU: the busiest of its GPU engines (graphics, compute, copy, video decode/encode) over the last update, from the kernel's DRM fdinfo — the same source amdgpu_top and nvtop use. Only processes you own are visible without root. ROCm compute work bypasses fdinfo, so for those processes it's an estimate: the GPU's busy time that timed work doesn't explain, split by how often each one's compute waves were on the GPU.", col "vram" "GMEM" 7 true "Video memory (VRAM) this process has allocated on the GPU, as reported by the driver. Buffers it merely imported from other processes are not counted.", col "gpus" "GPU#" 5 false "Which GPU(s) the process has open, numbered as in the GPU cards above (GPU1, GPU2, ...).", col "engines" "GFX/CMP/DMA/DEC/ENC" 20 false "Per-engine GPU usage in %: GFX (3D/graphics), CMP (compute: ML, OpenCL, ROCm), DMA (copy engine), DEC (video decode), ENC (video encode). \"ROCm\" marks a process holding ROCm compute queues (Ollama, PyTorch, …): its compute work isn't timed by the kernel, so CMP is an estimate from how often its compute waves are on the GPU.", col "ior" "DISK R" 8 true "Disk reads per second by this process, as the storage layer counts them (data actually fetched from disk, not page-cache hits). Blank for other users' processes: the kernel only shows their I/O counters to root.", col "iow" "DISK W" 8 true "Disk writes per second by this process (data it caused to be written to storage). Blank for other users' processes, whose counters only root can read.", col "net" "NET ↓/↑" 15 true "Network download/upload per second. Linux keeps no per-process network counters (tools like nethogs need root to capture packets), but it does count per network namespace — so this shows each container's traffic, on the container's first process and on its row in the Containers view. Host processes share the host's network and stay blank; the Network card above shows the host total.", col "time" "TIME+" 10 true "Total CPU time the process has used since it started (user + system), in minutes:seconds.hundredths, or hours once it passes an hour. A busy process accumulates time quickly; a long-lived idle one barely moves.", Column { key: "container", title: "CONTAINER", chars: 16, right: false, optional: true, tip: "The Docker/Podman/containerd container the process belongs to, worked out from its cgroup. Container processes also get a coloured stripe, and the first process of each container a badge, in the Command column." }, col "command" "Command" 0 false "The full command line. In tree view the lines show which process started which; ▸/▾ collapse and expand children (or +/−). The program name is in bold."]
@@ -83,13 +83,13 @@ pub def sort_key_for key:String -> String
 
 pub struct Layout
   ## Your column order (keys); others keep their place after these.
-  order: Array[String]
-  widths: Dict[String, i64]
-  hidden: Array[String]
+  pub order: Array[String]
+  pub widths: Dict[String, i64]
+  pub hidden: Array[String]
   ## "tree", "flat", "containers" or "gpu".
-  view: String
+  pub view: String
   ## Any process in a container (the container column is optional).
-  any_containers: bool
+  pub any_containers: bool
 
 impl Layout
   ## Every column in display order, with your widths applied.
@@ -184,27 +184,27 @@ pub def fit_width col:Column rows:Array[json.Json] -> i64
     w = if (w > max_val) == true then w else max_val
   if (w < 2) == true then 2 else (if (w > 60) == true then 60 else w)
 
-def f r:json.Json k:String -> f64
+pub def f r:json.Json k:String -> f64
   r[k].as_f64 ?? 0.0
 
-def s r:json.Json k:String -> String
+pub def s r:json.Json k:String -> String
   r[k].as_str ?? ""
 
-def dval d:Dict[String, json.Json] k:String -> json.Json
+pub def dval d:Dict[String, json.Json] k:String -> json.Json
   if let Some(v) = d.get k
     v
   else
     json.null_val
 
-def df d:Dict[String, json.Json] k:String -> f64
+pub def df d:Dict[String, json.Json] k:String -> f64
   (dval d k).as_f64 ?? 0.0
 
-def ds d:Dict[String, json.Json] k:String -> String
+pub def ds d:Dict[String, json.Json] k:String -> String
   (dval d k).as_str ?? ""
 
 ## Parse a row's top-level JSON object into a Dict once (O(row text)),
 ## instead of re-scanning the whole row for every field access.
-def parse_row_fields raw:String -> Dict[String, json.Json]
+pub def parse_row_fields raw:String -> Dict[String, json.Json]
   mut d: Dict[String, json.Json] = Dict {}
   n = raw.length
   mut p = json._skip_ws raw 0
@@ -236,7 +236,7 @@ def parse_row_fields raw:String -> Dict[String, json.Json]
       break
   d
 
-def cell_text_d d:Dict[String, json.Json] k:String -> String
+pub def cell_text_d d:Dict[String, json.Json] k:String -> String
   mut group = (dval d "group").as_bool ?? false
   match k
     "pid" ->
@@ -309,7 +309,7 @@ def cell_text_d d:Dict[String, json.Json] k:String -> String
     _ ->
       ""
 
-def cell_color_d d:Dict[String, json.Json] k:String -> Option[String]
+pub def cell_color_d d:Dict[String, json.Json] k:String -> Option[String]
   mut GIB: f64 = 1073741824.0
   mut MIB: f64 = 1048576.0
   mut state = ds d "state"
@@ -555,18 +555,18 @@ pub def decorate inout r:json.Json style:StoreStyle -> ()
 ## which made applying one sample take hundreds of milliseconds. These helpers
 ## skip top-level raw JSON with a byte scanner and slice only what is needed.
 pub struct RawField
-  key: String
-  pair_start: i64
-  val_start: i64
-  val_end: i64
+  pub key: String
+  pub pair_start: i64
+  pub val_start: i64
+  pub val_end: i64
 
 pub struct RawUpdate
-  snap: json.Json
-  rows: json.Json
-  has_rows: bool
-  rows_only: bool
+  pub snap: json.Json
+  pub rows: json.Json
+  pub has_rows: bool
+  pub rows_only: bool
 
-def _raw_ws raw:String p_in:i64 n:i64 -> i64
+pub def _raw_ws raw:String p_in:i64 n:i64 -> i64
   mut p = p_in
   while p < n
     b = str_byte_at raw p
@@ -698,7 +698,7 @@ pub def table_json -> json.Json
   COLUMNS.map (fn (c) = Dict { "key": c.key, "title": c.title, "chars": c.chars, "right": c.right, "optional": c.optional, "tip": c.tip, "cell": cell_index c.key })
 
 @test
-def test_cells -> ()
+pub def test_cells -> ()
   mut r = Dict { "pid": 42, "user": "root", "pri": 20, "ni": 0, "virt": 1536.0, "res": 2.0 * 1073741824.0, "shr": 0.0, "state": "R", "cpu": 0.04, "mem": 12.0, "gpu": 0.0, "gpus": "", "vram": 0.0, "gpuEngines": "", "ioR": 0.5, "ioW": 2.0 * 1048576.0, "netRx": 0.0, "netTx": 0.0, "time": 75.5, "container": "", "count": 1, "group": false, "aggCount": 0 }
   assert_eq (cell_text r "cpu") ""
   assert_eq (cell_text r "mem") "12.0"
@@ -718,7 +718,7 @@ test "cells"
   test_cells
 
 @test
-def test_layout -> ()
+pub def test_layout -> ()
   mut order = ["cpu", "pid"]
   mut widths: Dict[String, i64] = [("cpu", 9)]
   mut hidden: Array[String] = (DEFAULT_HIDDEN.split ",").map (fn (_s) = "$_s")

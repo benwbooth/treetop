@@ -5,7 +5,7 @@ import path
 import format
 from format import Rgb
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -23,7 +23,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   while out.length < width
     out = "0$out"
   out
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -42,7 +42,7 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+pub def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
   mut out: Array[String] = []
   mut i: i64 = 0
   while i < xs.length and i < k
@@ -82,13 +82,13 @@ impl StoreStyle
         "compact"
 
 
-def nix32 c:u8 -> bool
+pub def nix32 c:u8 -> bool
   ((c >= 48) and (c <= 57)) or (((c >= 97) and (c <= 122)) and (not ((c == 101) or (c == 111) or (c == 116) or (c == 117))))
 
-def ben32 c:u8 -> bool
+pub def ben32 c:u8 -> bool
   ((c >= 48) and (c <= 57)) or ((c >= 97) and (c <= 122))
 
-def _starts_at s:String pos:i64 pat:String -> bool
+pub def _starts_at s:String pos:i64 pat:String -> bool
   n = s.length
   if pos < 0 or (pos + pat.length) > n
     return false
@@ -100,7 +100,7 @@ def _starts_at s:String pos:i64 pat:String -> bool
     i += 1
   true
 
-def _all_nix32 s:String pos:i64 count:i64 -> bool
+pub def _all_nix32 s:String pos:i64 count:i64 -> bool
   n = s.length
   if pos < 0 or (pos + count) > n
     return false
@@ -111,7 +111,7 @@ def _all_nix32 s:String pos:i64 count:i64 -> bool
     i += 1
   true
 
-def _all_ben32 s:String pos:i64 count:i64 -> bool
+pub def _all_ben32 s:String pos:i64 count:i64 -> bool
   n = s.length
   if pos < 0 or (pos + count) > n
     return false
@@ -122,7 +122,7 @@ def _all_ben32 s:String pos:i64 count:i64 -> bool
     i += 1
   true
 
-def _find_delim s:String start:i64 -> i64
+pub def _find_delim s:String start:i64 -> i64
   n = s.length
   mut i = start
   while i < n
@@ -132,7 +132,7 @@ def _find_delim s:String start:i64 -> i64
     i += 1
   n
 
-def _utf8_step b0:u8 rem:i64 -> i64
+pub def _utf8_step b0:u8 rem:i64 -> i64
   mut clen: i64 = 1
   if (b0 & 128) == 0
     clen = 1
@@ -155,7 +155,7 @@ pub def tidy s:String style:StoreStyle -> String
 pub def tidy_row s:String style:StoreStyle -> String
   tidy_limit s style (MAX_ROW_COMMAND + 32)
 
-def tidy_limit s:String style:StoreStyle max_chars:i64 -> String
+pub def tidy_limit s:String style:StoreStyle max_chars:i64 -> String
   n = s.length
   if style == StoreStyle.Full
     mut out_f = if (max_chars > 0) and (n > (max_chars * 4)) then s[:max_chars * 4] else s
@@ -398,13 +398,13 @@ pub def html spans:Spans dark:bool text:String -> String
   out
 
 pub type Spans = Array[(Kind, String)]
-def push inout out:Spans k:Kind t:String -> ()
+pub def push inout out:Spans k:Kind t:String -> ()
   if not t.is_empty
     out.push (k, t)
 
 ## Where each /nix/store or /ben/store entry's "name-version" sits in `s` (byte ranges),
 ## for full or shortened (tidy) paths.
-def store_entries s:String -> Array[(i64, i64)]
+pub def store_entries s:String -> Array[(i64, i64)]
   mut found: Array[(i64, i64)] = []
   n = s.length
   mut i: i64 = 0
@@ -458,7 +458,7 @@ def store_entries s:String -> Array[(i64, i64)]
 
 ## Spans of `kind`, with any store entry's name and version picked out.
 ## The version starts at the first "-" followed by a digit, as Nix has it.
-def store inout out:Spans kind:Kind s:String -> ()
+pub def store inout out:Spans kind:Kind s:String -> ()
   mut last = 0
   for (mut a, mut z) in store_entries s
     push out kind s[last:a]
@@ -486,7 +486,7 @@ def store inout out:Spans kind:Kind s:String -> ()
     last = z
   push out kind s[last:]
 
-def path inout out:Spans tok:String -> ()
+pub def path inout out:Spans tok:String -> ()
   mut entry_last = (store_entries tok).last.is_some_and (fn (pair) = pair.1 == tok.length)
   found_idx = str_rfind tok "/"
   match if found_idx >= 0 then Some found_idx else None
@@ -495,7 +495,7 @@ def path inout out:Spans tok:String -> ()
       push out Kind.Leaf tok[i + 1:]
     _ -> store out Kind.Path tok
 ## -?[0-9][0-9.,:<extra>]*
-def numeric t:String extra:String -> bool
+pub def numeric t:String extra:String -> bool
   text_2 = t
   prefix_str = "-"
   mut t = (if (text_2.starts_with prefix_str) == true then Some text_2[prefix_str.length:] else None) ?? t
@@ -514,7 +514,7 @@ def numeric t:String extra:String -> bool
       ((((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) >= 48) and ((if (ch.is_empty) == true then -1 else (str_byte_at ch 0)) <= 57)) or (".,:".contains c)) or (extra.contains c)
   cond
 
-def value inout out:Spans v:String -> ()
+pub def value inout out:Spans v:String -> ()
   found_idx = str_index_of v "://"
   if (if found_idx >= 0 then Some found_idx else None).is_some_and (fn (i) = i > 0)
     push out Kind.Url v
@@ -525,7 +525,7 @@ def value inout out:Spans v:String -> ()
   else
     push out Kind.Value v
 
-def is_flag tok:String -> bool
+pub def is_flag tok:String -> bool
   mut cond = ((tok.starts_with "-") and (tok.length > 1))
   if cond
     helper = fn (c:String)
@@ -537,7 +537,7 @@ def is_flag tok:String -> bool
     cond = (not call_res)
   cond
 
-def ident s:String -> bool
+pub def ident s:String -> bool
   mut cs = _ben_utf8_chars s
   mut cond = false
   if let Some(c) = cs.next
@@ -589,7 +589,7 @@ pub const MAX_ROW_COMMAND: i64 = 500
 pub def highlight command:String style:StoreStyle -> Spans
   highlight_tidy (tidy_row command style)
 
-def _cap_chars s:String max_chars:i64 -> String
+pub def _cap_chars s:String max_chars:i64 -> String
   n = s.length
   mut i: i64 = 0
   mut chars: i64 = 0
@@ -602,7 +602,7 @@ def _cap_chars s:String max_chars:i64 -> String
     chars += 1
   s
 
-def _all_spaces s:String -> bool
+pub def _all_spaces s:String -> bool
   n = s.length
   mut i: i64 = 0
   while i < n
@@ -709,9 +709,9 @@ pub def env_lines name:String val:String -> Array[Spans]
 pub def text spans:Spans -> String
   spans.map (fn (pair) = pair.1)
 
-const H: String = "/nix/store/zsd35lbngm1hnknnbwa3nsfhw80sf03w-whisper.py"
+pub const H: String = "/nix/store/zsd35lbngm1hnknnbwa3nsfhw80sf03w-whisper.py"
 @test
-def test_store_paths -> ()
+pub def test_store_paths -> ()
   assert_eq (tidy H StoreStyle.Compact) "/n…/s…/zsd35…-whisper.py"
   assert_eq (tidy H StoreStyle.Hash) "/nix/store/zsd35…-whisper.py"
   assert_eq (tidy H StoreStyle.Full) H
@@ -722,7 +722,7 @@ test "store_paths"
   test_store_paths
 
 @test
-def test_kinds -> ()
+pub def test_kinds -> ()
   mut s = highlight "/usr/bin/python3 -u --port=9090 FOO=bar /srv/x.py 42 http://a [kworker]" StoreStyle.Full
   mut k: Array[(Kind, String)] = (s.filter (fn (pair) = pair.0 != Kind.Space)).map (fn (pair) = (pair.0, pair.1))
   assert_eq k [(Kind.Dir, "/usr/bin/"), (Kind.Prog, "python3"), (Kind.Flag, "-u"), (Kind.Flag, "--port"), (Kind.Eq, "="), (Kind.Number, "9090"), (Kind.Flag, "FOO"), (Kind.Eq, "="), (Kind.Value, "bar"), (Kind.Path, "/srv/"), (Kind.Leaf, "x.py"), (Kind.Number, "42"), (Kind.Url, "http://a"), (Kind.Dir, "[kworker]")]
@@ -732,7 +732,7 @@ test "kinds"
   test_kinds
 
 @test
-def test_store_names -> ()
+pub def test_store_names -> ()
   helper = fn (c:String, st)
     (highlight c st).filter (fn (pair) = pair.0 != Kind.Space)
   mut k = helper
@@ -807,7 +807,7 @@ test "store_names"
   test_store_names
 
 @test
-def test_benos_store_paths -> ()
+pub def test_benos_store_paths -> ()
   mut b = "/ben/store/systemd-260.5-y3fqx697649kqv1a9c0z1jsk4wy2zlqa/bin/systemd-run"
   assert_eq (tidy b StoreStyle.Compact) "/b…/s…/systemd-260.5-y3fqx…/bin/systemd-run"
   assert_eq (tidy b StoreStyle.Hash) "/ben/store/systemd-260.5-y3fqx…/bin/systemd-run"
@@ -850,7 +850,7 @@ test "benos_store_paths"
   test_benos_store_paths
 
 @test
-def test_pretty_layout -> ()
+pub def test_pretty_layout -> ()
   mut l = pretty "python3 -u --model m.gguf -v" "/usr/bin/python3"
   mut t: Array[String] = l.map text
   assert_eq t ["/usr/bin/python3  as python3 \\", "    -u \\", "    --model m.gguf \\", "    -v"]

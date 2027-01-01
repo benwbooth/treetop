@@ -6,11 +6,11 @@ import libc
 import root
 
 pub struct Actions
-  tx: Mutex[Channel[String]]
-  rx: Mutex[Channel[String]]
+  pub tx: Mutex[Channel[String]]
+  pub rx: Mutex[Channel[String]]
   ## The polkit root helper, when root mode is on: used instead of a
   ## pkexec prompt per action.
-  root: Mutex[Option[Helper]]
+  pub root: Mutex[Option[Helper]]
 
 pub const SIGNALS: Array[(String, i32)] = [("TERM", libc.SIGTERM), ("KILL", libc.SIGKILL), ("HUP", libc.SIGHUP), ("INT", libc.SIGINT), ("QUIT", libc.SIGQUIT), ("STOP", libc.SIGSTOP), ("CONT", libc.SIGCONT), ("USR1", libc.SIGUSR1), ("USR2", libc.SIGUSR2), ("ABRT", libc.SIGABRT), ("ALRM", libc.SIGALRM), ("WINCH", libc.SIGWINCH)]
 
@@ -20,7 +20,7 @@ pub def signal_list_json -> json.Json
     mut e: json.Json = Dict { "name": sg.0, "value": sg.1 }
     arr.push e
   json.from_array arr
-def signal_name sig:i32 -> String
+pub def signal_name sig:i32 -> String
   ((SIGNALS.find (fn (pair) = pair.1 == sig)).map (fn (pair) = "${pair.0}")) ?? "$sig"
 
 impl Actions
@@ -33,7 +33,7 @@ impl Actions
     self.tx.with_lock (fn (guard) = guard.send msg)
 
   ## Runs a signal/renice through the root helper if it's running.
-  def via_helper self what:String request:String -> Option[String]
+  pub def via_helper self what:String request:String -> Option[String]
     mut guard = self.root.get
     if guard.is_none
       return None
@@ -63,7 +63,7 @@ impl Actions
   pub def drain self -> Array[String]
     self.rx.with_lock (fn (guard) = guard.try_iter)
 
-  def elevate self what:String args:Array[String] -> String
+  pub def elevate self what:String args:Array[String] -> String
     mut tx = self.tx.get
     mut pending = "$what: asking for authorization…"
     spawn fn ()
@@ -135,6 +135,6 @@ impl Actions
 
 
 ## pkexec needs an absolute path; resolve it from PATH ourselves.
-def which cmd:String -> String
+pub def which cmd:String -> String
   ((((((env.get "PATH") ?? "").split ":").map (fn (d) = (Path d).join cmd)).find (fn (p) = p.exists)).map (fn (p) = p.to_string_lossy)) ?? "/run/current-system/sw/bin/$cmd"
 

@@ -3,26 +3,26 @@ import fs
 import env
 import path
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-const ID: String = "com.benwbooth.treetop.desktop"
-def config_home -> Path
+pub const ID: String = "com.benwbooth.treetop.desktop"
+pub def config_home -> Path
   ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)) ?? ((Path ((env.get "HOME") ?? "")).join ".config")
 
-def data_home -> Path
+pub def data_home -> Path
   ((env.get "XDG_DATA_HOME").map (fn (_p) = Path _p)) ?? ((Path ((env.get "HOME") ?? "")).join ".local/share")
 
-def entry_path -> Path
+pub def entry_path -> Path
   (config_home.join "autostart").join ID
 
 ## The command that launches treetop: devloop's when it manages treetop,
 ## else whatever `treetop` is on PATH (the Nix wrapper), else this binary.
-def launch_command -> String
+pub def launch_command -> String
   mut launcher = (data_home.join "applications").join ID
   if let Ok(mut text) = fs.read_text launcher
     if (str_lines text).any (fn (l) = l.trim == "X-Devloop=true")

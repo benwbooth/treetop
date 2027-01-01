@@ -48,7 +48,7 @@ from tui_app import Msg
 from ratatui import TestBackend
 from ratatui import Terminal
 
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -67,24 +67,24 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
+pub def _ben_arr_take_str xs:Array[String] k:i64 -> Array[String]
   mut out: Array[String] = []
   mut i: i64 = 0
   while i < xs.length and i < k
     out.push xs[i]
     i += 1
   out
-struct Card
-  title: String
-  accent: String
-  value: String
-  detail: String
-  series: Array[(Array[f64], String)]
-  max: Option[f64]
-  mirror: bool
-  click: Option[Act]
-  gpu: Option[String]
-  hide: Option[String]
+pub struct Card
+  pub title: String
+  pub accent: String
+  pub value: String
+  pub detail: String
+  pub series: Array[(Array[f64], String)]
+  pub max: Option[f64]
+  pub mirror: bool
+  pub click: Option[Act]
+  pub gpu: Option[String]
+  pub hide: Option[String]
 
 
 @derive(Debug, Eq)
@@ -117,27 +117,27 @@ pub enum Hit
   Tip(String)
 
 pub struct Geometry
-  hits: Array[(Rect, Hit)]
+  pub hits: Array[(Rect, Hit)]
   ## Columns as drawn: (key, x of its first cell before scrolling, width).
-  cols: Array[(String, u16, u16)]
-  table: Rect
-  header_y: u16
+  pub cols: Array[(String, u16, u16)]
+  pub table: Rect
+  pub header_y: u16
   ## Where the command column starts (before scrolling).
-  cmd_x: u16
+  pub cmd_x: u16
   ## Scrollbars: (track, thumb start, thumb length) along the track.
-  vbar: Option[(Rect, u16, u16)]
-  hbar: Option[(Rect, u16, u16)]
+  pub vbar: Option[(Rect, u16, u16)]
+  pub hbar: Option[(Rect, u16, u16)]
   ## The details dialog's: bars, and (rows shown, lines, columns shown, widest).
-  dvbar: Option[(Rect, u16, u16)]
-  dhbar: Option[(Rect, u16, u16)]
-  dsize: (i64, i64, i64, i64)
+  pub dvbar: Option[(Rect, u16, u16)]
+  pub dhbar: Option[(Rect, u16, u16)]
+  pub dsize: (i64, i64, i64, i64)
 
 impl Geometry
   pub def at self x:u16 y:u16 -> Option[Hit]
     (self.hits.rev.find (fn (pair) = (((x >= pair.0.x) and (x < (pair.0.x + pair.0.width))) and (y >= pair.0.y)) and (y < (pair.0.y + pair.0.height)))).map (fn (pair) = pair.1)
 
 
-def st fg:Color -> Style
+pub def st fg:Color -> Style
   Style.default_val.fg fg
 
 ## Control characters (newlines and tabs inside command lines and scripts)
@@ -148,7 +148,7 @@ pub def clean c:String -> String
   else
     c
 
-def _row_hit_rect at:i64 w:i64 hscroll:i64 rw:u16 y:u16 -> Option[Rect]
+pub def _row_hit_rect at:i64 w:i64 hscroll:i64 rw:u16 y:u16 -> Option[Rect]
   mut a = at - hscroll
   if (a < 0) or (a >= (trunc_i64 rw)) or (w <= 0)
     return None
@@ -156,14 +156,14 @@ def _row_hit_rect at:i64 w:i64 hscroll:i64 rw:u16 y:u16 -> Option[Rect]
   _mn_rem = rw - (trunc_u16 a)
   Some (Rect.new (trunc_u16 a) y (if (_mn_w < _mn_rem) == true then _mn_w else _mn_rem) 1)
 
-def put inout buf:Buffer x:u16 y:u16 text:String style:Style max:u16 -> u16
+pub def put inout buf:Buffer x:u16 y:u16 text:String style:Style max:u16 -> u16
   if max == 0
     return 0
   mut text: String = ((_ben_utf8_chars text).map clean).string.join ""
   mut (r_end, _) = buf.set_stringn x y text (trunc_i64 max) style
   if (r_end > x) == true then (r_end - x) else 0
 
-def n v:json.Json -> f64
+pub def n v:json.Json -> f64
   v.as_f64 ?? 0.0
 
 pub def draw inout f:Frame inout app:App -> Geometry
@@ -211,7 +211,7 @@ pub def draw inout f:Frame inout app:App -> Geometry
   tooltip buf app g area
   g
 
-def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
+pub def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
   mut y: u16 = 0
   mut x: u16 = 1
   helper = fn (inout buf:Buffer, g:Geometry, x_in:u16, text:String, style:Style, hit:Hit, tip:String)
@@ -329,7 +329,7 @@ def toolbar inout buf:Buffer app:App inout g:Geometry w:u16 -> ()
     g.hits.push (r, Hit.Tip tip)
     g.hits.push (r, Hit.Act Act.ToggleRoot)
 
-def resources_header inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
+pub def resources_header inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
   mut arrow = if (app.opts.show_resources) == true then "▾" else "▸"
   mut shown = app.shown_gpus
   mut summary = (layout.summary app.snap shown).join " · "
@@ -339,7 +339,7 @@ def resources_header inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
   put buf (w - 2) y "r" (st theme.dim) 1
   g.hits.push (Rect.new 0 y w 1, Hit.Act Act.ToggleResources)
 
-def cards inout buf:Buffer app:App inout g:Geometry r:Rect -> ()
+pub def cards inout buf:Buffer app:App inout g:Geometry r:Rect -> ()
   mut s = app.snap
   mut h = app.hist
   mut shown = app.shown_gpus
@@ -431,7 +431,7 @@ def cards inout buf:Buffer app:App inout g:Geometry r:Rect -> ()
     if let Some(mut p) = c.hide
       g.hits.push (Rect.new (x + 2) r.y 1 1, Hit.Act (Act.SetGpuShown p false))
 
-def section_header inout buf:Buffer inout g:Geometry x:u16 y:u16 w:u16 title:String open:bool summary:String toggle:Act action:Option[(String, Act, String)] -> ()
+pub def section_header inout buf:Buffer inout g:Geometry x:u16 y:u16 w:u16 title:String open:bool summary:String toggle:Act action:Option[(String, Act, String)] -> ()
   mut arrow = if (open) == true then "▾" else "▸"
   mut n = put buf x y "$arrow $title" ((st (hex theme.CYAN)).add_modifier Modifier.BOLD) w
   mut aw = 0
@@ -445,11 +445,11 @@ def section_header inout buf:Buffer inout g:Geometry x:u16 y:u16 w:u16 title:Str
   put buf ((x + n) + 1) y summary (st theme.dim) (if (w > lhs_val) == true then (w - lhs_val) else 0)
   g.hits.insert 0 (Rect.new x y (if (w > aw) == true then (w - aw) else 0) 1, Hit.Act toggle)
 
-def cpu_segs v:json.Json -> Array[(f64, Color)]
+pub def cpu_segs v:json.Json -> Array[(f64, Color)]
   [(n v[1], hex theme.BLUE), (n v[0], hex theme.GREEN), (n v[2], hex theme.RED), (n v[3], hex theme.ORANGE)]
 
 ## Draws one section; returns the lines it took.
-def section inout buf:Buffer app:App inout g:Geometry name:String x:u16 y:u16 w:u16 core_cols:i64 max_y:u16 -> u16
+pub def section inout buf:Buffer app:App inout g:Geometry name:String x:u16 y:u16 w:u16 core_cols:i64 max_y:u16 -> u16
   mut s = app.snap
   mut shown = app.shown_gpus
   mut sum = layout.section_summary name s shown
@@ -711,7 +711,7 @@ def section inout buf:Buffer app:App inout g:Geometry name:String x:u16 y:u16 w:
       ()
   l
 
-def meters inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
+pub def meters inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
   if (r.height == 0) or (r.width < 20)
     return 0
   mut shown = app.shown_gpus
@@ -732,9 +732,9 @@ def meters inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
   min_val = r.height
   if (tallest < min_val) == true then tallest else min_val
 
-const IDLE_TIP: String = "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU."
-const IDLE_GUESS_TIP: String = "\n\nRight now no compute work is running, yet the GPU stays busy (and at full clock): ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. treetop hasn't seen which program ran work last, so this goes to the newest program holding queues — a guess until it sees one at work."
-def gpu_panels inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
+pub const IDLE_TIP: String = "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU."
+pub const IDLE_GUESS_TIP: String = "\n\nRight now no compute work is running, yet the GPU stays busy (and at full clock): ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. treetop hasn't seen which program ran work last, so this goes to the newest program holding queues — a guess until it sees one at work."
+pub def gpu_panels inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
   mut s = app.snap
   mut y = r.y
   mut bottom = r.y + r.height
@@ -989,7 +989,7 @@ def gpu_panels inout buf:Buffer app:App inout g:Geometry r:Rect -> u16
     y += 1
   y - r.y
 
-def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
+pub def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
   mut bg = theme.over_bg theme.CYAN 0.14
   tint buf 0 y w bg
   mut f = app.snap["procs"]["focus"]
@@ -1075,21 +1075,21 @@ def focus_bar inout buf:Buffer app:App inout g:Geometry y:u16 w:u16 -> ()
     put buf ex y exit ((st theme.text).bg bg) (w - ex)
     g.hits.push (Rect.new ex y (w - ex) 1, Hit.Act (Act.Focus 0))
 
-struct Line
-  cells: Array[(String, Style)]
+pub struct Line
+  pub cells: Array[(String, Style)]
 
 impl Line
-  def push inout self t:String s:Style -> ()
+  pub def push inout self t:String s:Style -> ()
     for c in (_ben_utf8_chars t).map clean
       self.cells.push (c, s)
       if (c.width ?? 1) == 2
         self.cells.push ("\0", s)
 
-  def len self -> i64
+  pub def len self -> i64
     self.cells.length
 
 
-def kind_style k:Kind bg:Rgb -> Style
+pub def kind_style k:Kind bg:Rgb -> Style
   mut (c, a) = k.color true
   mut fg = match c
     Some(mut c) ->
@@ -1101,7 +1101,7 @@ def kind_style k:Kind bg:Rgb -> Style
   else
     s
 
-def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
+pub def table inout buf:Buffer inout app:App inout g:Geometry r:Rect -> ()
   if r.height < 2
     return ()
   mut cols = app.visible_columns
@@ -1404,7 +1404,7 @@ pub def thumb_pos len:u16 thumb_len:u16 view:i64 total:i64 start:i32 -> i64
   mut f = if (min_val < min_val_2) == true then min_val else min_val_2
   (trunc_i32 (math_round (f * ((trunc_i64 (total - view)) as f64)))) as i64
 
-def footer inout buf:Buffer inout app:App inout g:Geometry y:u16 w:u16 -> ()
+pub def footer inout buf:Buffer inout app:App inout g:Geometry y:u16 w:u16 -> ()
   tint buf 0 y w (hex theme.FOOTER_BG)
   mut x = 0
   for (mut k, mut label, mut act) in keys.footer Frontend.Terminal app.view
@@ -1432,7 +1432,7 @@ def footer inout buf:Buffer inout app:App inout g:Geometry y:u16 w:u16 -> ()
   else
     app.status_rect = None
 
-def boxed inout buf:Buffer r:Rect title:String -> ()
+pub def boxed inout buf:Buffer r:Rect title:String -> ()
   fill buf r (hex "#2a2e32")
   mut border = theme.dim
   for x in r.x..(r.x + r.width)
@@ -1450,7 +1450,7 @@ def boxed inout buf:Buffer r:Rect title:String -> ()
     lhs_val_2 = 4
     put buf (r.x + 2) r.y " $title " (((st theme.text).add_modifier Modifier.BOLD).bg (hex "#2a2e32")) (if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0)
 
-def popups inout buf:Buffer inout app:App inout g:Geometry area:Rect -> ()
+pub def popups inout buf:Buffer inout app:App inout g:Geometry area:Rect -> ()
   let Some(mut p) = app.popup else
     return ()
   match p
@@ -1579,7 +1579,7 @@ def popups inout buf:Buffer inout app:App inout g:Geometry area:Rect -> ()
       details buf d g area
       app.popup = Some (Popup.Details d)
 
-def details inout buf:Buffer inout d:Details inout g:Geometry area:Rect -> ()
+pub def details inout buf:Buffer inout d:Details inout g:Geometry area:Rect -> ()
   lhs_val = area.width
   lhs_val_2 = 8
   min_val = if (lhs_val > lhs_val_2) == true then (lhs_val - lhs_val_2) else 0
@@ -1886,14 +1886,14 @@ def details inout buf:Buffer inout d:Details inout g:Geometry area:Rect -> ()
     g.dhbar = Some (ht, hs0, hl)
     g.hits.push (ht, Hit.DetailsH)
 
-def needs_root inout lines:Array[Spans] -> ()
+pub def needs_root inout lines:Array[Spans] -> ()
   lines.push [(Kind.Plain, "The kernel only shows this to the process's owner (or root).")]
   lines.push []
   lines.push [(Kind.Flag, "[ Read as root… ]")]
   lines.push []
   lines.push [(Kind.Dir, "Or turn on root access (◉ root in the toolbar) to see it for every process.")]
 
-def wrap text:String w:i64 -> Array[String]
+pub def wrap text:String w:i64 -> Array[String]
   mut out = []
   for para in str_lines text
     mut line = ""
@@ -1907,7 +1907,7 @@ def wrap text:String w:i64 -> Array[String]
     out.push line
   out
 
-def tooltip inout buf:Buffer app:App g:Geometry area:Rect -> ()
+pub def tooltip inout buf:Buffer app:App g:Geometry area:Rect -> ()
   if app.popup.is_some or app.drag.is_some
     return ()
   let Some((mut mx, mut my)) = app.mouse else
@@ -1966,7 +1966,7 @@ def tooltip inout buf:Buffer app:App g:Geometry area:Rect -> ()
     return ()
   draw_tip_box buf lines mx my area
 
-def draw_tip_box inout buf:Buffer lines:Array[(String, Style)] mx:u16 my:u16 area:Rect -> ()
+pub def draw_tip_box inout buf:Buffer lines:Array[(String, Style)] mx:u16 my:u16 area:Rect -> ()
   min_val = (trunc_u16 ((lines.map (fn (pair) = (_ben_utf8_chars pair.0).length)).max ?? 0)) + 4
   min_val_2 = area.width
   mut w = if (min_val < min_val_2) == true then min_val else min_val_2
@@ -1990,7 +1990,7 @@ def draw_tip_box inout buf:Buffer lines:Array[(String, Style)] mx:u16 my:u16 are
       break
     put buf (x + 2) ((y + 1) + (trunc_u16 i)) l (s.bg (hex "#2a2e32")) (w - 4)
 
-def draw_command_tip inout buf:Buffer app:App i:i64 mx:u16 my:u16 area:Rect since:i64 -> ()
+pub def draw_command_tip inout buf:Buffer app:App i:i64 mx:u16 my:u16 area:Rect since:i64 -> ()
   if since < 700
     return ()
   mut r = app.rows[i]
@@ -2028,12 +2028,12 @@ def draw_command_tip inout buf:Buffer app:App i:i64 mx:u16 my:u16 area:Rect sinc
       xx += put buf xx ((y + 1) + (trunc_u16 li)) t ((kind_style k panel).bg (hex "#2a2e32")) (if (lhs_val_2 > xx) == true then (lhs_val_2 - xx) else 0)
   put buf (x + 2) ((y + h) - 2) who ((st theme.dim).bg (hex "#2a2e32")) (w - 4)
 
-def fixture -> json.Json
+pub def fixture -> json.Json
   mut row = Dict { "key": "p:1", "pid": 1, "ppid": 0, "depth": 0, "prefix": "", "hasChildren": true, "expanded": true, "group": false, "user": "root", "uid": 0, "pri": 20, "ni": 0, "virt": 1.0e8, "res": 2.0e7, "shr": 1.0e6, "state": "S", "cpu": 12.5, "mem": 0.4, "time": 75.5, "threads": 1, "container": "", "engine": "", "image": "", "name": "systemd", "command": "/usr/lib/systemd/systemd --system", "exe": "/usr/lib/systemd/systemd", "kernel": false, "count": 1, "containerRoot": false, "gpu": 0.0, "vram": 0.0, "gtt": 0.0, "gpus": "", "gpuEngines": "", "computeQueues": 0, "ioR": 0.0, "ioW": 0.0, "aggCount": 3, "netRx": 0.0, "netTx": 0.0 }
   columns.decorate row command.StoreStyle.Compact
   Dict { "cpu": Dict { "total": 12.5, "user": 10.0, "nice": 0.0, "system": 2.5, "other": 0.0, "cores": [[10, 0, 2, 0, 3000], [11, 0, 3, 0, 3000]], "temp": 50.0 }, "mem": Dict { "total": 64.0e9, "used": 16.0e9, "buffers": 1.0e9, "cached": 8.0e9, "available": 40.0e9, "swapTotal": 0, "swapUsed": 0 }, "gpus": [Dict { "name": "Test GPU", "pdev": "0000:03:00.0", "busy": 40.0, "vramUsed": 4.0e9, "vramTotal": 16.0e9, "display": true, "engines": [40, 0, 0, 0, 0] }], "disk": Dict { "read": 1.0e6, "write": 2.0e6, "devices": [], "filesystems": [Dict { "mount": "/", "device": "nvme0n1p2", "type": "ext4", "used": 1.0e11, "total": 5.0e11 }] }, "net": Dict { "rx": 1.0e5, "tx": 2.0e5, "interfaces": [Dict { "name": "eth0", "rx": 1.0e5, "tx": 2.0e5, "physical": true, "up": true }] }, "load": [0.5, 0.6, 0.7], "uptime": 3600.0, "sensors": [Dict { "dev": "CPU", "label": "Tctl", "kind": "temp", "value": 50.0 }], "procs": Dict { "tasks": 1, "threads": 1, "kthreads": 0, "running": 1, "containers": 0, "focus": "null" }, "notices": [], "root": false, "rootStarting": false, "collapsedCount": 0, "rows": Dict { "count": 1, "changed": [[0, row]] } }
 
-def render inout app:App -> String
+pub def render inout app:App -> String
   mut t = (Terminal.new (TestBackend.new 160 40)).unwrap
   helper = fn (inout f)
     draw f app
@@ -2049,7 +2049,7 @@ def render inout app:App -> String
     (((0..160).map (fn (x) = "${(buf.cell_mut x y).symbol}")).string.join "") + "\n"
 
 @test
-def test_draws_the_main_screen_menus_and_details -> ()
+pub def test_draws_the_main_screen_menus_and_details -> ()
   mut dir = env.temp_dir.join "treetop-tui-test-${process.id}"
   env.set_var "XDG_CONFIG_HOME" dir
   chan = make_chan[Msg] 8

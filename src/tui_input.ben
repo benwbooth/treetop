@@ -17,7 +17,7 @@ from crossterm import MouseEvent
 from crossterm import MouseEventKind
 from keys import FooterAction
 
-def footer_act a:FooterAction view:String -> Act
+pub def footer_act a:FooterAction view:String -> Act
   match a
     FooterAction.Help ->
       Act.Help
@@ -39,7 +39,7 @@ def footer_act a:FooterAction view:String -> Act
       Act.Quit
 
 ## Activates menu item `i` of menu `level`: runs it, or opens its submenu.
-def activate inout app:App level:i64 i:i64 -> ()
+pub def activate inout app:App level:i64 i:i64 -> ()
   let Some(Popup.Menus(mut stack)) = app.popup else
     return ()
   stack.truncate (level + 1)
@@ -406,7 +406,7 @@ pub def key inout app:App k:KeyEvent -> ()
     KeyCode.Home -> app.move_sel ((-9223372036854775807 - 1) / 2)
     KeyCode.End -> app.move_sel (9223372036854775807 / 2)
     _ -> ()
-def in_table g:Geometry x:u16 y:u16 -> bool
+pub def in_table g:Geometry x:u16 y:u16 -> bool
   mut t = g.table
   (((x >= t.x) and (x < (t.x + t.width))) and (y >= t.y)) and (y < (t.y + t.height))
 
@@ -672,7 +672,7 @@ pub def mouse inout app:App g:Geometry m:MouseEvent -> ()
     MouseEventKind.ScrollLeft -> app.hscroll_by -10
     MouseEventKind.ScrollRight -> app.hscroll_by 10
     _ -> ()
-def left inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 double:bool ctrl:bool shift:bool -> ()
+pub def left inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 double:bool ctrl:bool shift:bool -> ()
   match hit
     Some(Hit.Menu(level, i)) -> activate app level i
     Some(Hit.Act(a)) -> app.run a
@@ -799,7 +799,7 @@ def left inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 double:bool ctrl:b
         d.editing_filter = true
         app.popup = Some (Popup.Details d)
     _ -> ()
-def right inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 -> ()
+pub def right inout app:App g:Geometry hit:Option[Hit] x:u16 y:u16 -> ()
   mut gpu: Option[(ratatui.Rect, Hit)] = None
   for _hp_g in g.hits.rev
     r = _hp_g.0

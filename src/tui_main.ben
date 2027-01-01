@@ -25,22 +25,22 @@ from crossterm import KeyEventKind
 
 ## treetop-tui: treetop in a terminal. The same engine, settings, columns,
 ## keys and behaviour as the Qt app, drawn with ratatui.
-const HELP: String = "treetop-tui — an htop-style system monitor in your terminal\n\nUSAGE: treetop-tui [--help] [--version] [--self-test]\n\nProcess tree with folding and ×N totals, CPU/memory/GPU/disk/network graphs,\nevery temperature and fan, Docker/Podman containers, per-process GPU use,\nand root access (polkit, or sudo over SSH). Press h inside for the keys.\n\nSettings are shared with the treetop window (~/.config/treetop/treetop.conf)."
-def enter -> Result[(), String]
+pub const HELP: String = "treetop-tui — an htop-style system monitor in your terminal\n\nUSAGE: treetop-tui [--help] [--version] [--self-test]\n\nProcess tree with folding and ×N totals, CPU/memory/GPU/disk/network graphs,\nevery temperature and fan, Docker/Podman containers, per-process GPU use,\nand root access (polkit, or sudo over SSH). Press h inside for the keys.\n\nSettings are shared with the treetop window (~/.config/treetop/treetop.conf)."
+pub def enter -> Result[(), String]
   crossterm.enable_raw_mode_res?
   crossterm.enter_alternate_screen
   _ = crossterm.set_mouse true
   crossterm.hide_cursor
   Ok ()
 
-def leave -> ()
+pub def leave -> ()
   _ = crossterm.set_mouse false
   crossterm.leave_alternate_screen
   crossterm.show_cursor
   _ = crossterm.disable_raw_mode
 
 ## One sample, printed: a check that sampling works here (used in CI).
-def self_test -> i32
+pub def self_test -> i32
   mut e = Engine.new
   chan = make_chan[Json] 0
   mut (tx, rx) = (chan, chan)
@@ -74,7 +74,7 @@ def self_test -> i32
 
 ## Root over sudo: ask for the password on the terminal (outside the
 ## screen), then start the helper with the cached credentials.
-def sudo_then_root inout app:App -> ()
+pub def sudo_then_root inout app:App -> ()
   leave
   print "treetop-tui: root access asks for your password (sudo)."
   mut ok = (((process.Command.new root.which_sudo).arg "-v").status.map (fn (s) = s.success)) ?? false
@@ -85,15 +85,15 @@ def sudo_then_root inout app:App -> ()
     app.notify "Root access: sudo didn't authorize"
     app.opts.root_mode = false
 
-static QUIT: sync.AtomicBool = sync.AtomicBool.new false
-def on_quit_signal unused:i64 -> ()
+pub static QUIT: sync.AtomicBool = sync.AtomicBool.new false
+pub def on_quit_signal unused:i64 -> ()
   QUIT.store true 0
 
 ## Makes sure we leave when asked (TERM/HUP/INT) or when our terminal is
 ## gone, even if the terminal library is stuck reading a dead terminal (it
 ## can spin there forever). The main loop gets a moment to save and leave
 ## properly first.
-def watchdog -> ()
+pub def watchdog -> ()
   helper = fn ()
     mut match_result: Option[i64] = None
     while true
@@ -118,7 +118,7 @@ def watchdog -> ()
     match_result.unwrap
   call_res.ok
 
-def run -> Result[(), String]
+pub def run -> Result[(), String]
   for sig in [libc.SIGTERM, libc.SIGHUP, libc.SIGINT]
     libc.signal sig (trunc_i64 0)
   mut engine = Engine.new

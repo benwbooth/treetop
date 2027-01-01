@@ -11,52 +11,52 @@ import fs
 import process
 import string
 
-struct CmdResult
-  rc: i64
-  out: String
+pub struct CmdResult
+  pub rc: i64
+  pub out: String
 
-struct ByteBuf
-  ptr: i64
-  size: i64
+pub struct ByteBuf
+  pub ptr: i64
+  pub size: i64
 
-struct PpmImage
-  ok: bool
-  w: i64
-  h: i64
-  maxval: i64
-  data_off: i64
-  buf: ByteBuf
-  err: String
+pub struct PpmImage
+  pub ok: bool
+  pub w: i64
+  pub h: i64
+  pub maxval: i64
+  pub data_off: i64
+  pub buf: ByteBuf
+  pub err: String
 
-struct PpmStats
-  total: i64
-  non_bg: i64
-  bright: i64
-  accent: i64
+pub struct PpmStats
+  pub total: i64
+  pub non_bg: i64
+  pub bright: i64
+  pub accent: i64
 
-struct TestCounters
-  passed: i64
-  failed: i64
-  skipped: i64
+pub struct TestCounters
+  pub passed: i64
+  pub failed: i64
+  pub skipped: i64
 
-def abs_i64 x:i64 -> i64
+pub def abs_i64 x:i64 -> i64
   if x < 0
     return 0 - x
   x
 
-def fmt_tenths v:i64 -> String
+pub def fmt_tenths v:i64 -> String
   whole = v / 10
   frac = abs_i64 (v % 10)
   "$whole.$frac"
 
-def first_line s:String -> String
+pub def first_line s:String -> String
   for line in s.lines
     t = line.trim
     if not t.is_empty
       return t
   ""
 
-def first_error_line s:String -> String
+pub def first_error_line s:String -> String
   for line in s.lines
     t = line.trim
     if (t.contains "error:") or (t.contains "error[E")
@@ -65,14 +65,14 @@ def first_error_line s:String -> String
       return t
   first_line s
 
-def count_error_lines s:String -> i64
+pub def count_error_lines s:String -> i64
   mut cnt: i64 = 0
   for line in s.lines
     if (line.contains "error:") or (line.contains "error[E")
       cnt += 1
   cnt
 
-def sanitize_msg s:String -> String
+pub def sanitize_msg s:String -> String
   mut r = s.replace "\n" " | "
   r = r.replace "\r" ""
   r = r.replace "\"" "'"
@@ -80,7 +80,7 @@ def sanitize_msg s:String -> String
     r = r[0:180]
   r
 
-def run_sh_capture cmd:String tag:String -> CmdResult
+pub def run_sh_capture cmd:String tag:String -> CmdResult
   log_path = "/tmp/treetop_val_${tag}.log"
   rc_path = "/tmp/treetop_val_${tag}.rc"
   wrapped = "($cmd) > '$log_path' 2>&1; rc=\$?; printf '%d' \$rc > '$rc_path'"
@@ -92,7 +92,7 @@ def run_sh_capture cmd:String tag:String -> CmdResult
   _ = fs.remove_file rc_path
   CmdResult { rc: code, out: output }
 
-def read_file_bytes path:String -> ByteBuf
+pub def read_file_bytes path:String -> ByteBuf
   if not (fs.path_exists path)
     return ByteBuf { ptr: 0, size: 0 }
   mut ptr: i64 = 0
@@ -129,16 +129,16 @@ def read_file_bytes path:String -> ByteBuf
         _ = ffi.call1 fn_close fd
   ByteBuf { ptr: ptr, size: total }
 
-def free_byte_buf b:ByteBuf -> ()
+pub def free_byte_buf b:ByteBuf -> ()
   if b.ptr != 0
     unsafe
       ffi.free b.ptr
   ()
 
-def is_ws b:i64 -> bool
+pub def is_ws b:i64 -> bool
   b == 32 or b == 10 or b == 13 or b == 9
 
-def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
+pub def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
   mut pos = pos_in
   unsafe
     while pos < size
@@ -155,7 +155,7 @@ def skip_ws_and_comments ptr:i64 size:i64 pos_in:i64 -> i64
         break
   pos
 
-def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
+pub def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
   mut pos = skip_ws_and_comments ptr size pos_in
   mut val: i64 = 0
   mut digits: i64 = 0
@@ -172,7 +172,7 @@ def parse_ppm_int ptr:i64 size:i64 pos_in:i64 -> Array[i64]
     return [-1, pos]
   [val, pos]
 
-def load_ppm path:String -> PpmImage
+pub def load_ppm path:String -> PpmImage
   buf = read_file_bytes path
   if buf.ptr == 0 or buf.size < 12
     free_byte_buf buf
@@ -211,7 +211,7 @@ def load_ppm path:String -> PpmImage
     return PpmImage { ok: false, w: w, h: h, maxval: maxv, data_off: pos, buf: ByteBuf { ptr: 0, size: 0 }, err: "truncated PPM ($sz < $expected bytes)" }
   PpmImage { ok: true, w: w, h: h, maxval: maxv, data_off: pos, buf: buf, err: "" }
 
-def analyze_ppm img:PpmImage -> PpmStats
+pub def analyze_ppm img:PpmImage -> PpmStats
   total = img.w * img.h
   mut non_bg: i64 = 0
   mut bright: i64 = 0
@@ -237,7 +237,7 @@ def analyze_ppm img:PpmImage -> PpmStats
       i += 1
   PpmStats { total: total, non_bg: non_bg, bright: bright, accent: accent }
 
-def count_ben_recursive dir:String -> i64
+pub def count_ben_recursive dir:String -> i64
   if not (fs.path_exists dir)
     return 0
   mut cnt: i64 = 0
@@ -251,7 +251,7 @@ def count_ben_recursive dir:String -> i64
       cnt += 1
   cnt
 
-def record_case pdb:String write_db:bool suite:String name:String status:String msg:String ctr:TestCounters -> TestCounters
+pub def record_case pdb:String write_db:bool suite:String name:String status:String msg:String ctr:TestCounters -> TestCounters
   clean_msg = sanitize_msg msg
   mut tag = "SKIP"
   if status == "pass"
@@ -272,7 +272,7 @@ def record_case pdb:String write_db:bool suite:String name:String status:String 
     s += 1
   TestCounters { passed: p, failed: f, skipped: s }
 
-def run_validation write_db:bool -> i64
+pub def run_validation write_db:bool -> i64
   proj = "/home/ben/src/treetop"
   ben_bin = "/home/ben/src/benos/out/ben"
   app_bin = "$proj/out/treetop_ben"
@@ -412,7 +412,7 @@ def run_validation write_db:bool -> i64
     ]
   0
 
-def main_cli args:Array[String] -> i64
+pub def main_cli args:Array[String] -> i64
   mut write_db = true
   for a in args
     if a == "--no-db"

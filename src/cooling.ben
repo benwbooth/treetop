@@ -7,7 +7,7 @@ import sync
 import datetime
 import process
 
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -15,10 +15,10 @@ def _ben_trim_end_matches s:String pat:String -> String
     cur = cur[0:(cur.length - pat.length)]
   cur
 pub type Shared = Mutex[Array[json.Json]]
-def liquidctl -> Option[String]
+pub def liquidctl -> Option[String]
   ((((((env.get "PATH") ?? "").split ":").map (fn (d) = (Path d).join "liquidctl")).chain (["/run/current-system/sw/bin/liquidctl", "/usr/bin/liquidctl", "/usr/local/bin/liquidctl"].map (fn (_x) = Path _x))).find (fn (p) = p.is_file)).map (fn (p) = "${p.display}")
 
-def _close_child_pipes inout child:process.Child -> ()
+pub def _close_child_pipes inout child:process.Child -> ()
   if let Some(p_in) = child.stdin
     mut pi = p_in
     pi.close
@@ -82,7 +82,7 @@ pub def parse text:String -> Array[json.Json]
 
 ## lights-out (an MSI CORELIQUID controller, since liquidctl no longer
 ## accepts that cooler) publishes its fan/pump readings here.
-const LIGHTS_OUT: String = "/run/lights-out/cooler.json"
+pub const LIGHTS_OUT: String = "/run/lights-out/cooler.json"
 ## The cooler's fans and pump from lights-out, if it published recently.
 pub def lights_out -> Array[json.Json]
   let Ok(mut text) = fs.read_text LIGHTS_OUT else
@@ -131,7 +131,7 @@ pub def spawn_poller -> Shared
   shared
 
 @test
-def test_parses_lights_out -> ()
+pub def test_parses_lights_out -> ()
   mut t = "{\"device\":\"MSI MPG CORELIQUID\",\"mode\":\"quiet\",\"cooling\":\"Quiet\",\"cpu\":63.4,\"updated\":1000,\"channels\":[{\"name\":\"Radiator fan 1\",\"rpm\":1100,\"duty\":40},{\"name\":\"Radiator fan 2\",\"rpm\":0,\"duty\":0},{\"name\":\"Pump\",\"rpm\":2400,\"duty\":60}]}"
   mut v = parse_lights_out t 1005
   helper = fn (x)
@@ -147,7 +147,7 @@ test "parses_lights_out"
   test_parses_lights_out
 
 @test
-def test_parses_liquidctl_status -> ()
+pub def test_parses_liquidctl_status -> ()
   mut s = "[{\"bus\":\"hid\",\"address\":\"/dev/hidraw1\",\"description\":\"Lian Li Uni AL V2\",\"status\":[\n            {\"key\":\"Fan 1 speed\",\"value\":0,\"unit\":\"rpm\"},{\"key\":\"Fan 2 speed\",\"value\":255,\"unit\":\"rpm\"}]},\n            {\"description\":\"MSI MPG Coreliquid\",\"status\":[{\"key\":\"Pump speed\",\"value\":2400,\"unit\":\"rpm\"},\n            {\"key\":\"Liquid temperature\",\"value\":34.5,\"unit\":\"°C\"},{\"key\":\"Pump duty\",\"value\":60,\"unit\":\"%\"}]}]"
   mut v = parse s
   mut labels: Array[_] = v.map (fn (x) = (x["dev"].as_str.unwrap, x["label"].as_str.unwrap, x["kind"].as_str.unwrap))

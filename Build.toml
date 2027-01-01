@@ -1,5 +1,34 @@
 [package]
-name = "treetop_ben"
-version = "0.1.0"
+name = "treetop"
+version = "0.3.1"
 entry = "src/main.ben"
-backend = "cpp"
+
+[link]
+libs = [
+  "/ben/store/wayland-1.26.0-inlfgbda8ks5cpl2dqhi49xlgxhdk8z0/lib/libwayland-client.so.0",
+  "/ben/store/dbus-1.16.4-1hvpg411vv8z3m6dnrgzj9pf7lv5kwh6/lib/libdbus-1.so.3"
+]
+
+# ── Apps: `ben dev` watches, builds, installs and launches these (see `ben dev help`) ──
+
+[[app]]
+id = "treetop"
+name = "treetop"
+comment = "htop-style process tree with CPU, memory, GPU, disk, network and containers (dev build)"
+bin = "treetop"
+entry = "src/main.ben"
+icon = "icons/treetop.svg"
+desktop_id = "com.benwbooth.treetop"
+wmclass = "com.benwbooth.treetop"
+categories = "System;Monitor;"
+
+[[app]]
+id = "treetop-tui"
+name = "treetop Terminal"
+comment = "treetop in the terminal (dev build)"
+bin = "treetop-tui"
+entry = "src/tui_main.ben"
+icon = "icons/treetop.svg"
+desktop_id = "treetop-terminal"
+categories = "System;Monitor;ConsoleOnly;"
+terminal = true

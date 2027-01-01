@@ -10,7 +10,7 @@ from containers import Names
 from root import RootData
 from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
-def _ben_fmt_float val:f64 prec:i64 -> String
+pub def _ben_fmt_float val:f64 prec:i64 -> String
   mut neg = false
   mut v = val
   if v < 0.0
@@ -35,14 +35,14 @@ def _ben_fmt_float val:f64 prec:i64 -> String
   while fs.length < prec
     fs = "0$fs"
   "$sgn$w_out.$fs"
-def _ben_trim_end_matches s:String pat:String -> String
+pub def _ben_trim_end_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.ends_with pat
     cur = cur[0:(cur.length - pat.length)]
   cur
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -61,18 +61,18 @@ def _ben_utf8_chars s:String -> Array[String]
     out.push s[i:end]
     i = end
   out
-struct Static
-  start: u64
-  uid: u32
-  cmd: String
+pub struct Static
+  pub start: u64
+  pub uid: u32
+  pub cmd: String
   ## Full path of the executable ("" if unknown; "?"-suffixed if guessed).
-  exe: String
-  container: Option[(String, String)]
+  pub exe: String
+  pub container: Option[(String, String)]
 
 ## The executable's full path: /proc/<pid>/exe when readable (our own
 ## processes, or as root); otherwise argv[0] resolved through PATH, marked
 ## with a trailing "?" since it's a guess.
-def resolve_exe base:Path argv0:String -> String
+pub def resolve_exe base:Path argv0:String -> String
   if let Ok(mut p) = fs.read_link (base.join "exe")
     return "${p.display}"
   if argv0.is_empty
@@ -83,41 +83,41 @@ def resolve_exe base:Path argv0:String -> String
 
 @derive(Default)
 pub struct Proc
-  pid: i32
-  ppid: i32
-  uid: u32
-  name: String
-  cmd: String
-  exe: String
-  state: String
-  pri: i64
-  ni: i64
-  threads: u64
-  virt: u64
-  res: u64
-  shr: u64
-  ticks: u64
-  cpu: f64
-  mem: f64
-  kernel: bool
-  container: Option[String]
-  engine: String
+  pub pid: i32
+  pub ppid: i32
+  pub uid: u32
+  pub name: String
+  pub cmd: String
+  pub exe: String
+  pub state: String
+  pub pri: i64
+  pub ni: i64
+  pub threads: u64
+  pub virt: u64
+  pub res: u64
+  pub shr: u64
+  pub ticks: u64
+  pub cpu: f64
+  pub mem: f64
+  pub kernel: bool
+  pub container: Option[String]
+  pub engine: String
   ## Smoothed CPU% used for ordering, so rows don't jitter.
-  cpu_avg: f64
-  gpu: f64
-  vram: u64
-  gtt: u64
-  gpu_engines: Array[f64]
-  gpus: String
+  pub cpu_avg: f64
+  pub gpu: f64
+  pub vram: u64
+  pub gtt: u64
+  pub gpu_engines: Array[f64]
+  pub gpus: String
   ## ROCm compute queues held (amdkfd), whose work fdinfo can't see.
-  compute_queues: u32
+  pub compute_queues: u32
   ## Its GPU share is busy time with no compute work (idle queues).
-  compute_idle: bool
-  compute_guess: bool
+  pub compute_idle: bool
+  pub compute_guess: bool
   ## Disk read/write in bytes/s from /proc/<pid>/io; -1 when unreadable
   ## (other users' processes without root).
-  io_r: f64
-  io_w: f64
+  pub io_r: f64
+  pub io_w: f64
 
 impl Proc
   pub def default -> Proc
@@ -162,50 +162,50 @@ pub enum View
   Gpu
 
 pub struct Processes
-  statics: Dict[i32, Static]
-  prev_ticks: Dict[i32, u64]
-  prev_io: Dict[i32, (u64, u64)]
+  pub statics: Dict[i32, Static]
+  pub prev_ticks: Dict[i32, u64]
+  pub prev_io: Dict[i32, (u64, u64)]
   ## Container network: previous (rx, tx) per container and the current rates.
-  prev_cnet: Dict[String, (u64, u64)]
+  pub prev_cnet: Dict[String, (u64, u64)]
   ## ROCm compute per process (amdkfd), this tick.
-  kfd: Dict[i32, Array[gpu.Compute]]
-  gpu_uses_cached: Dict[i32, Array[gpu.GpuUse]]
-  cnet: Dict[String, (f64, f64)]
-  users: Dict[u32, String]
-  users_at: i64
-  clk_tck: f64
-  page: u64
-  procs: Dict[i32, Proc]
-  view: View
-  sort_key: String
-  sort_desc: bool
-  filter: String
-  show_kernel: bool
-  collapsed: Set[String]
-  names: Names
-  gpu: gpu.Shared
+  pub kfd: Dict[i32, Array[gpu.Compute]]
+  pub gpu_uses_cached: Dict[i32, Array[gpu.GpuUse]]
+  pub cnet: Dict[String, (f64, f64)]
+  pub users: Dict[u32, String]
+  pub users_at: i64
+  pub clk_tck: f64
+  pub page: u64
+  pub procs: Dict[i32, Proc]
+  pub view: View
+  pub sort_key: String
+  pub sort_desc: bool
+  pub filter: String
+  pub show_kernel: bool
+  pub collapsed: Set[String]
+  pub names: Names
+  pub gpu: gpu.Shared
   ## PCI addresses of the GPUs in display order (GPU1, GPU2, ...).
-  gpu_order: Array[String]
+  pub gpu_order: Array[String]
   ## Each GPU's busy % as the hardware reports it (gpu_order), set before
   ## sample(): what ROCm work gets its estimate from.
-  gpu_busy: Array[f64]
+  pub gpu_busy: Array[f64]
   ## Per GPU, the ROCm process last seen with compute waves on it, as
   ## (pid, start time): kept in a file so a restarted treetop still knows.
-  rocm_last: Dict[String, (i32, u64)]
+  pub rocm_last: Dict[String, (i32, u64)]
   ## While set (pointer over the list), sibling order is kept exactly.
-  frozen: bool
+  pub frozen: bool
   ## Focus mode: only this process and its descendants are shown.
-  focus: Option[i32]
+  pub focus: Option[i32]
   ## Readings from the polkit root helper, when root mode is on.
-  root: Option[RootData]
+  pub root: Option[RootData]
   ## Collapsed branches / focus saved last time, applied once the
   ## processes are sampled (matched by PID *and* start time, so a reused
   ## PID after a reboot doesn't inherit them).
-  pending_collapsed: Array[(i32, u64)]
-  pending_focus: Option[(i32, u64)]
-  restored: bool
-  saved_view: String
-  prev_rank: Dict[i32, i64]
+  pub pending_collapsed: Array[(i32, u64)]
+  pub pending_focus: Option[(i32, u64)]
+  pub restored: bool
+  pub saved_view: String
+  pub prev_rank: Dict[i32, i64]
 
 ## A readable program name: the kernel's `comm` is cut to 15 characters
 ## ("metroid_gb_worl"), so use the command line's program (Nix wrappers'
@@ -280,7 +280,7 @@ pub def display_name p:Proc -> String
     prog
 
 ## The container a containerd shim process runs, from its "-id <id>".
-def shim_container p:Proc -> Option[String]
+pub def shim_container p:Proc -> Option[String]
   if not (p.name.starts_with "containerd-shim")
     return None
   mut it = p.cmd.split_whitespace
@@ -289,7 +289,7 @@ def shim_container p:Proc -> Option[String]
       return (it.next.filter (fn (id) = id.length >= 12)).map (fn (_s) = "$_s")
   None
 
-def load_users -> Dict[u32, String]
+pub def load_users -> Dict[u32, String]
   mut m: Dict[u32, String] = Dict {}
   for line in str_lines ((fs.read_to_string "/etc/passwd") ?? "")
     mut f: Array[String] = line.split ":"
@@ -301,7 +301,7 @@ def load_users -> Dict[u32, String]
     (m.entry uid).or_insert name
   m
 
-def _varlink_slice_bytes buf:Array[u8] start:i64 end_idx:i64 -> Array[u8]
+pub def _varlink_slice_bytes buf:Array[u8] start:i64 end_idx:i64 -> Array[u8]
   mut seg: Array[u8] = []
   mut i = start
   while i < end_idx
@@ -309,7 +309,7 @@ def _varlink_slice_bytes buf:Array[u8] start:i64 end_idx:i64 -> Array[u8]
     i += 1
   seg
 
-def _varlink_last_frame_continues buf:Array[u8] -> bool
+pub def _varlink_last_frame_continues buf:Array[u8] -> bool
   n = buf.length
   if n <= 1 or (buf[n - 1] as i64) != 0
     return true
@@ -345,7 +345,7 @@ pub def parse_dynamic_users_varlink buf:Array[u8] -> Array[(u32, String)]
 
 ## Users systemd allocates for DynamicUser= units, from its userdb varlink
 ## socket (readable by anyone).
-def dynamic_users_from_path path:String -> Array[(u32, String)]
+pub def dynamic_users_from_path path:String -> Array[(u32, String)]
   mut out: Array[(u32, String)] = []
   let Ok(mut s) = UnixStream.connect path else
     return out
@@ -380,17 +380,17 @@ def dynamic_users_from_path path:String -> Array[(u32, String)]
   s.close
   parse_dynamic_users_varlink buf
 
-def dynamic_users -> Array[(u32, String)]
+pub def dynamic_users -> Array[(u32, String)]
   dynamic_users_from_path "/run/systemd/userdb/io.systemd.DynamicUser"
 
 impl Processes
   pub def new -> Processes
     Processes { statics: Dict {}, prev_ticks: Dict {}, prev_io: Dict {}, prev_cnet: Dict {}, kfd: Dict {}, gpu_uses_cached: Dict {}, cnet: Dict {}, users: load_users, users_at: os_monotonic_ms, clk_tck: (trunc_i64 (libc.sysconf libc._SC_CLK_TCK)) as f64, page: trunc_u64 (libc.sysconf libc._SC_PAGESIZE), procs: Dict {}, view: View.Tree, sort_key: "cpu", sort_desc: true, filter: "", show_kernel: false, collapsed: Set {}, names: containers.spawn_poller, gpu: gpu.spawn_poller, gpu_order: [], gpu_busy: [], rocm_last: Processes.load_rocm_last, frozen: false, focus: None, root: None, pending_collapsed: [], pending_focus: None, restored: false, saved_view: "", prev_rank: Dict {} }
 
-  def rocm_file -> Path
+  pub def rocm_file -> Path
     Processes.view_file.with_file_name "rocm-last.json"
 
-  def load_rocm_last -> Dict[String, (i32, u64)]
+  pub def load_rocm_last -> Dict[String, (i32, u64)]
     mut out: Dict[String, (i32, u64)] = Dict {}
     _rt = fs.read_to_string Processes.rocm_file
     if _rt.is_ok
@@ -405,7 +405,7 @@ impl Processes
             out.insert k (trunc_i32 p0.unwrap, p1.unwrap)
     out
 
-  def view_file -> Path
+  pub def view_file -> Path
     mut base = ((env.get "XDG_CONFIG_HOME").map (fn (_p) = Path _p)) ?? ((Path ((env.get "HOME") ?? "")).join ".config")
     (base.join "treetop").join "view.json"
 
@@ -425,7 +425,7 @@ impl Processes
     self.saved_view = text
 
   ## Applies the loaded state to the processes that still exist.
-  def apply_saved_view inout self -> ()
+  pub def apply_saved_view inout self -> ()
     if self.restored
       return ()
     self.restored = true
@@ -712,7 +712,7 @@ impl Processes
 
   ## Per-process GPU use: the root helper's (every process) in root mode,
   ## else our own poller's (our processes).
-  def gpu_uses self -> Dict[i32, Array[gpu.GpuUse]]
+  pub def gpu_uses self -> Dict[i32, Array[gpu.GpuUse]]
     match self.root
       Some(mut r) if not r.gpu.is_empty -> r.gpu
       _ -> self.gpu.get
@@ -721,7 +721,7 @@ impl Processes
   ## timed (fdinfo) work doesn't explain goes to the processes whose
   ## compute waves were on it, by how often they were (their share of
   ## the sampled occupancy). Never less than their measured occupancy.
-  def estimate_compute inout self -> ()
+  pub def estimate_compute inout self -> ()
     mut drm = self.drm_engine_totals
     for (mut i, mut pdev) in self.gpu_order.enumerate
       mut busy = (self.gpu_busy.get i) ?? 0.0
@@ -833,7 +833,7 @@ impl Processes
               break
 
   ## Busy % per engine per GPU from timed (fdinfo) work only.
-  def drm_engine_totals self -> Array[Array[f64]]
+  pub def drm_engine_totals self -> Array[Array[f64]]
     mut t = [[0.0; 5]; self.gpu_order.length]
     for _gu_kv in self.gpu_uses
       for u in _gu_kv.1
@@ -882,10 +882,10 @@ impl Processes
           t[i][1] = if (min_val_3 < min_val_4) == true then min_val_3 else min_val_4
     t
 
-  def visible self p:Proc -> bool
+  pub def visible self p:Proc -> bool
     self.show_kernel or (not p.kernel)
 
-  def matches self p:Proc names:Dict[String, containers.Container] -> bool
+  pub def matches self p:Proc names:Dict[String, containers.Container] -> bool
     if self.filter.is_empty
       return true
     mut f = self.filter.to_lower
@@ -894,7 +894,7 @@ impl Processes
   ## Bucketed value for "live" sort keys: coarse log-scale buckets on a
   ## smoothed value, so processes only change places when they differ by a
   ## real margin. None for static keys (pid, user, command...).
-  def bucket self p:Proc -> Option[i64]
+  pub def bucket self p:Proc -> Option[i64]
     match_val = match self.sort_key
       "cpu" -> (p.cpu_avg, 1.0)
       "mem" -> ((trunc_i64 p.res) as f64, 4.0 * 1048576.0)
@@ -924,7 +924,7 @@ impl Processes
   ## `Proc` structs inside the comparator: the old comparator copied two
   ## Procs (each with strings and arrays) on every comparison, allocating
   ## tens of MB of churn per sample in a process tree.
-  def sort_num_key self p:Proc key:String -> f64
+  pub def sort_num_key self p:Proc key:String -> f64
     match key
       "pid" -> (p.pid as f64)
       "pri" -> (p.pri as f64)
@@ -942,7 +942,7 @@ impl Processes
       "net" -> self.net_of p
       _ -> p.cpu_avg
 
-  def sort_str_key self p:Proc key:String -> String
+  pub def sort_str_key self p:Proc key:String -> String
     match key
       "user" -> self.user p.uid
       "state" -> p.state
@@ -950,7 +950,7 @@ impl Processes
       "container" -> (p.container ?? "")
       _ -> ""
 
-  def order_pids self inout pids:Array[i32] -> ()
+  pub def order_pids self inout pids:Array[i32] -> ()
     if pids.length < 2
       return ()
     mut ranks = self.prev_rank
@@ -977,7 +977,7 @@ impl Processes
     for i in 0..pids.length
       pids[i] = items2[i].2
 
-  def sort_pids self inout pids:Array[i32] -> ()
+  pub def sort_pids self inout pids:Array[i32] -> ()
     if pids.length < 2
       return ()
     key = self.sort_key
@@ -1001,7 +1001,7 @@ impl Processes
         pids[i] = nitems[i].1
 
   ## (rx, tx) bytes/s for a row; -1 when unknown (no root access).
-  def net_rates self p:Proc container_root:bool -> (f64, f64)
+  pub def net_rates self p:Proc container_root:bool -> (f64, f64)
     if (container_root and true)
       if let Some(mut v) = p.container.and_then (fn (id) = self.cnet.get id)
         return v
@@ -1011,12 +1011,12 @@ impl Processes
 
   ## Network rate used for sorting: the process's own (root access), else
   ## its container's.
-  def net_of self p:Proc -> f64
+  pub def net_of self p:Proc -> f64
     if let Some(mut v) = self.root.and_then (fn (r) = r.net.get p.pid)
       return v.0 + v.1
     ((p.container.and_then (fn (id) = self.cnet.get id)).map (fn (v) = v.0 + v.1)) ?? 0.0
 
-  def sort_pids self inout pids:Array[i32] -> ()
+  pub def sort_pids self inout pids:Array[i32] -> ()
     mut key = self.sort_key
     mut procs = self.procs
     helper = fn (a, b)
@@ -1070,7 +1070,7 @@ impl Processes
       cmp_ord = ord
       if (cmp_ord != 0) == true then cmp_ord else (if (pa.pid < pb.pid) == true then -1 else (if (pa.pid > pb.pid) == true then 1 else 0))
 
-  def row self p:Proc depth:i64 prefix:String has_children:bool names:Dict[String, containers.Container] -> json.Json
+  pub def row self p:Proc depth:i64 prefix:String has_children:bool names:Dict[String, containers.Container] -> json.Json
     mut key = "p:${p.pid}"
     mut shim = shim_container p
     mut parent_is_shim = ((self.procs.get p.ppid).and_then shim_container).is_some_and (fn (id) = (Some id) == p.container)
@@ -1150,7 +1150,7 @@ impl Processes
     json.Json { raw: "{${parts.join ","}}", found: true, kind: "object" }
 
   ## Depth-first walk emitting htop-style tree lines.
-  def walk self pid:i32 children:Dict[i32, Array[i32]] keep:Option[Set[i32]] depth:i64 lines:String last:bool inout out:Array[json.Json] names:Dict[String, containers.Container] -> ()
+  pub def walk self pid:i32 children:Dict[i32, Array[i32]] keep:Option[Set[i32]] depth:i64 lines:String last:bool inout out:Array[json.Json] names:Dict[String, containers.Container] -> ()
     helper = fn (v)
       helper_2 = fn (c)
         (keep.map (fn (k) = k.contains c)) ?? true
@@ -1185,7 +1185,7 @@ impl Processes
       self.walk k children keep (depth + 1) next_lines ((i + 1) == kids.length) out names
 
   ## Sums the usage of `pid` and every descendant into its row.
-  def aggregate_into self inout row:json.Json pid:i32 children:Dict[i32, Array[i32]] keep:Option[Set[i32]] -> ()
+  pub def aggregate_into self inout row:json.Json pid:i32 children:Dict[i32, Array[i32]] keep:Option[Set[i32]] -> ()
     mut (cpu, mem, res, gpu, vram) = (0.0, 0.0, 0, 0.0, 0)
     mut (ior, iow, rx, tx, n) = (0.0, 0.0, 0.0, 0.0, 0)
     mut (any_io, any_net) = (false, false)
@@ -1232,7 +1232,7 @@ impl Processes
     row["aggCount"] = n
 
   ## Builds a forest out of `pids` (parents outside the set make roots).
-  def forest self pids:Array[i32] -> (Array[i32], Dict[i32, Array[i32]])
+  pub def forest self pids:Array[i32] -> (Array[i32], Dict[i32, Array[i32]])
     mut set: Set[i32] = pids
     mut children: Dict[i32, Array[i32]] = Dict {}
     mut roots = []
@@ -1250,7 +1250,7 @@ impl Processes
     (roots, children)
 
   ## Matching processes plus every ancestor, so a filtered tree keeps its shape.
-  def keep_set self pids:Array[i32] names:Dict[String, containers.Container] -> Option[Set[i32]]
+  pub def keep_set self pids:Array[i32] names:Dict[String, containers.Container] -> Option[Set[i32]]
     if self.filter.is_empty
       return None
     _emp_kp: Array[i32] = []
@@ -1265,7 +1265,7 @@ impl Processes
     Some keep
 
   ## The focused process and all its descendants.
-  def subtree self root:i32 -> Set[i32]
+  pub def subtree self root:i32 -> Set[i32]
     mut children: Dict[i32, Array[i32]] = Dict {}
     for _sp_kv in self.procs
       p = _sp_kv.1
@@ -1638,7 +1638,7 @@ impl Processes
 
 
 @test
-def test_readable_names -> ()
+pub def test_readable_names -> ()
   arg_val = do
     mut name: String = "metroid_gb_worl"
     mut cmd: String = "/home/b/target/release/metroid_gb_world --x"
@@ -1674,7 +1674,7 @@ test "readable_names"
   test_readable_names
 
 @test
-def test_shim_names_its_container -> ()
+pub def test_shim_names_its_container -> ()
   mut id = "862a21f8fde05ac0b2821943a17b68da2384f31204537d33e35ef260045f5248"
   mut shim = Proc { pid: 0, ppid: 0, uid: 0, name: "containerd-shim", cmd: "/nix/store/k3rpz-docker-containerd-29.9.2/bin/containerd-shim-runc-v2 -namespace moby -id $id -address /var/run/docker/containerd/containerd.sock", exe: "", state: "", pri: 0, ni: 0, threads: 0, virt: 0, res: 0, shr: 0, ticks: 0, cpu: 0.0, mem: 0.0, kernel: false, container: None, engine: "", cpu_avg: 0.0, gpu: 0.0, vram: 0, gtt: 0, gpu_engines: [], gpus: "", compute_queues: 0, compute_idle: false, compute_guess: false, io_r: 0.0, io_w: 0.0 }
   assert_eq (shim_container shim).as_deref (Some id)
@@ -1685,7 +1685,7 @@ test "shim_names_its_container"
   test_shim_names_its_container
 
 @test
-def test_dynamic_users_varlink -> ()
+pub def test_dynamic_users_varlink -> ()
   mut payload: Array[u8] = libc.string_to_bytes "{\"parameters\":{\"record\":{\"uid\":61234,\"userName\":\"dyn-alpha\"}},\"continues\":true}"
   payload.push (trunc_u8 0)
   assert (_varlink_last_frame_continues payload)

@@ -23,7 +23,7 @@ from root import Helper
 
 
 ## Serialize a Json value whose nested tokens are already valid JSON text.
-def raw_value j:json.Json -> String
+pub def raw_value j:json.Json -> String
   if (not j.found) or (j.kind == "null")
     return "null"
   if j.kind == "string"
@@ -32,13 +32,13 @@ def raw_value j:json.Json -> String
     return json.stringify j
   j.raw
 
-def raw_array xs:Array[json.Json] -> String
+pub def raw_array xs:Array[json.Json] -> String
   mut parts: Array[String] = []
   for x in xs
     parts.push (raw_value x)
   "[${parts.join ","}]"
 
-def raw_str_array xs:Array[String] -> String
+pub def raw_str_array xs:Array[String] -> String
   mut parts: Array[String] = []
   for x in xs
     parts.push (json.quote x)
@@ -47,7 +47,7 @@ def raw_str_array xs:Array[String] -> String
 ## Replace or append a top-level key in a JSON object without recursively
 ## re-serializing every other field (stdlib `Json.set` reformats the whole
 ## object, including huge values like the rows diff).
-def raw_set inout j:json.Json key:String val_raw:String -> ()
+pub def raw_set inout j:json.Json key:String val_raw:String -> ()
   raw = j.raw
   n = raw.length
   mut open = json._skip_ws raw 0
@@ -90,74 +90,74 @@ def raw_set inout j:json.Json key:String val_raw:String -> ()
   j.found = true
   j.kind = "object"
 
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
   while cur.starts_with pat
     cur = cur[pat.length:]
   cur
-struct ProcDetail
-  name: String
-  cmd: String
-  container: Option[String]
-  gpus: String
-  vram: u64
-  gtt: u64
-  gpu_engines: Array[f64]
+pub struct ProcDetail
+  pub name: String
+  pub cmd: String
+  pub container: Option[String]
+  pub gpus: String
+  pub vram: u64
+  pub gtt: u64
+  pub gpu_engines: Array[f64]
 
-struct Control
-  rows_enabled: bool
-  interval: i64
-  relayout: bool
-  resend: bool
-  store_style: StoreStyle
-  view: View
-  view_dirty: bool
-  sort_key: String
-  sort_desc: bool
-  sort_dirty: bool
-  filter: String
-  filter_dirty: bool
-  show_kernel: bool
-  show_kernel_dirty: bool
-  focus: Option[i32]
-  focus_dirty: bool
-  collapsed_ops: Array[String]
+pub struct Control
+  pub rows_enabled: bool
+  pub interval: i64
+  pub relayout: bool
+  pub resend: bool
+  pub store_style: StoreStyle
+  pub view: View
+  pub view_dirty: bool
+  pub sort_key: String
+  pub sort_desc: bool
+  pub sort_dirty: bool
+  pub filter: String
+  pub filter_dirty: bool
+  pub show_kernel: bool
+  pub show_kernel_dirty: bool
+  pub focus: Option[i32]
+  pub focus_dirty: bool
+  pub collapsed_ops: Array[String]
 
-struct State
-  system: System
-  cooling: cooling.Shared
-  procs: Processes
+pub struct State
+  pub system: System
+  pub cooling: cooling.Shared
+  pub procs: Processes
   ## Rows as the front end currently has them (for diffing).
-  shown: Array[json.Json]
+  pub shown: Array[json.Json]
   ## Cache from undecorated row JSON -> decorated row JSON (avoids re-decorating unchanged rows).
-  shown_cache: Dict[String, json.Json]
-  shown_style: StoreStyle
-  rows_enabled: bool
-  interval: i64
+  pub shown_cache: Dict[String, json.Json]
+  pub shown_style: StoreStyle
+  pub rows_enabled: bool
+  pub interval: i64
   ## How /nix/store paths show in rows.
-  store_style: StoreStyle
+  pub store_style: StoreStyle
 
-struct Shared
-  ctrl: Mutex[Control]
-  wake_mu: Mutex[i64]
-  wake: Condvar
-  init_procs: Mutex[Option[Processes]]
-  proc_meta: Mutex[Dict[i32, ProcDetail]]
-  proc_names: containers.Names
+pub struct Shared
+  pub ctrl: Mutex[Control]
+  pub wake_mu: Mutex[i64]
+  pub wake: Condvar
+  pub init_procs: Mutex[Option[Processes]]
+  pub proc_meta: Mutex[Dict[i32, ProcDetail]]
+  pub proc_names: containers.Names
   ## Pointer over the list: keep the order (atomic so hovering never
   ## waits on the sampler's lock).
-  frozen: sync.AtomicBool
+  pub frozen: sync.AtomicBool
   ## Hold the list still (you asked to): same rows, new ones at the
   ## bottom, exited ones kept and struck out.
-  held: sync.AtomicBool
-  root: Mutex[Option[Helper]]
-  root_starting: sync.AtomicBool
+  pub held: sync.AtomicBool
+  pub root: Mutex[Option[Helper]]
+  pub root_starting: sync.AtomicBool
 
 pub struct Engine
-  shared: Shared
-  actions: Actions
+  pub shared: Shared
+  pub actions: Actions
 
 impl Engine
   pub def default -> Engine
@@ -171,7 +171,7 @@ impl Engine
 ## are: the same rows in the same order,
 ## with their numbers updated. A process that exited stays (dimmed) where it
 ## was; new ones join at the bottom. Everything catches up when the hold ends.
-def row_diff inout st:State hold:bool -> json.Json
+pub def row_diff inout st:State hold:bool -> json.Json
   if st.shown_style != st.store_style
     st.shown_cache.clear
     st.shown_style = st.store_style
@@ -284,7 +284,7 @@ def row_diff inout st:State hold:bool -> json.Json
 pub def pid_list s:String -> Array[i32]
   (s.split ",").filter_map (fn (p) = p.trim.parse[i64].ok)
 
-def _apply_collapsed_ops inout p:Processes ops:Array[String] -> ()
+pub def _apply_collapsed_ops inout p:Processes ops:Array[String] -> ()
   for op in ops
     if op == "expand_all"
       p.collapsed.clear
@@ -326,7 +326,7 @@ def _apply_collapsed_ops inout p:Processes ops:Array[String] -> ()
             p.collapsed.insert k
           stack.extend kids
 
-def _sync_ctrl shared:Shared inout st:State -> (bool, bool)
+pub def _sync_ctrl shared:Shared inout st:State -> (bool, bool)
   mut do_relayout = false
   mut do_resend = false
   mut ops: Array[String] = []
@@ -518,7 +518,7 @@ impl Engine
       ()
     call_res.expect "spawn sampler thread"
 
-  def with_ctrl self f:fn (inout Control) -> () -> ()
+  pub def with_ctrl self f:fn (inout Control) -> () -> ()
     _ = self.shared.wake_mu.raw_lock
     self.shared.ctrl.with_lock fn (inout c:Control)
       f c

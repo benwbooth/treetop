@@ -3,7 +3,7 @@ import json
 import fs
 from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
-def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+pub def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
   if s.is_empty
     return Err "empty"
   mut acc: i64 = 0
@@ -23,18 +23,18 @@ def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
     i += 1
   Ok acc
 
-def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+pub def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u8 r.unwrap)
 
-def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+pub def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u32 r.unwrap)
-def _ben_trim_start_matches s:String pat:String -> String
+pub def _ben_trim_start_matches s:String pat:String -> String
   if pat.is_empty
     return s
   mut cur = s
@@ -55,11 +55,11 @@ pub def environ pid:i32 -> Option[json.Json]
   mut pairs_j: Array[json.Json] = vars.map (fn ((a, b)) = json.from_array [json.from_str a, json.from_str b])
   Some (json.from_array pairs_j)
 
-def hex_port h:String -> u16
+pub def hex_port h:String -> u16
   (_ben_from_str_radix_i64 h (16 as i64)) ?? 0
 
 ## "0100007F:1F90" -> "127.0.0.1:8080"; IPv6 is four little-endian words.
-def addr field:String v6:bool -> String
+pub def addr field:String v6:bool -> String
   split_src = field
   delim = ":"
   split_idx = str_index_of split_src delim
@@ -83,7 +83,7 @@ def addr field:String v6:bool -> String
     None ->
       "[$a]:$port"
 
-def tcp_state code:String -> String
+pub def tcp_state code:String -> String
   match code
     "01" ->
       "ESTABLISHED"
@@ -111,7 +111,7 @@ def tcp_state code:String -> String
       ""
 
 ## Socket inode -> description, from the process's own network namespace.
-def sockets pid:i32 -> Dict[u64, String]
+pub def sockets pid:i32 -> Dict[u64, String]
   mut map: Dict[u64, String] = Dict {}
   for (mut file, mut proto, mut v6) in [("tcp", "TCP", false), ("tcp6", "TCP", true), ("udp", "UDP", false), ("udp6", "UDP", true)]
     let Ok(mut text) = fs.read_to_string "/proc/$pid/net/$file" else

@@ -103,10 +103,10 @@ impl Item
 
 @derive(Debug)
 pub struct Menu
-  items: Array[Item]
-  sel: i64
-  x: u16
-  y: u16
+  pub items: Array[Item]
+  pub sel: i64
+  pub x: u16
+  pub y: u16
 
 impl Menu
   pub def new items:Array[Item] x:u16 y:u16 -> Menu
@@ -126,15 +126,15 @@ impl Menu
 
 
 pub struct Details
-  pid: i32
-  info: json.Json
-  tab: i64
-  scroll: Array[i64]
+  pub pid: i32
+  pub info: json.Json
+  pub tab: i64
+  pub scroll: Array[i64]
   ## Sideways, per tab.
-  hscroll: Array[i64]
-  env_filter: String
-  editing_filter: bool
-  waiting_root: bool
+  pub hscroll: Array[i64]
+  pub env_filter: String
+  pub editing_filter: bool
+  pub waiting_root: bool
 
 pub enum Popup
   Menus(Array[Menu])
@@ -143,26 +143,26 @@ pub enum Popup
 
 ## The options shared with the Qt app (treetop.conf [General]).
 pub struct Opts
-  view: String
-  sort_key: String
-  sort_desc: bool
-  filter: String
-  show_kernel: bool
-  show_resources: bool
-  show_cards: bool
-  show_meters: bool
-  cpu_combined: bool
-  tint: bool
-  store_style: String
-  shorten: bool
-  hidden_cols: Array[String]
-  widths: Dict[String, i64]
-  order: Array[String]
-  hidden_gpus: Array[String]
-  pinned_gpus: Array[String]
-  collapsed: Array[String]
-  interval: i64
-  root_mode: bool
+  pub view: String
+  pub sort_key: String
+  pub sort_desc: bool
+  pub filter: String
+  pub show_kernel: bool
+  pub show_resources: bool
+  pub show_cards: bool
+  pub show_meters: bool
+  pub cpu_combined: bool
+  pub tint: bool
+  pub store_style: String
+  pub shorten: bool
+  pub hidden_cols: Array[String]
+  pub widths: Dict[String, i64]
+  pub order: Array[String]
+  pub hidden_gpus: Array[String]
+  pub pinned_gpus: Array[String]
+  pub collapsed: Array[String]
+  pub interval: i64
+  pub root_mode: bool
 
 impl Opts
   pub def load s:Settings -> Opts
@@ -204,53 +204,53 @@ pub enum Drag
   DetailsH(u16)
 
 pub struct App
-  engine: Engine
-  tx: Channel[Msg]
-  opts: Opts
-  dirty: Set[String]
-  snap: json.Json
-  hist: Histories
-  rows: Array[json.Json]
-  keys: Array[String]
-  collapsed_count: i64
-  cur_key: String
-  cur_pid: i32
+  pub engine: Engine
+  pub tx: Channel[Msg]
+  pub opts: Opts
+  pub dirty: Set[String]
+  pub snap: json.Json
+  pub hist: Histories
+  pub rows: Array[json.Json]
+  pub keys: Array[String]
+  pub collapsed_count: i64
+  pub cur_key: String
+  pub cur_pid: i32
   ## First row shown, and how far rows are scrolled sideways.
-  top: i64
-  hscroll: i64
+  pub top: i64
+  pub hscroll: i64
   ## How far rows can scroll sideways, and how wide they show (last draw).
-  hmax: i64
-  view_w: i64
+  pub hmax: i64
+  pub view_w: i64
   ## Rows the table shows, and the screen row of its first (last draw).
-  page: i64
-  table_y: u16
-  tagged: Set[i32]
-  status: Option[(String, i64)]
-  editing_filter: bool
-  popup: Option[Popup]
+  pub page: i64
+  pub table_y: u16
+  pub tagged: Set[i32]
+  pub status: Option[(String, i64)]
+  pub editing_filter: bool
+  pub popup: Option[Popup]
   ## The list holds still (same rows, same order): the pointer is over it,
   ## or you used it in the last few seconds.
-  frozen: bool
+  pub frozen: bool
   ## Hold the list still (Z / the Hold toggle): same rows, new processes
   ## at the bottom, exited ones struck out.
-  held: bool
-  over_table: bool
-  last_input: i64
-  drag: Option[Drag]
-  mouse: Option[(u16, u16)]
-  mouse_moved: i64
+  pub held: bool
+  pub over_table: bool
+  pub last_input: i64
+  pub drag: Option[Drag]
+  pub mouse: Option[(u16, u16)]
+  pub mouse_moved: i64
   ## Where the footer's status message was last drawn, and when the
   ## pointer was last over it: hovering keeps it up (6 s more after).
-  status_rect: Option[(u16, u16, u16)]
-  status_hovered: Option[i64]
-  last_click: Option[(i64, u16, u16)]
-  quit: bool
-  root_on: bool
-  root_starting: bool
-  signals: Array[(String, i32)]
+  pub status_rect: Option[(u16, u16, u16)]
+  pub status_hovered: Option[i64]
+  pub last_click: Option[(i64, u16, u16)]
+  pub quit: bool
+  pub root_on: bool
+  pub root_starting: bool
+  pub signals: Array[(String, i32)]
   ## Asked for the sudo password: the main loop does that on the terminal.
-  want_sudo: bool
-  restored: bool
+  pub want_sudo: bool
+  pub restored: bool
 
 pub def launcher -> root.Launcher
   mut graphical = (env.get "WAYLAND_DISPLAY").is_some or (env.get "DISPLAY").is_some
@@ -340,7 +340,7 @@ impl App
             ()
       ()
 
-  def mark inout self k:String -> ()
+  pub def mark inout self k:String -> ()
     self.dirty.insert k
 
   ## Hold the order while the pointer is over the list or you just used it.
@@ -383,7 +383,7 @@ impl App
               if d.info["files"].is_null
                 d.info["files"] = v["files"]
             self.popup = Some (Popup.Details d)
-  def apply inout self v_in:json.Json -> ()
+  pub def apply inout self v_in:json.Json -> ()
     mut v = v_in
     if v["rowsOnly"].as_bool != (Some true)
       self.hist.push v
@@ -407,7 +407,7 @@ impl App
 
   ## Patches rows in place; keeps what you're looking at on screen: the
   ## selected row if visible, else the top row, at the same offset.
-  def apply_rows inout self d:json.Json -> ()
+  pub def apply_rows inout self d:json.Json -> ()
     mut count = trunc_i64 (d["count"].as_u64 ?? 0)
     mut at_top = self.top == 0
     mut sel = self.keys.position (fn (k) = k == self.cur_key)

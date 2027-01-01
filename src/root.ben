@@ -18,13 +18,13 @@ from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixL
 ## Privileged readings merged into the normal sample.
 @derive(Default)
 pub struct RootData
-  io: Dict[i32, (u64, u64)]
-  exe: Dict[i32, String]
-  gpu: Dict[i32, Array[gpu.GpuUse]]
+  pub io: Dict[i32, (u64, u64)]
+  pub exe: Dict[i32, String]
+  pub gpu: Dict[i32, Array[gpu.GpuUse]]
   ## Per-process network rates (rx, tx) in bytes/s, from packet headers.
-  net: Dict[i32, (f64, f64)]
+  pub net: Dict[i32, (f64, f64)]
   ## liquidctl sensors read as root (reaches root-only coolers).
-  cooling: Array[json.Json]
+  pub cooling: Array[json.Json]
 
 impl RootData
   pub def default -> RootData
@@ -102,7 +102,7 @@ impl RootData
     d
 
 
-def pids -> Array[i32]
+pub def pids -> Array[i32]
   mut out: Array[i32] = []
   _rd = fs.read_dir "/proc"
   if _rd.is_ok
@@ -114,7 +114,7 @@ def pids -> Array[i32]
           out.push po.unwrap
   out
 
-def sample gpu:gpu.Shared inout net:NetAccounting inout last:i64 -> json.Json
+pub def sample gpu:gpu.Shared inout net:NetAccounting inout last:i64 -> json.Json
   mut io: Dict[String, Array[u64]] = Dict {}
   mut exe: Dict[String, String] = Dict {}
   for pid in pids
@@ -149,7 +149,7 @@ def sample gpu:gpu.Shared inout net:NetAccounting inout last:i64 -> json.Json
     ("$p", [r, t])
   Dict { "io": io, "exe": exe, "gpu": gpu, "net": netmap, "netSecs": secs }
 
-def act cmd:String rest:Array[String] -> json.Json
+pub def act cmd:String rest:Array[String] -> json.Json
   mut ok = 0
   mut errors = []
   let Some(mut n) = rest.first.and_then (fn (s) = s.parse[i32].ok) else
@@ -171,24 +171,24 @@ def act cmd:String rest:Array[String] -> json.Json
 
 ## How long the helper waits for treetop to come back after it exits, so a
 ## restart or rebuild reconnects without another password prompt.
-const LINGER: i64 = 600 * 1000
+pub const LINGER: i64 = 600 * 1000
 ## The helper's socket, in the authorizing user's private runtime directory
 ## (only they can reach it; connections are also checked by uid).
-def socket_path uid:u32 -> Path
+pub def socket_path uid:u32 -> Path
   Path "/run/user/$uid/treetop-root.sock"
 
-struct HelperState
-  gpu: gpu.Shared
-  cooling: Shared
-  net: NetAccounting
-  last: i64
+pub struct HelperState
+  pub gpu: gpu.Shared
+  pub cooling: Shared
+  pub net: NetAccounting
+  pub last: i64
   ## The last sample, shared by every client asking within a moment of
   ## each other (the network counters can only be taken once).
-  cached: Option[(i64, json.Json)]
+  pub cached: Option[(i64, json.Json)]
 
 ## Answers one client's requests until it disconnects. Several clients
 ## (the window and terminals) share one helper and one authorization.
-def serve input:String out_in:String st:Mutex[HelperState] -> ()
+pub def serve input:String out_in:String st:Mutex[HelperState] -> ()
   mut out = out_in
   out += "ready" + "\n"
   Ok ()
@@ -228,7 +228,7 @@ def serve input:String out_in:String st:Mutex[HelperState] -> ()
       break
 
 ## The connecting process's uid (SO_PEERCRED).
-def peer_uid stream:UnixStream -> Option[u32]
+pub def peer_uid stream:UnixStream -> Option[u32]
   mut cred: libc.ucred = libc.ucred {}
   mut len = trunc_i64 64
   mut r = libc.getsockopt 0 libc.SOL_SOCKET libc.SO_PEERCRED (trunc_i64 0) len
@@ -240,7 +240,7 @@ def peer_uid stream:UnixStream -> Option[u32]
 ## treetop, and while it lingers it keeps that unit alive: a user service
 ## can't stop a root process, so the app couldn't be launched again until
 ## the helper gave up. Without systemd it just carries on where it is.
-def own_scope -> ()
+pub def own_scope -> ()
   mut MARK: String = "TREETOP_HELPER_SCOPED"
   if (env.get MARK).is_some or (libc.geteuid != 0)
     return ()
@@ -341,7 +341,7 @@ pub enum Launcher
   Sudo
 
 impl Launcher
-  def command self -> Command
+  pub def command self -> Command
     match self
       Launcher.Pkexec ->
         pkexec
@@ -350,7 +350,7 @@ impl Launcher
         c.arg "-n"
         c
 
-  def error self code:Option[i32] stderr:String -> String
+  pub def error self code:Option[i32] stderr:String -> String
     match self
       Launcher.Pkexec ->
         pkexec_error code stderr
@@ -375,16 +375,16 @@ pub def pkexec_error code:Option[i32] stderr:String -> String
       mut msg = (((str_lines stderr).filter (fn (l) = not l.trim.is_empty)).last ?? "").trim
       if (msg.is_empty) == true then "Root access failed" else "Root access failed: $msg"
 
-def self_exe -> Result[String, String]
+pub def self_exe -> Result[String, String]
   (env.current_exe.map (fn (p) = "${p.display}")).map_err (fn (e) = "$e")
 
-enum Transport
+pub enum Transport
   Child(_child: process.Child, stdin: process.ChildPipe, out: process.ChildPipe)
   Socket(stream: UnixStream, out: UnixStream)
 
 ## The running helper, as seen from the unprivileged side.
 pub struct Helper
-  t: Transport
+  pub t: Transport
 
 impl Helper
   ## Reconnects to a helper still waiting from a previous run (no prompt),
@@ -421,7 +421,7 @@ impl Helper
         stream.close
         out.close
 
-  def reconnect -> Option[Helper]
+  pub def reconnect -> Option[Helper]
     mut path = socket_path libc.getuid
     _conn = UnixStream.connect path
     if _conn.is_err
@@ -450,7 +450,7 @@ impl Helper
       return None
     Some (Helper { t: Transport.Socket stream out })
 
-  def spawn launcher:Launcher -> Result[Helper, String]
+  pub def spawn launcher:Launcher -> Result[Helper, String]
     mut child = ((((((launcher.command.arg self_exe?).arg "--root-helper").stdin 1).stdout 1).stderr 1).spawn.map_err (fn (e) = "couldn't start the root helper: $e"))?
     _in_opt = child.stdin
     _out_opt = child.stdout

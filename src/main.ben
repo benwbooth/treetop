@@ -22,14 +22,14 @@ import ui_scene
 
 ## Set once this process is the running window (not a second launch that
 ## only told the first one to show itself).
-static SESSION: sync.AtomicBool = sync.AtomicBool.new false
+pub static SESSION: sync.AtomicBool = sync.AtomicBool.new false
 
 pub def treetop_settings_begin -> String
   SESSION.store true 0
   p = settings.begin_session "window"
   "file://${p.display}"
 
-def control_socket_path -> Path
+pub def control_socket_path -> Path
   mut base = env.temp_dir
   if let Some(rt) = env.get "XDG_RUNTIME_DIR"
     base = Path rt
@@ -78,7 +78,7 @@ pub def top_cli -> i32
   print (json.stringify top)
   0
 
-def _find_child_by_type root_obj:i64 type_name:String -> i64
+pub def _find_child_by_type root_obj:i64 type_name:String -> i64
   if root_obj < 0 or not (ui_core.alive root_obj)
     return -1
   if ui_core.inherits root_obj type_name
@@ -148,7 +148,7 @@ pub def audit_ui -> i32
   ok = (v_disp == "list") and (not mem_open) and (iv_ms == 500) and fit_985 and fit_720 and fit_menu
   if ok then 0 else 1
 
-def _poll_ctrl ctrl_listener:Option[net.UnixListener] win:i64 -> ()
+pub def _poll_ctrl ctrl_listener:Option[net.UnixListener] win:i64 -> ()
   _ = bridge.pump
   if let Some(lst) = ctrl_listener
     if let Ok(client) = lst.accept

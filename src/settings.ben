@@ -7,7 +7,7 @@ import path
 import datetime
 import process
 
-def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
+pub def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   digits = if upper == true then "0123456789ABCDEF" else "0123456789abcdef"
   if val == 0
     mut z = "0"
@@ -25,7 +25,7 @@ def _ben_fmt_hex val:i64 width:i64 upper:bool -> String
   while out.length < width
     out = "0$out"
   out
-def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+pub def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
   if s.is_empty
     return Err "empty"
   mut acc: i64 = 0
@@ -45,18 +45,18 @@ def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
     i += 1
   Ok acc
 
-def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+pub def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u8 r.unwrap)
 
-def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+pub def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u32 r.unwrap)
-def _ben_utf8_chars s:String -> Array[String]
+pub def _ben_utf8_chars s:String -> Array[String]
   mut out: Array[String] = []
   n = s.length
   mut i: i64 = 0
@@ -81,10 +81,10 @@ pub def path -> Path
 
 @derive(Default, Debug)
 pub struct Settings
-  path: Path
+  pub path: Path
   ## (group, [(raw key, raw value)]), in file order.
-  groups: Array[(String, Array[(String, String)])]
-  loaded_at: Option[i64]
+  pub groups: Array[(String, Array[(String, String)])]
+  pub loaded_at: Option[i64]
 
 impl Settings
   pub def default -> Settings
@@ -184,7 +184,7 @@ impl Settings
     s.reload
     s
 
-  def mtime self -> Option[i64]
+  pub def mtime self -> Option[i64]
     ((fs.metadata self.path).and_then (fn (m) = m.modified)).ok
 
   ## Re-read the file if someone else (the Qt app) changed it. True when
@@ -195,13 +195,13 @@ impl Settings
       return true
     false
 
-  def reload inout self -> ()
+  pub def reload inout self -> ()
     self.groups.clear
     mut text = (fs.read_text self.path) ?? ""
     self.parse text
     self.loaded_at = self.mtime
 
-  def parse inout self text:String -> ()
+  pub def parse inout self text:String -> ()
     mut cur: Option[i64] = None
     for line in str_lines text
       mut t = line.trim
@@ -226,7 +226,7 @@ impl Settings
           i
       self.groups[idx].1.push (k.trim, v.trim)
 
-  def general self -> Option[Array[(String, String)]]
+  pub def general self -> Option[Array[(String, String)]]
     (self.groups.find (fn (pair) = pair.0 == "General")).map (fn (pair) = pair.1)
 
   ## A key's value as written in the file (still encoded).
@@ -346,7 +346,7 @@ impl Settings
 ## writes only its copy while it runs; `end_session` merges the keys it
 ## changed into the shared file. A session left by an unclean exit is
 ## merged at the next start.
-def session_paths name:String -> (Path, Path)
+pub def session_paths name:String -> (Path, Path)
   mut p = path
   (p.with_file_name "$name.conf", p.with_file_name "$name.base.conf")
 
@@ -382,7 +382,7 @@ pub def end_session name:String -> ()
 
 ## The window's heartbeat (kept out of the settings file, which the Qt app
 ## rewrites whole whenever it saves): {t: ms, visible}.
-def alive_path -> Path
+pub def alive_path -> Path
   (path ()).with_file_name "alive.json"
 
 pub def mark_alive visible:bool -> ()
@@ -401,9 +401,9 @@ pub def update f:fn (inout Settings) -> () -> Result[Settings, String]
   s.save?
   Ok s
 
-const REAL: String = "[General]\ncollapsedSections=\"sensors,storage\"\ncolumnOrder=\"[\\\"pid\\\",\\\"user\\\",\\\"cpu\\\"]\"\ncolumnWidths=\"{\\\"user\\\":16}\"\nfilterText=\nhiddenGpus=0000:59:00.0\ninterval=1000\nlastAlive=1794615695911\nshowKernel=false\n\n[MainWindow]\nframeGeometry=@Rect(985 0 1969 1618)\nmaximized=false\n"
+pub const REAL: String = "[General]\ncollapsedSections=\"sensors,storage\"\ncolumnOrder=\"[\\\"pid\\\",\\\"user\\\",\\\"cpu\\\"]\"\ncolumnWidths=\"{\\\"user\\\":16}\"\nfilterText=\nhiddenGpus=0000:59:00.0\ninterval=1000\nlastAlive=1794615695911\nshowKernel=false\n\n[MainWindow]\nframeGeometry=@Rect(985 0 1969 1618)\nmaximized=false\n"
 @test
-def test_reads_qt_encodings -> ()
+pub def test_reads_qt_encodings -> ()
   mut s = Settings.default_val
   s.parse REAL
   assert_eq (s.list "collapsedSections" "") ["sensors", "storage"]
@@ -419,7 +419,7 @@ test "reads_qt_encodings"
   test_reads_qt_encodings
 
 @test
-def test_sessions_merge_only_changes -> ()
+pub def test_sessions_merge_only_changes -> ()
   mut dir = env.temp_dir.join "treetop-settings-test-${process.id}"
   fs.remove_dir_all dir
   env.set_var "XDG_CONFIG_HOME" dir
@@ -439,7 +439,7 @@ test "sessions_merge_only_changes"
   test_sessions_merge_only_changes
 
 @test
-def test_writes_what_qt_reads -> ()
+pub def test_writes_what_qt_reads -> ()
   mut s = Settings.default_val
   s.parse REAL
   s.set_list "collapsedSections" ["mem", "gpu"]

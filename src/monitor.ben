@@ -23,9 +23,9 @@ from sync import Ordering
 ## posted to the GUI thread through `updated(json)`, so the GUI thread never
 ## touches /proc and only applies changed rows.
 pub struct Monitor
-  mut inner: MonitorRust
-  mut dirty: bool
-  mut emitted_signals: Array[String]
+  pub mut inner: MonitorRust
+  pub mut dirty: bool
+  pub mut emitted_signals: Array[String]
 
 impl Monitor
   pub def from_rust inner:MonitorRust -> Monitor
@@ -59,13 +59,13 @@ impl Monitor
 
 ## What the update thread needs to turn rows into rich text.
 ## Pure scalar fields (no heap String) so Mutex[Palette] get/set never shares/frees a String buffer across threads.
-struct Palette
-  dark: bool
-  r: i64
-  g: i64
-  b: i64
+pub struct Palette
+  pub dark: bool
+  pub r: i64
+  pub g: i64
+  pub b: i64
 
-def _hex_nib b:i64 -> i64
+pub def _hex_nib b:i64 -> i64
   if b >= 48 and b <= 57
     return b - 48
   if b >= 97 and b <= 102
@@ -74,7 +74,7 @@ def _hex_nib b:i64 -> i64
     return (b - 65) + 10
   -1
 
-def _hex_byte s:String off:i64 -> i64
+pub def _hex_byte s:String off:i64 -> i64
   if off + 1 >= s.length
     return -1
   hi = _hex_nib (str_byte_at s off)
@@ -83,14 +83,14 @@ def _hex_byte s:String off:i64 -> i64
     return -1
   (hi * 16) + lo
 
-def _hex2_str v:i64 -> String
+pub def _hex2_str v:i64 -> String
   digits = "0123456789abcdef"
   cl = if v < 0 then 0 else (if v > 255 then 255 else v)
   hi = (cl >> 4) & 15
   lo = cl & 15
   "${digits[hi:(hi + 1)]}${digits[lo:(lo + 1)]}"
 
-def palette_from_hex dark:bool raw:String -> Palette
+pub def palette_from_hex dark:bool raw:String -> Palette
   mut s = raw.trim
   if s.starts_with "#"
     s = s[1:]
@@ -105,13 +105,13 @@ def palette_from_hex dark:bool raw:String -> Palette
     return Palette { dark: true, r: 252, g: 252, b: 252 }
   Palette { dark: false, r: 29, g: 29, b: 31 }
 
-def palette_hex p:Palette -> String
+pub def palette_hex p:Palette -> String
   "#${_hex2_str p.r}${_hex2_str p.g}${_hex2_str p.b}"
 
 @derive(Default)
-struct Latest
-  snap: json.Json
-  hist: Histories
+pub struct Latest
+  pub snap: json.Json
+  pub hist: Histories
 
 impl Latest
   pub def default -> Latest
@@ -120,11 +120,11 @@ impl Latest
       hist: Histories.default_val
   pub def default_val -> Latest = Latest.default
 
-struct RowDiffCache
-  prev_rows: Array[String]
-  prev_keys: Array[String]
-  prev_by_raw: Dict[String, String]
-  pal_key: String
+pub struct RowDiffCache
+  pub prev_rows: Array[String]
+  pub prev_keys: Array[String]
+  pub prev_by_raw: Dict[String, String]
+  pub pal_key: String
 
 impl RowDiffCache
   pub def default -> RowDiffCache
@@ -132,14 +132,14 @@ impl RowDiffCache
 
 ## The QML-facing object: a thin wrapper over the shared `Engine`.
 pub struct MonitorRust
-  engine: Engine
-  palette: Mutex[Palette]
-  latest: Mutex[Latest]
-  diff_cache: Mutex[RowDiffCache]
-  updates: Channel[String]
-  inspected_rx: Channel[Json]
-  tray_icon_rx: Channel[String]
-  tray_svg_tx: Channel[String]
+  pub engine: Engine
+  pub palette: Mutex[Palette]
+  pub latest: Mutex[Latest]
+  pub diff_cache: Mutex[RowDiffCache]
+  pub updates: Channel[String]
+  pub inspected_rx: Channel[Json]
+  pub tray_icon_rx: Channel[String]
+  pub tray_svg_tx: Channel[String]
 
 impl MonitorRust
   pub def default -> MonitorRust
@@ -147,10 +147,10 @@ impl MonitorRust
 
   pub def default_val -> MonitorRust = MonitorRust.default
 
-def list s:String -> Array[String]
+pub def list s:String -> Array[String]
   (((s.split ",").map (fn (_s) = _s.trim)).filter (fn (x) = not x.is_empty)).map (fn (_s) = "$_s")
 
-def join_str_arr v:Json -> String
+pub def join_str_arr v:Json -> String
   mut parts: Array[String] = []
   for x in v.items
     parts.push (x.as_str ?? "")
@@ -158,7 +158,7 @@ def join_str_arr v:Json -> String
 
 ## Single-pass O(N) JSON object top-level field scanner returning (key, raw_value_slice) pairs.
 ## Avoids O(K*N) repeated json[k] re-parsing on large row/snapshot payloads.
-def _skip_json_ws s:String pos_in:i64 -> i64
+pub def _skip_json_ws s:String pos_in:i64 -> i64
   mut p = pos_in
   n = s.length
   while p < n
@@ -169,7 +169,7 @@ def _skip_json_ws s:String pos_in:i64 -> i64
       break
   p
 
-def _skip_json_str s:String pos_in:i64 -> i64
+pub def _skip_json_str s:String pos_in:i64 -> i64
   n = s.length
   if pos_in >= n or (str_byte_at s pos_in) != 34
     return pos_in
@@ -184,7 +184,7 @@ def _skip_json_str s:String pos_in:i64 -> i64
       p += 1
   n
 
-def _skip_json_val s:String pos_in:i64 -> i64
+pub def _skip_json_val s:String pos_in:i64 -> i64
   n = s.length
   mut p = _skip_json_ws s pos_in
   if p >= n
@@ -214,7 +214,7 @@ def _skip_json_val s:String pos_in:i64 -> i64
     p += 1
   n
 
-def _scan_obj_fields raw:String -> Array[(String, String)]
+pub def _scan_obj_fields raw:String -> Array[(String, String)]
   mut out: Array[(String, String)] = []
   n = raw.length
   mut p = _skip_json_ws raw 0
@@ -238,12 +238,12 @@ def _scan_obj_fields raw:String -> Array[(String, String)]
       p = _skip_json_ws raw (p + 1)
   out
 
-static mut QML_CMD_HTML_CACHE: Dict[String, String] = Dict {}
-static mut QML_CMD_HTML_CACHE_PAL: String = ""
+pub static mut QML_CMD_HTML_CACHE: Dict[String, String] = Dict {}
+pub static mut QML_CMD_HTML_CACHE_PAL: String = ""
 
 ## Rows as the QML table takes them: cells and colours as \u{1} -joined
 ## strings (one role each, cheap for ListModel), the command as rich text.
-def for_qml_row_raw row:Json p:Palette -> String
+pub def for_qml_row_raw row:Json p:Palette -> String
   p_text = palette_hex p
   pal_key = "${p.dark}:${p_text}"
   if QML_CMD_HTML_CACHE_PAL != pal_key or QML_CMD_HTML_CACHE.length > 2000
@@ -273,7 +273,7 @@ def for_qml_row_raw row:Json p:Palette -> String
   parts.push "\"cmdHtml\":$cmd_html_raw"
   "{${parts.join ","}}"
 
-def replace_field_raw obj_raw:String target_key:String new_raw:String -> String
+pub def replace_field_raw obj_raw:String target_key:String new_raw:String -> String
   mut parts: Array[String] = []
   mut replaced = false
   for kv in _scan_obj_fields obj_raw

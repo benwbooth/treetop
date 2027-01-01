@@ -8,7 +8,7 @@ from stdlib.net import Ipv4Addr
 from stdlib.net import Ipv6Addr
 from stdlib.net import IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UnixStream, UnixListener, TcpStream, TcpListener
 
-def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
+pub def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
   if s.is_empty
     return Err "empty"
   mut acc: i64 = 0
@@ -28,26 +28,26 @@ def _ben_from_str_radix_i64 s:String radix:i64 -> Result[i64, String]
     i += 1
   Ok acc
 
-def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
+pub def _ben_from_str_radix_u8 s:String radix:i64 -> Result[u8, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u8 r.unwrap)
 
-def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
+pub def _ben_from_str_radix_u32 s:String radix:i64 -> Result[u32, String]
   r = _ben_from_str_radix_i64 s radix
   if r.is_err
     return Err "invalid"
   Ok (trunc_u32 r.unwrap)
 ## (protocol 6/17, local address, local port)
-type Key = (u8, IpAddr, u16)
-type Counts = Mutex[Dict[Key, (u64, u64)]]
+pub type Key = (u8, IpAddr, u16)
+pub type Counts = Mutex[Dict[Key, (u64, u64)]]
 pub struct NetAccounting
-  counts: Counts
-  inode_pid: Dict[u64, i32]
-  last_scan: Option[i64]
+  pub counts: Counts
+  pub inode_pid: Dict[u64, i32]
+  pub last_scan: Option[i64]
 
-def parse_packet buf:Array[u8] outgoing:bool -> Option[Key]
+pub def parse_packet buf:Array[u8] outgoing:bool -> Option[Key]
   mut version = buf.first? >> 4
   match_val = match version
     4 ->
@@ -70,7 +70,7 @@ def parse_packet buf:Array[u8] outgoing:bool -> Option[Key]
   mut dport = u16.from_be_bytes [ports[2], ports[3]]
   Some (if (outgoing) == true then (proto, src, sport) else (proto, dst, dport))
 
-def capture counts:Counts -> ()
+pub def capture counts:Counts -> ()
   mut fd = libc.socket libc.AF_PACKET libc.SOCK_DGRAM (trunc_i32 (trunc_u16 libc.ETH_P_ALL).to_be)
   if fd < 0
     return ()
@@ -104,7 +104,7 @@ def capture counts:Counts -> ()
     counts.unlock
 
 ## "0100007F:1F90" (or a 32-hex IPv6) -> address and port.
-def hex_addr field:String v6:bool -> Option[(IpAddr, u16)]
+pub def hex_addr field:String v6:bool -> Option[(IpAddr, u16)]
   split_src = field
   delim = ":"
   split_idx = str_index_of split_src delim
@@ -123,7 +123,7 @@ def hex_addr field:String v6:bool -> Option[(IpAddr, u16)]
   Some ((a.to_ipv4_mapped.map IpAddr.V4) ?? (IpAddr.V6 a), port)
 
 ## Host socket tables: (proto, local addr, port) -> socket inode.
-def socket_table -> Dict[Key, u64]
+pub def socket_table -> Dict[Key, u64]
   mut map: Dict[Key, u64] = Dict {}
   for (mut file, mut proto, mut v6) in [("tcp", 6, false), ("tcp6", 6, true), ("udp", 17, false), ("udp6", 17, true)]
     let Ok(mut text) = fs.read_to_string "/proc/net/$file" else
@@ -140,7 +140,7 @@ def socket_table -> Dict[Key, u64]
   map
 
 ## socket inode -> owning pid, from every process's fd table.
-def scan_inodes -> Dict[u64, i32]
+pub def scan_inodes -> Dict[u64, i32]
   mut map: Dict[u64, i32] = Dict {}
   let Ok(mut procs) = fs.read_dir "/proc" else
     return map
@@ -205,7 +205,7 @@ impl NetAccounting
 
 
 @test
-def test_ipv4_tcp_outgoing_uses_source -> ()
+pub def test_ipv4_tcp_outgoing_uses_source -> ()
   mut p = [0; 40]
   p[0] = 0x45
   p[9] = 6
@@ -220,7 +220,7 @@ test "ipv4_tcp_outgoing_uses_source"
   test_ipv4_tcp_outgoing_uses_source
 
 @test
-def test_ipv6_udp_incoming_uses_destination -> ()
+pub def test_ipv6_udp_incoming_uses_destination -> ()
   mut p = [0; 48]
   p[0] = 0x60
   p[6] = 17
@@ -234,7 +234,7 @@ test "ipv6_udp_incoming_uses_destination"
   test_ipv6_udp_incoming_uses_destination
 
 @test
-def test_proc_net_addresses -> ()
+pub def test_proc_net_addresses -> ()
   assert_eq (hex_addr "0100007F:1F90" false) (Some ("127.0.0.1".parse[i64].unwrap, 8080))
   assert_eq (hex_addr "0000000000000000FFFF00000100007F:0050" true) (Some ("127.0.0.1".parse[i64].unwrap, 80))
 
@@ -242,7 +242,7 @@ test "proc_net_addresses"
   test_proc_net_addresses
 
 @test
-def test_own_sockets_are_found -> ()
+pub def test_own_sockets_are_found -> ()
   mut l = (TcpListener.bind "127.0.0.1:0").unwrap
   mut port = l.local_addr.unwrap.port
   mut table = socket_table
