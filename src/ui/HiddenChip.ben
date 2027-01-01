@@ -1,100 +1,101 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, undefined, truthy, lookup, num, call_method, get
+from ui_values import str, bool, add, lnot
 
 
-pub def chip_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t4 = dataValue.undefined
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "inline")
-    _q_t4 = (dataValue.num 0.0)
+pub def chip_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value4 = undefined
+  if truthy (lookup context scopeObject locals "inline")
+    value4 = (num 0.0)
   else
-    _q_t4 = (dataValue.num 0.5)
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "win") "dimColor") "r"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "win") "dimColor") "g"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "win") "dimColor") "b"), _q_t4])
+    value4 = (num 0.5)
+  (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "win") "dimColor") "r"), (get (get (lookup context scopeObject locals "win") "dimColor") "g"), (get (get (lookup context scopeObject locals "win") "dimColor") "b"), value4])
 
 pub def build_HiddenChip buildRequest:ui_core.BuildReq -> i64
   ui.mount "HiddenChip" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "chip"
-    ui.property "label" "string" (dataValue.str "")
-    ui.property "inline" "bool" (dataValue.bool false)
+  Rectangle
+    @id chip
+    @property label: string = (str "")
+    @property inline: bool = (bool false)
     ui.signal "restore" []
-    ui.flag "inline" false
-    ui.live "implicitWidth" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "inline")
-        _q_t0 = (dataValue.get (ui.lookup s "row") "implicitWidth")
+    inline: false
+    implicitWidth:
+      mut value0 = undefined
+      if truthy (ui.lookup s "inline")
+        value0 = (get (ui.lookup s "row") "implicitWidth")
       else
-        _q_t0 = (dataValue.get (ui.lookup s "col") "implicitWidth")
-      (dataValue.add _q_t0 (dataValue.num 16.0))
-    ui.live "implicitHeight" fn (s:ui.Scope) -> ui.Value
-      mut _q_t1 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "inline")
-        _q_t1 = (dataValue.add (dataValue.get (ui.lookup s "row") "implicitHeight") (dataValue.num 4.0))
+        value0 = (get (ui.lookup s "col") "implicitWidth")
+      (add value0 (num 16.0))
+    implicitHeight:
+      mut value1 = undefined
+      if truthy (ui.lookup s "inline")
+        value1 = (add (get (ui.lookup s "row") "implicitHeight") (num 4.0))
       else
-        _q_t1 = (dataValue.add (dataValue.get (ui.lookup s "col") "implicitHeight") (dataValue.num 12.0))
-      _q_t1
-    ui.live "radius" fn (s:ui.Scope) -> ui.Value
-      mut _q_t2 = dataValue.undefined
-      if dataValue.truthy (ui.lookup s "inline")
-        _q_t2 = (dataValue.num 3.0)
+        value1 = (add (get (ui.lookup s "col") "implicitHeight") (num 12.0))
+      value1
+    radius:
+      mut value2 = undefined
+      if truthy (ui.lookup s "inline")
+        value2 = (num 3.0)
       else
-        _q_t2 = (dataValue.num 6.0)
-      _q_t2
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t3 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "hover") "hovered")
-        _q_t3 = (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.get (dataValue.get (ui.lookup s "win") "cMagenta") "r"), (dataValue.get (dataValue.get (ui.lookup s "win") "cMagenta") "g"), (dataValue.get (dataValue.get (ui.lookup s "win") "cMagenta") "b"), (dataValue.num 0.15)])
+        value2 = (num 6.0)
+      value2
+    color:
+      mut value3 = undefined
+      if truthy (get (ui.lookup s "hover") "hovered")
+        value3 = (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "win") "cMagenta") "r"), (get (get (ui.lookup s "win") "cMagenta") "g"), (get (get (ui.lookup s "win") "cMagenta") "b"), (num 0.15)])
       else
-        _q_t3 = (dataValue.str "transparent")
-      _q_t3
+        value3 = (str "transparent")
+      value3
     ui.bind "color" chip_border_color "border"
-    ui.value "width" (dataValue.num 1.0) "border"
-    ui.Widget "HoverHandler"
-      ui.id "hover"
-      ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-    ui.Widget "TapHandler"
-      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "chip") "restore" []))
-    ui.Widget "Column"
-      ui.id "col"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "chip") "inline"))
-      ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.num "spacing" 4.0
-      ui.Widget "Text"
-        ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "chip") "label")
-        ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignHCenter")
-        ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "mono")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "dimColor")
-      ui.Widget "Text"
-        ui.live "horizontalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "horizontalCenter") "anchors"
-        ui.text "text" "+ show"
-        ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "win") "mono") "family") "font"
-        ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "win") "mono") "pointSize") "font"
-        ui.value "bold" (dataValue.bool true) "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "cMagenta")
-    ui.Widget "RowLayout"
-      ui.id "row"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "chip") "inline")
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.value "leftMargin" (dataValue.num 8.0) "anchors"
-      ui.Widget "Text"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          (dataValue.add (dataValue.str "▸ ") (dataValue.get (ui.lookup s "chip") "label"))
-        ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "mono")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "dimColor")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideRight")
-      ui.Widget "Text"
-        ui.text "text" "+ show"
-        ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "win") "mono") "family") "font"
-        ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "win") "mono") "pointSize") "font"
-        ui.value "bold" (dataValue.bool true) "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "cMagenta")
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
+    ui.value "width" (num 1.0) "border"
+    HoverHandler
+      @id hover
+      cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
+    TapHandler
+      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "chip") "restore" []))
+    Column
+      @id col
+      visible: lnot (get (ui.lookup s "chip") "inline")
+      anchors.centerIn: ui.lookup s "parent"
+      spacing: 4.0
+      Text
+        anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+        text: get (ui.lookup s "chip") "label"
+        horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
+        font: get (ui.lookup s "win") "mono"
+        color: get (ui.lookup s "win") "dimColor"
+      Text
+        anchors.horizontalCenter: get (ui.lookup s "parent") "horizontalCenter"
+        text: "+ show"
+        font.family: get (get (ui.lookup s "win") "mono") "family"
+        font.pointSize: get (get (ui.lookup s "win") "mono") "pointSize"
+        ui.value "bold" (bool true) "font"
+        color: get (ui.lookup s "win") "cMagenta"
+    RowLayout
+      @id row
+      visible: get (ui.lookup s "chip") "inline"
+      anchors.fill: ui.lookup s "parent"
+      ui.value "leftMargin" (num 8.0) "anchors"
+      Text
+        text:
+          (add (str "▸ ") (get (ui.lookup s "chip") "label"))
+        font: get (ui.lookup s "win") "mono"
+        color: get (ui.lookup s "win") "dimColor"
+        elide: get (ui.lookup s "Text") "ElideRight"
+      Text
+        text: "+ show"
+        font.family: get (get (ui.lookup s "win") "mono") "family"
+        font.pointSize: get (get (ui.lookup s "win") "mono") "pointSize"
+        ui.value "bold" (bool true) "font"
+        color: get (ui.lookup s "win") "cMagenta"
+        @attached Layout
+          fillWidth: true
 
 pub def register -> ()
   ui_items.init

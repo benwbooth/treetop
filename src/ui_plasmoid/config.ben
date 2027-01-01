@@ -1,20 +1,20 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import rootScope, invoke, str
 
 
 pub def build_config buildRequest:ui_core.BuildReq -> i64
   ui.mount "config" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "ConfigModel"
-    ui.Widget "ConfigCategory"
+  ConfigModel
+    ConfigCategory
       ui.bind "name" fn (context:i64, scopeObject:i64) -> ui.Value
-        locals = dataValue.rootScope
-        (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "General")])
-      ui.text "icon" "utilities-system-monitor"
-      ui.text "source" "configGeneral.qml"
+        locals = rootScope
+        (invoke context scopeObject locals "i18n" [(str "General")])
+      icon: "utilities-system-monitor"
+      source: "configGeneral.qml"
 
 pub def register -> ()
   ui_items.init

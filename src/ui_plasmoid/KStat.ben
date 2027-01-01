@@ -1,328 +1,330 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, call_method, lookup, truthy, get
+from ui_values import mul, num, sub, gt, lnot, lt, bool, to_num
+from ui_values import add, assign, div, get_idx, undefined, new_obj, object, invoke
+from ui_values import str, set, ge, seq, color, arr, neg
 
 
-pub def shape context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "ctx" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "w" (dataValue.arg arguments 1)
-  dataValue.obj_put locals "hh" (dataValue.arg arguments 2)
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "beginPath" [])
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "stat") "bar")
-    dataValue.obj_put locals "fh" (dataValue.mul (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [(dataValue.num 1.0), (dataValue.get (dataValue.lookup context scopeObject locals "stat") "fill")])]) (dataValue.lookup context scopeObject locals "hh"))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "rect" [(dataValue.num 0.0), (dataValue.sub (dataValue.lookup context scopeObject locals "hh") (dataValue.lookup context scopeObject locals "fh")), (dataValue.lookup context scopeObject locals "w"), (dataValue.lookup context scopeObject locals "fh")])
-    return (dataValue.gt (dataValue.lookup context scopeObject locals "fh") (dataValue.num 0.0))
-  dataValue.obj_put locals "v" (dataValue.get (dataValue.lookup context scopeObject locals "stat") "history")
-  mut _q_t0 = (dataValue.lnot (dataValue.lookup context scopeObject locals "v"))
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.lt (dataValue.get (dataValue.lookup context scopeObject locals "v") "length") (dataValue.num 2.0))
-  if dataValue.truthy _q_t0
-    return (dataValue.bool false)
-  dataValue.obj_put locals "n" (dataValue.get (dataValue.lookup context scopeObject locals "v") "length")
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "moveTo" [(dataValue.num 0.0), (dataValue.lookup context scopeObject locals "hh")])
-  dataValue.obj_put locals "i" (dataValue.num 0.0)
-  mut _q_t1 = true
+pub def shape context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "ctx" (arg arguments 0)
+  obj_put locals "w" (arg arguments 1)
+  obj_put locals "hh" (arg arguments 2)
+  call_method (lookup context scopeObject locals "ctx") "beginPath" []
+  if truthy (get (lookup context scopeObject locals "stat") "bar")
+    obj_put locals "fh" (mul (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (call_method (lookup context scopeObject locals "Math") "min" [(num 1.0), (get (lookup context scopeObject locals "stat") "fill")])]) (lookup context scopeObject locals "hh"))
+    call_method (lookup context scopeObject locals "ctx") "rect" [(num 0.0), (sub (lookup context scopeObject locals "hh") (lookup context scopeObject locals "fh")), (lookup context scopeObject locals "w"), (lookup context scopeObject locals "fh")]
+    return (gt (lookup context scopeObject locals "fh") (num 0.0))
+  obj_put locals "v" (get (lookup context scopeObject locals "stat") "history")
+  mut value0 = (lnot (lookup context scopeObject locals "v"))
+  if not (truthy value0)
+    value0 = (lt (get (lookup context scopeObject locals "v") "length") (num 2.0))
+  if truthy value0
+    return (bool false)
+  obj_put locals "n" (get (lookup context scopeObject locals "v") "length")
+  call_method (lookup context scopeObject locals "ctx") "moveTo" [(num 0.0), (lookup context scopeObject locals "hh")]
+  obj_put locals "i" (num 0.0)
+  mut value1 = true
   while true
-    if not _q_t1
-      _q_t2 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "i"))
-      _q_t3 = dataValue.add _q_t2 (dataValue.num 1.0)
-      _ = dataValue.assign context scopeObject locals "i" _q_t3
-      _ = _q_t2
-    _q_t1 = false
-    if not (dataValue.truthy (dataValue.lt (dataValue.lookup context scopeObject locals "i") (dataValue.lookup context scopeObject locals "n")))
+    if not value1
+      value2 = num (to_num (lookup context scopeObject locals "i"))
+      value3 = add value2 (num 1.0)
+      assign context scopeObject locals "i" value3
+      value2
+    value1 = false
+    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "n")))
       break
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "lineTo" [(dataValue.mul (dataValue.div (dataValue.lookup context scopeObject locals "i") (dataValue.sub (dataValue.lookup context scopeObject locals "n") (dataValue.num 1.0))) (dataValue.lookup context scopeObject locals "w")), (dataValue.sub (dataValue.lookup context scopeObject locals "hh") (dataValue.mul (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [(dataValue.num 1.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), (dataValue.get_idx (dataValue.lookup context scopeObject locals "v") (dataValue.lookup context scopeObject locals "i"))])]) (dataValue.lookup context scopeObject locals "hh")))])
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "lineTo" [(dataValue.lookup context scopeObject locals "w"), (dataValue.lookup context scopeObject locals "hh")])
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "closePath" [])
-  return (dataValue.bool true)
-  dataValue.undefined
+    call_method (lookup context scopeObject locals "ctx") "lineTo" [(mul (div (lookup context scopeObject locals "i") (sub (lookup context scopeObject locals "n") (num 1.0))) (lookup context scopeObject locals "w")), (sub (lookup context scopeObject locals "hh") (mul (call_method (lookup context scopeObject locals "Math") "min" [(num 1.0), (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (get_idx (lookup context scopeObject locals "v") (lookup context scopeObject locals "i"))])]) (lookup context scopeObject locals "hh")))]
+  call_method (lookup context scopeObject locals "ctx") "lineTo" [(lookup context scopeObject locals "w"), (lookup context scopeObject locals "hh")]
+  call_method (lookup context scopeObject locals "ctx") "closePath" []
+  return (bool true)
+  undefined
 
-pub def vlabel_font_pixelSize context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 6.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "stat") "h") (dataValue.num 0.2))])])
+pub def vlabel_font_pixelSize context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "max" [(num 6.0), (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "stat") "h") (num 0.2))])])
 
-pub def Text_font_pixelSize context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 7.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "stat") "h") (dataValue.num 0.22))])])
+pub def Text_font_pixelSize context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "max" [(num 7.0), (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "stat") "h") (num 0.22))])])
 
-pub def Rectangle_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "stat") "color") "r"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "stat") "color") "g"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "stat") "color") "b"), (dataValue.num 0.55)])
+pub def Rectangle_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "stat") "color") "r"), (get (get (lookup context scopeObject locals "stat") "color") "g"), (get (get (lookup context scopeObject locals "stat") "color") "b"), (num 0.55)])
 
-pub def valueInside_font_pixelSize context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "stat") "h") (dataValue.num 0.3))])
+pub def valueInside_font_pixelSize context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "stat") "h") (num 0.3))])
 
-pub def valueInside_font_family context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.get (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Kirigami") "Theme") "defaultFont") "family")
+pub def valueInside_font_family context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (get (get (get (lookup context scopeObject locals "Kirigami") "Theme") "defaultFont") "family")
 
-pub def valueInside_font_features context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t23 = dataValue.new_obj
-  dataValue.obj_put _q_t23 "tnum" (dataValue.num 1.0)
-  (dataValue.object _q_t23)
+pub def valueInside_font_features context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value23 = new_obj
+  obj_put value23 "tnum" (num 1.0)
+  (object value23)
 
-pub def graph_paint context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "ctx" (dataValue.invoke context scopeObject locals "getContext" [(dataValue.str "2d")])
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "reset" [])
-  dataValue.obj_put locals "w" (dataValue.lookup context scopeObject locals "width")
-  dataValue.obj_put locals "hh" (dataValue.lookup context scopeObject locals "height")
-  dataValue.obj_put locals "has" (dataValue.invoke context scopeObject locals "shape" [(dataValue.lookup context scopeObject locals "ctx"), (dataValue.lookup context scopeObject locals "w"), (dataValue.lookup context scopeObject locals "hh")])
-  if dataValue.truthy (dataValue.lookup context scopeObject locals "has")
-    mut _q_t25 = dataValue.undefined
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "stat") "bar")
-      _q_t25 = (dataValue.num 0.75)
+pub def graph_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "ctx" (invoke context scopeObject locals "getContext" [(str "2d")])
+  call_method (lookup context scopeObject locals "ctx") "reset" []
+  obj_put locals "w" (lookup context scopeObject locals "width")
+  obj_put locals "hh" (lookup context scopeObject locals "height")
+  obj_put locals "has" (invoke context scopeObject locals "shape" [(lookup context scopeObject locals "ctx"), (lookup context scopeObject locals "w"), (lookup context scopeObject locals "hh")])
+  if truthy (lookup context scopeObject locals "has")
+    mut value25 = undefined
+    if truthy (get (lookup context scopeObject locals "stat") "bar")
+      value25 = (num 0.75)
     else
-      _q_t25 = (dataValue.num 0.6)
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "fillStyle" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "stat") "color") "r"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "stat") "color") "g"), (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "stat") "color") "b"), _q_t25]))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "fill" [])
-  dataValue.obj_put locals "v" (dataValue.get (dataValue.lookup context scopeObject locals "stat") "history")
-  mut _q_t27 = (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "stat") "bar"))
-  if dataValue.truthy _q_t27
-    _q_t27 = (dataValue.lookup context scopeObject locals "v")
-  mut _q_t26 = _q_t27
-  if dataValue.truthy _q_t26
-    _q_t26 = (dataValue.ge (dataValue.get (dataValue.lookup context scopeObject locals "v") "length") (dataValue.num 2.0))
-  if dataValue.truthy _q_t26
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "beginPath" [])
-    dataValue.obj_put locals "i" (dataValue.num 0.0)
-    mut _q_t28 = true
+      value25 = (num 0.6)
+    set (lookup context scopeObject locals "ctx") "fillStyle" (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "stat") "color") "r"), (get (get (lookup context scopeObject locals "stat") "color") "g"), (get (get (lookup context scopeObject locals "stat") "color") "b"), value25])
+    call_method (lookup context scopeObject locals "ctx") "fill" []
+  obj_put locals "v" (get (lookup context scopeObject locals "stat") "history")
+  mut value27 = (lnot (get (lookup context scopeObject locals "stat") "bar"))
+  if truthy value27
+    value27 = (lookup context scopeObject locals "v")
+  mut value26 = value27
+  if truthy value26
+    value26 = (ge (get (lookup context scopeObject locals "v") "length") (num 2.0))
+  if truthy value26
+    call_method (lookup context scopeObject locals "ctx") "beginPath" []
+    obj_put locals "i" (num 0.0)
+    mut value28 = true
     while true
-      if not _q_t28
-        _q_t29 = dataValue.num (dataValue.to_num (dataValue.lookup context scopeObject locals "i"))
-        _q_t30 = dataValue.add _q_t29 (dataValue.num 1.0)
-        _ = dataValue.assign context scopeObject locals "i" _q_t30
-        _ = _q_t29
-      _q_t28 = false
-      if not (dataValue.truthy (dataValue.lt (dataValue.lookup context scopeObject locals "i") (dataValue.get (dataValue.lookup context scopeObject locals "v") "length")))
+      if not value28
+        value29 = num (to_num (lookup context scopeObject locals "i"))
+        value30 = add value29 (num 1.0)
+        assign context scopeObject locals "i" value30
+        value29
+      value28 = false
+      if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "v") "length")))
         break
-      dataValue.obj_put locals "y" (dataValue.sub (dataValue.lookup context scopeObject locals "hh") (dataValue.mul (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "min" [(dataValue.num 1.0), (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 0.0), (dataValue.get_idx (dataValue.lookup context scopeObject locals "v") (dataValue.lookup context scopeObject locals "i"))])]) (dataValue.lookup context scopeObject locals "hh")))
-      if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "i") (dataValue.num 0.0))
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "moveTo" [(dataValue.num 0.0), (dataValue.lookup context scopeObject locals "y")])
+      obj_put locals "y" (sub (lookup context scopeObject locals "hh") (mul (call_method (lookup context scopeObject locals "Math") "min" [(num 1.0), (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (get_idx (lookup context scopeObject locals "v") (lookup context scopeObject locals "i"))])]) (lookup context scopeObject locals "hh")))
+      if truthy (seq (lookup context scopeObject locals "i") (num 0.0))
+        call_method (lookup context scopeObject locals "ctx") "moveTo" [(num 0.0), (lookup context scopeObject locals "y")]
       else
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "lineTo" [(dataValue.mul (dataValue.div (dataValue.lookup context scopeObject locals "i") (dataValue.sub (dataValue.get (dataValue.lookup context scopeObject locals "v") "length") (dataValue.num 1.0))) (dataValue.lookup context scopeObject locals "w")), (dataValue.lookup context scopeObject locals "y")])
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "strokeStyle" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "lighter" [(dataValue.get (dataValue.lookup context scopeObject locals "stat") "color"), (dataValue.num 1.25)]))
-    _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "lineWidth" (dataValue.num 1.5))
-    _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "stroke" [])
-  if dataValue.truthy (dataValue.lnot (dataValue.get (dataValue.lookup context scopeObject locals "stat") "inside"))
-    return dataValue.undefined
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "font" (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "bold ") (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "stat") "h") (dataValue.num 0.3))])) (dataValue.str "px '")) (dataValue.get (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Kirigami") "Theme") "defaultFont") "family")) (dataValue.str "'")))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "textAlign" (dataValue.str "left"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "textBaseline" (dataValue.str "bottom"))
-  dataValue.obj_put locals "x" (dataValue.num 1.0)
-  dataValue.obj_put locals "y" (dataValue.add (dataValue.lookup context scopeObject locals "hh") (dataValue.num 1.0))
-  dataValue.obj_put locals "bg" (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Kirigami") "Theme") "backgroundColor")
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "lineJoin" (dataValue.str "round"))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "lineWidth" (dataValue.num 3.0))
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "strokeStyle" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "bg") "r") (dataValue.num 0.6)), (dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "bg") "g") (dataValue.num 0.6)), (dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "bg") "b") (dataValue.num 0.6)), (dataValue.num 0.92)]))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "strokeText" [(dataValue.get (dataValue.lookup context scopeObject locals "stat") "value"), (dataValue.lookup context scopeObject locals "x"), (dataValue.lookup context scopeObject locals "y")])
-  _ = (dataValue.set (dataValue.lookup context scopeObject locals "ctx") "fillStyle" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "lighter" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Kirigami") "Theme") "textColor"), (dataValue.num 1.1)]))
-  _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "fillText" [(dataValue.get (dataValue.lookup context scopeObject locals "stat") "value"), (dataValue.lookup context scopeObject locals "x"), (dataValue.lookup context scopeObject locals "y")])
-  dataValue.undefined
+        call_method (lookup context scopeObject locals "ctx") "lineTo" [(mul (div (lookup context scopeObject locals "i") (sub (get (lookup context scopeObject locals "v") "length") (num 1.0))) (lookup context scopeObject locals "w")), (lookup context scopeObject locals "y")]
+    set (lookup context scopeObject locals "ctx") "strokeStyle" (call_method (lookup context scopeObject locals "Qt") "lighter" [(get (lookup context scopeObject locals "stat") "color"), (num 1.25)])
+    set (lookup context scopeObject locals "ctx") "lineWidth" (num 1.5)
+    call_method (lookup context scopeObject locals "ctx") "stroke" []
+  if truthy (lnot (get (lookup context scopeObject locals "stat") "inside"))
+    return undefined
+  set (lookup context scopeObject locals "ctx") "font" (add (add (add (add (str "bold ") (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "stat") "h") (num 0.3))])) (str "px '")) (get (get (get (lookup context scopeObject locals "Kirigami") "Theme") "defaultFont") "family")) (str "'"))
+  set (lookup context scopeObject locals "ctx") "textAlign" (str "left")
+  set (lookup context scopeObject locals "ctx") "textBaseline" (str "bottom")
+  obj_put locals "x" (num 1.0)
+  obj_put locals "y" (add (lookup context scopeObject locals "hh") (num 1.0))
+  obj_put locals "bg" (get (get (lookup context scopeObject locals "Kirigami") "Theme") "backgroundColor")
+  set (lookup context scopeObject locals "ctx") "lineJoin" (str "round")
+  set (lookup context scopeObject locals "ctx") "lineWidth" (num 3.0)
+  set (lookup context scopeObject locals "ctx") "strokeStyle" (call_method (lookup context scopeObject locals "Qt") "rgba" [(mul (get (lookup context scopeObject locals "bg") "r") (num 0.6)), (mul (get (lookup context scopeObject locals "bg") "g") (num 0.6)), (mul (get (lookup context scopeObject locals "bg") "b") (num 0.6)), (num 0.92)])
+  call_method (lookup context scopeObject locals "ctx") "strokeText" [(get (lookup context scopeObject locals "stat") "value"), (lookup context scopeObject locals "x"), (lookup context scopeObject locals "y")]
+  set (lookup context scopeObject locals "ctx") "fillStyle" (call_method (lookup context scopeObject locals "Qt") "lighter" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "textColor"), (num 1.1)])
+  call_method (lookup context scopeObject locals "ctx") "fillText" [(get (lookup context scopeObject locals "stat") "value"), (lookup context scopeObject locals "x"), (lookup context scopeObject locals "y")]
+  undefined
 
-pub def Text_font_pixelSize2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.get (dataValue.lookup context scopeObject locals "stat") "h") (dataValue.num 0.36))])
+pub def Text_font_pixelSize2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "stat") "h") (num 0.36))])
 
-pub def Text_font_family context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.get (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "Kirigami") "Theme") "defaultFont") "family")
+pub def Text_font_family context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (get (get (get (lookup context scopeObject locals "Kirigami") "Theme") "defaultFont") "family")
 
-pub def Text_font_features context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t31 = dataValue.new_obj
-  dataValue.obj_put _q_t31 "tnum" (dataValue.num 1.0)
-  (dataValue.object _q_t31)
+pub def Text_font_features context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value31 = new_obj
+  obj_put value31 "tnum" (num 1.0)
+  (object value31)
 
 pub def build_KStat buildRequest:ui_core.BuildReq -> i64
   ui.mount "KStat" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "RowLayout"
-    ui.id "stat"
-    ui.property "label" "string" (dataValue.str "")
-    ui.property "color" "color" (dataValue.color 0)
-    ui.property "value" "string" (dataValue.str "")
-    ui.property "history" "var" (dataValue.undefined)
-    ui.property "showGraph" "bool" (dataValue.bool false)
-    ui.property "bar" "bool" (dataValue.bool false)
-    ui.property "fill" "real" (dataValue.num 0.0)
-    ui.property "colorLabel" "bool" (dataValue.bool false)
-    ui.property "graphWidthFactor" "real" (dataValue.num 0.0)
-    ui.property "h" "real" (dataValue.num 0.0)
-    ui.property "overlay" "bool" (dataValue.bool false)
-    ui.property "verticalLabel" "bool" (dataValue.bool false)
-    ui.property "stackedLabel" "bool" (dataValue.bool false)
-    ui.readonly "inside" "bool" (dataValue.bool false)
+  RowLayout
+    @id stat
+    @property label: string = (str "")
+    @property color: color = (color 0)
+    @property value: string = (str "")
+    @property history: var = (undefined)
+    @property showGraph: bool = (bool false)
+    @property bar: bool = (bool false)
+    @property fill: real = (num 0.0)
+    @property colorLabel: bool = (bool false)
+    @property graphWidthFactor: real = (num 0.0)
+    @property h: real = (num 0.0)
+    @property overlay: bool = (bool false)
+    @property verticalLabel: bool = (bool false)
+    @property stackedLabel: bool = (bool false)
+    @readonly inside: bool = (bool false)
     ui.signal "hoverChanged" ["on"]
-    ui.text "color" "#43c96b"
-    ui.live "history" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.flag "showGraph" true
-    ui.flag "bar" false
-    ui.num "fill" 0.0
-    ui.flag "colorLabel" true
-    ui.num "graphWidthFactor" 1.0
-    ui.num "h" 22.0
-    ui.flag "overlay" true
-    ui.flag "verticalLabel" false
-    ui.flag "stackedLabel" false
-    ui.live "inside" fn (s:ui.Scope) -> ui.Value
-      mut _q_t4 = (ui.lookup s "overlay")
-      if dataValue.truthy _q_t4
-        mut _q_t5 = (ui.lookup s "showGraph")
-        if not (dataValue.truthy _q_t5)
-          _q_t5 = (ui.lookup s "bar")
-        _q_t4 = _q_t5
-      _q_t4
-    ui.live "spacing" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (ui.lookup s "h") (dataValue.num 0.06))])
-    ui.action "historyChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "graph") "requestPaint" []))
-    ui.action "valueChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "graph") "requestPaint" []))
-    ui.action "fillChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "graph") "requestPaint" []))
-    ui.Widget "HoverHandler"
-      ui.action "hoveredChanged" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "stat") "hoverChanged" [(ui.lookup s "hovered")]))
-    ui.Widget "StackedLabel"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t6 = (dataValue.get (ui.lookup s "stat") "stackedLabel")
-        if dataValue.truthy _q_t6
-          _q_t6 = (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "stat") "label") "length") (dataValue.num 0.0))
-        _q_t6
-      ui.Attached "Layout"
-        ui.live "alignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "AlignVCenter")
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "stat") "label")
-      ui.live "h" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "stat") "h")
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t8 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "stat") "colorLabel")
-          _q_t8 = (dataValue.get (ui.lookup s "stat") "color")
+    color: "#43c96b"
+    history: arr []
+    showGraph: true
+    bar: false
+    fill: 0.0
+    colorLabel: true
+    graphWidthFactor: 1.0
+    h: 22.0
+    overlay: true
+    verticalLabel: false
+    stackedLabel: false
+    inside:
+      mut value4 = (ui.lookup s "overlay")
+      if truthy value4
+        mut value5 = (ui.lookup s "showGraph")
+        if not (truthy value5)
+          value5 = (ui.lookup s "bar")
+        value4 = value5
+      value4
+    spacing:
+      (call_method (ui.lookup s "Math") "round" [(mul (ui.lookup s "h") (num 0.06))])
+    ui.action "historyChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "graph") "requestPaint" []))
+    ui.action "valueChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "graph") "requestPaint" []))
+    ui.action "fillChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "graph") "requestPaint" []))
+    HoverHandler
+      ui.action "hoveredChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "stat") "hoverChanged" [(ui.lookup s "hovered")]))
+    StackedLabel
+      visible:
+        mut value6 = (get (ui.lookup s "stat") "stackedLabel")
+        if truthy value6
+          value6 = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0))
+        value6
+      @attached Layout
+        alignment: get (ui.lookup s "Qt") "AlignVCenter"
+      text: get (ui.lookup s "stat") "label"
+      h: get (ui.lookup s "stat") "h"
+      color:
+        mut value8 = undefined
+        if truthy (get (ui.lookup s "stat") "colorLabel")
+          value8 = (get (ui.lookup s "stat") "color")
         else
-          _q_t8 = (dataValue.get (dataValue.get (ui.lookup s "Kirigami") "Theme") "textColor")
-        _q_t8
-    ui.Widget "Item"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t9 = (dataValue.get (ui.lookup s "stat") "verticalLabel")
-        if dataValue.truthy _q_t9
-          _q_t9 = (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "stat") "label") "length") (dataValue.num 0.0))
-        _q_t9
-      ui.Attached "Layout"
-        ui.live "alignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "AlignVCenter")
-      ui.live "implicitWidth" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "vlabel") "implicitHeight")
-      ui.live "implicitHeight" fn (s:ui.Scope) -> ui.Value
-        (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.get (ui.lookup s "stat") "h"), (dataValue.get (ui.lookup s "vlabel") "implicitWidth")])
-      ui.Widget "Text"
-        ui.id "vlabel"
-        ui.live "centerIn" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.live "rotation" (fn (s:ui.Scope) -> ui.Value = dataValue.neg (dataValue.num 90.0))
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "stat") "label")
-        ui.live "color" fn (s:ui.Scope) -> ui.Value
-          mut _q_t11 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "stat") "colorLabel")
-            _q_t11 = (dataValue.get (ui.lookup s "stat") "color")
+          value8 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+        value8
+    Item
+      visible:
+        mut value9 = (get (ui.lookup s "stat") "verticalLabel")
+        if truthy value9
+          value9 = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0))
+        value9
+      @attached Layout
+        alignment: get (ui.lookup s "Qt") "AlignVCenter"
+      implicitWidth: get (ui.lookup s "vlabel") "implicitHeight"
+      implicitHeight:
+        (call_method (ui.lookup s "Math") "min" [(get (ui.lookup s "stat") "h"), (get (ui.lookup s "vlabel") "implicitWidth")])
+      Text
+        @id vlabel
+        anchors.centerIn: ui.lookup s "parent"
+        rotation: neg (num 90.0)
+        text: get (ui.lookup s "stat") "label"
+        color:
+          mut value11 = undefined
+          if truthy (get (ui.lookup s "stat") "colorLabel")
+            value11 = (get (ui.lookup s "stat") "color")
           else
-            _q_t11 = (dataValue.get (dataValue.get (ui.lookup s "Kirigami") "Theme") "textColor")
-          _q_t11
+            value11 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+          value11
         ui.bind "pixelSize" vlabel_font_pixelSize "font"
-        ui.value "bold" (dataValue.bool true) "font"
-        ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-    ui.Widget "Text"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t13 = (dataValue.lnot (dataValue.get (ui.lookup s "stat") "verticalLabel"))
-        if dataValue.truthy _q_t13
-          _q_t13 = (dataValue.lnot (dataValue.get (ui.lookup s "stat") "stackedLabel"))
-        mut _q_t12 = _q_t13
-        if dataValue.truthy _q_t12
-          _q_t12 = (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "stat") "label") "length") (dataValue.num 0.0))
-        _q_t12
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "stat") "label")
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t14 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "stat") "colorLabel")
-          _q_t14 = (dataValue.get (ui.lookup s "stat") "color")
+        ui.value "bold" (bool true) "font"
+        renderType: get (ui.lookup s "Text") "NativeRendering"
+    Text
+      visible:
+        mut value13 = (lnot (get (ui.lookup s "stat") "verticalLabel"))
+        if truthy value13
+          value13 = (lnot (get (ui.lookup s "stat") "stackedLabel"))
+        mut value12 = value13
+        if truthy value12
+          value12 = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0))
+        value12
+      text: get (ui.lookup s "stat") "label"
+      color:
+        mut value14 = undefined
+        if truthy (get (ui.lookup s "stat") "colorLabel")
+          value14 = (get (ui.lookup s "stat") "color")
         else
-          _q_t14 = (dataValue.get (dataValue.get (ui.lookup s "Kirigami") "Theme") "textColor")
-        _q_t14
+          value14 = (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
+        value14
       ui.bind "pixelSize" Text_font_pixelSize "font"
-      ui.value "bold" (dataValue.bool true) "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-      ui.Attached "Layout"
-        ui.live "alignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "AlignVCenter")
-    ui.Widget "Rectangle"
-      ui.live "visible" fn (s:ui.Scope) -> ui.Value
-        mut _q_t16 = (dataValue.get (ui.lookup s "stat") "showGraph")
-        if not (dataValue.truthy _q_t16)
-          _q_t16 = (dataValue.get (ui.lookup s "stat") "bar")
-        _q_t16
-      ui.Attached "Layout"
-        ui.live "alignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "AlignVCenter")
-      ui.Attached "Layout"
-        ui.live "preferredWidth" fn (s:ui.Scope) -> ui.Value
-          mut _q_t19 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "stat") "inside")
-            _q_t19 = (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.add (dataValue.get (ui.lookup s "valueInside") "implicitWidth") (dataValue.num 4.0)), (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.mul (dataValue.get (ui.lookup s "stat") "h") (dataValue.num 1.56)) (dataValue.get (ui.lookup s "stat") "graphWidthFactor"))])])
+      ui.value "bold" (bool true) "font"
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+      @attached Layout
+        alignment: get (ui.lookup s "Qt") "AlignVCenter"
+    Rectangle
+      visible:
+        mut value16 = (get (ui.lookup s "stat") "showGraph")
+        if not (truthy value16)
+          value16 = (get (ui.lookup s "stat") "bar")
+        value16
+      @attached Layout
+        alignment: get (ui.lookup s "Qt") "AlignVCenter"
+      @attached Layout
+        preferredWidth:
+          mut value19 = undefined
+          if truthy (get (ui.lookup s "stat") "inside")
+            value19 = (call_method (ui.lookup s "Math") "max" [(add (get (ui.lookup s "valueInside") "implicitWidth") (num 4.0)), (call_method (ui.lookup s "Math") "round" [(mul (mul (get (ui.lookup s "stat") "h") (num 1.56)) (get (ui.lookup s "stat") "graphWidthFactor"))])])
           else
-            mut _q_t20 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "stat") "bar")
-              _q_t20 = (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.get (ui.lookup s "stat") "h") (dataValue.num 0.4))])
+            mut value20 = undefined
+            if truthy (get (ui.lookup s "stat") "bar")
+              value20 = (call_method (ui.lookup s "Math") "round" [(mul (get (ui.lookup s "stat") "h") (num 0.4))])
             else
-              _q_t20 = (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.mul (dataValue.get (ui.lookup s "stat") "h") (dataValue.num 1.56)) (dataValue.get (ui.lookup s "stat") "graphWidthFactor"))])
-            _q_t19 = _q_t20
-          _q_t19
-      ui.Attached "Layout"
-        ui.live "preferredHeight" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.get (ui.lookup s "stat") "h") (dataValue.num 0.8))])
-      ui.text "color" "transparent"
+              value20 = (call_method (ui.lookup s "Math") "round" [(mul (mul (get (ui.lookup s "stat") "h") (num 1.56)) (get (ui.lookup s "stat") "graphWidthFactor"))])
+            value19 = value20
+          value19
+      @attached Layout
+        preferredHeight:
+          (call_method (ui.lookup s "Math") "round" [(mul (get (ui.lookup s "stat") "h") (num 0.8))])
+      color: "transparent"
       ui.bind "color" Rectangle_border_color "border"
-      ui.value "width" (dataValue.num 1.0) "border"
-      ui.num "radius" 1.0
-      ui.Widget "Rectangle"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t22 = (dataValue.get (ui.lookup s "stat") "bar")
-          if dataValue.truthy _q_t22
-            _q_t22 = (dataValue.lnot (dataValue.get (ui.lookup s "stat") "inside"))
-          _q_t22
-        ui.live "left" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "left") "anchors"
-        ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-        ui.live "bottom" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "bottom") "anchors"
-        ui.value "margins" (dataValue.num 1.0) "anchors"
-        ui.explicit "height"
-        ui.live "height" fn (s:ui.Scope) -> ui.Value
-          (dataValue.mul (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.num 1.0), (dataValue.get (ui.lookup s "stat") "fill")])]) (dataValue.sub (dataValue.get (ui.lookup s "parent") "height") (dataValue.num 2.0)))
-        ui.live "color" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.get (dataValue.get (ui.lookup s "stat") "color") "r"), (dataValue.get (dataValue.get (ui.lookup s "stat") "color") "g"), (dataValue.get (dataValue.get (ui.lookup s "stat") "color") "b"), (dataValue.num 0.7)])
-      ui.Widget "Text"
-        ui.id "valueInside"
-        ui.flag "visible" false
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "stat") "value")
+      ui.value "width" (num 1.0) "border"
+      radius: 1.0
+      Rectangle
+        visible:
+          mut value22 = (get (ui.lookup s "stat") "bar")
+          if truthy value22
+            value22 = (lnot (get (ui.lookup s "stat") "inside"))
+          value22
+        anchors.left: get (ui.lookup s "parent") "left"
+        anchors.right: get (ui.lookup s "parent") "right"
+        anchors.bottom: get (ui.lookup s "parent") "bottom"
+        ui.value "margins" (num 1.0) "anchors"
+        height:
+          (mul (call_method (ui.lookup s "Math") "max" [(num 0.0), (call_method (ui.lookup s "Math") "min" [(num 1.0), (get (ui.lookup s "stat") "fill")])]) (sub (get (ui.lookup s "parent") "height") (num 2.0)))
+        color:
+          (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "stat") "color") "r"), (get (get (ui.lookup s "stat") "color") "g"), (get (get (ui.lookup s "stat") "color") "b"), (num 0.7)])
+      Text
+        @id valueInside
+        visible: false
+        text: get (ui.lookup s "stat") "value"
         ui.bind "pixelSize" valueInside_font_pixelSize "font"
-        ui.value "bold" (dataValue.bool true) "font"
+        ui.value "bold" (bool true) "font"
         ui.bind "family" valueInside_font_family "font"
         ui.bind "features" valueInside_font_features "font"
-      ui.Widget "Canvas"
-        ui.id "graph"
+      Canvas
+        @id graph
         ui.method "shape" shape
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          mut _q_t24 = (dataValue.lnot (dataValue.get (ui.lookup s "stat") "bar"))
-          if not (dataValue.truthy _q_t24)
-            _q_t24 = (dataValue.get (ui.lookup s "stat") "inside")
-          _q_t24
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.value "margins" (dataValue.num 1.0) "anchors"
-        ui.live "renderStrategy" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Canvas") "Threaded")
+        visible:
+          mut value24 = (lnot (get (ui.lookup s "stat") "bar"))
+          if not (truthy value24)
+            value24 = (get (ui.lookup s "stat") "inside")
+          value24
+        anchors.fill: ui.lookup s "parent"
+        ui.value "margins" (num 1.0) "anchors"
+        renderStrategy: get (ui.lookup s "Canvas") "Threaded"
         ui.on "paint" graph_paint
-    ui.Widget "Text"
-      ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.lnot (dataValue.get (ui.lookup s "stat") "inside"))
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "stat") "value")
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "Kirigami") "Theme") "textColor")
+    Text
+      visible: lnot (get (ui.lookup s "stat") "inside")
+      text: get (ui.lookup s "stat") "value"
+      color: get (get (ui.lookup s "Kirigami") "Theme") "textColor"
       ui.bind "pixelSize" Text_font_pixelSize2 "font"
       ui.bind "family" Text_font_family "font"
       ui.bind "features" Text_font_features "font"
-      ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
-      ui.Attached "Layout"
-        ui.live "alignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "AlignVCenter")
+      renderType: get (ui.lookup s "Text") "NativeRendering"
+      @attached Layout
+        alignment: get (ui.lookup s "Qt") "AlignVCenter"
 
 pub def register -> ()
   ui_items.init

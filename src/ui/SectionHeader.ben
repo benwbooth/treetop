@@ -1,99 +1,100 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import str, bool, add, get, num, undefined, truthy, call_method
+from ui_values import gt
 
 
 pub def build_SectionHeader buildRequest:ui_core.BuildReq -> i64
   ui.mount "SectionHeader" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "h"
-    ui.property "title" "string" (dataValue.str "")
-    ui.property "summary" "string" (dataValue.str "")
-    ui.property "open" "bool" (dataValue.bool false)
-    ui.property "actionText" "string" (dataValue.str "")
-    ui.property "actionTip" "string" (dataValue.str "")
+  Item
+    @id h
+    @property title: string = (str "")
+    @property summary: string = (str "")
+    @property open: bool = (bool false)
+    @property actionText: string = (str "")
+    @property actionTip: string = (str "")
     ui.signal "toggled" []
     ui.signal "action" []
-    ui.flag "open" true
-    ui.text "actionText" ""
-    ui.text "actionTip" ""
-    ui.live "implicitHeight" fn (s:ui.Scope) -> ui.Value
-      (dataValue.add (dataValue.get (ui.lookup s "row") "implicitHeight") (dataValue.num 2.0))
-    ui.Widget "TipGate"
-      ui.id "tipGate"
-    ui.Widget "Rectangle"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.num "radius" 3.0
-      ui.live "color" fn (s:ui.Scope) -> ui.Value
-        mut _q_t0 = dataValue.undefined
-        if dataValue.truthy (dataValue.get (ui.lookup s "hover") "hovered")
-          _q_t0 = (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.get (dataValue.get (ui.lookup s "win") "textColor") "r"), (dataValue.get (dataValue.get (ui.lookup s "win") "textColor") "g"), (dataValue.get (dataValue.get (ui.lookup s "win") "textColor") "b"), (dataValue.num 0.07)])
+    open: true
+    actionText: ""
+    actionTip: ""
+    implicitHeight:
+      (add (get (ui.lookup s "row") "implicitHeight") (num 2.0))
+    TipGate
+      @id tipGate
+    Rectangle
+      anchors.fill: ui.lookup s "parent"
+      radius: 3.0
+      color:
+        mut value0 = undefined
+        if truthy (get (ui.lookup s "hover") "hovered")
+          value0 = (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "win") "textColor") "r"), (get (get (ui.lookup s "win") "textColor") "g"), (get (get (ui.lookup s "win") "textColor") "b"), (num 0.07)])
         else
-          _q_t0 = (dataValue.str "transparent")
-        _q_t0
-    ui.Widget "HoverHandler"
-      ui.id "hover"
-      ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-    ui.Widget "TapHandler"
-      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "h") "toggled" []))
-    ui.Widget "RowLayout"
-      ui.id "row"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.num "spacing" 6.0
-      ui.Widget "Text"
-        ui.live "text" fn (s:ui.Scope) -> ui.Value
-          mut _q_t1 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "h") "open")
-            _q_t1 = (dataValue.str "▾ ")
+          value0 = (str "transparent")
+        value0
+    HoverHandler
+      @id hover
+      cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
+    TapHandler
+      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "h") "toggled" []))
+    RowLayout
+      @id row
+      anchors.fill: ui.lookup s "parent"
+      spacing: 6.0
+      Text
+        text:
+          mut value1 = undefined
+          if truthy (get (ui.lookup s "h") "open")
+            value1 = (str "▾ ")
           else
-            _q_t1 = (dataValue.str "▸ ")
-          (dataValue.add _q_t1 (dataValue.get (ui.lookup s "h") "title"))
-        ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "win") "mono") "family") "font"
-        ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "win") "mono") "pointSize") "font"
-        ui.value "bold" (dataValue.bool true) "font"
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "cCyan")
-      ui.Widget "Text"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "h") "summary")
-        ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "mono")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "win") "dimColor")
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideRight")
-      ui.Widget "Text"
-        ui.live "visible" fn (s:ui.Scope) -> ui.Value
-          (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "h") "actionText") "length") (dataValue.num 0.0))
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "h") "actionText")
-        ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "win") "mono") "family") "font"
-        ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "win") "mono") "pointSize") "font"
-        ui.live "underline" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "actHover") "hovered") "font"
-        ui.live "color" fn (s:ui.Scope) -> ui.Value
-          mut _q_t3 = dataValue.undefined
-          if dataValue.truthy (dataValue.get (ui.lookup s "actHover") "hovered")
-            _q_t3 = (dataValue.get (ui.lookup s "win") "cMagenta")
+            value1 = (str "▸ ")
+          (add value1 (get (ui.lookup s "h") "title"))
+        font.family: get (get (ui.lookup s "win") "mono") "family"
+        font.pointSize: get (get (ui.lookup s "win") "mono") "pointSize"
+        ui.value "bold" (bool true) "font"
+        color: get (ui.lookup s "win") "cCyan"
+      Text
+        @attached Layout
+          fillWidth: true
+        text: get (ui.lookup s "h") "summary"
+        font: get (ui.lookup s "win") "mono"
+        color: get (ui.lookup s "win") "dimColor"
+        elide: get (ui.lookup s "Text") "ElideRight"
+      Text
+        visible:
+          (gt (get (get (ui.lookup s "h") "actionText") "length") (num 0.0))
+        text: get (ui.lookup s "h") "actionText"
+        font.family: get (get (ui.lookup s "win") "mono") "family"
+        font.pointSize: get (get (ui.lookup s "win") "mono") "pointSize"
+        font.underline: get (ui.lookup s "actHover") "hovered"
+        color:
+          mut value3 = undefined
+          if truthy (get (ui.lookup s "actHover") "hovered")
+            value3 = (get (ui.lookup s "win") "cMagenta")
           else
-            _q_t3 = (dataValue.get (ui.lookup s "win") "dimColor")
-          _q_t3
-        ui.Attached "ToolTip"
-          ui.live "visible" fn (s:ui.Scope) -> ui.Value
-            mut _q_t6 = (dataValue.get (ui.lookup s "actHover") "hovered")
-            if dataValue.truthy _q_t6
-              _q_t6 = (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "h") "actionTip") "length") (dataValue.num 0.0))
-            mut _q_t5 = _q_t6
-            if dataValue.truthy _q_t5
-              _q_t5 = (dataValue.get (ui.lookup s "tipGate") "armed")
-            _q_t5
-        ui.Attached "ToolTip"
-          ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "h") "actionTip")
-        ui.Attached "ToolTip"
-          ui.num "delay" 400.0
-        ui.Widget "HoverHandler"
-          ui.id "actHover"
-          ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-        ui.Widget "TapHandler"
-          ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "h") "action" []))
+            value3 = (get (ui.lookup s "win") "dimColor")
+          value3
+        @attached ToolTip
+          visible:
+            mut value6 = (get (ui.lookup s "actHover") "hovered")
+            if truthy value6
+              value6 = (gt (get (get (ui.lookup s "h") "actionTip") "length") (num 0.0))
+            mut value5 = value6
+            if truthy value5
+              value5 = (get (ui.lookup s "tipGate") "armed")
+            value5
+        @attached ToolTip
+          text: get (ui.lookup s "h") "actionTip"
+        @attached ToolTip
+          delay: 400.0
+        HoverHandler
+          @id actHover
+          cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
+        TapHandler
+          ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "h") "action" []))
 
 pub def register -> ()
   ui_items.init

@@ -1,57 +1,54 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, assign, bool, undefined, truthy, get, lookup
+from ui_values import nullValue, lnot, set
 
 
-pub def disarm context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.assign context scopeObject locals "armed" (dataValue.bool false))
-  dataValue.undefined
+pub def disarm context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  assign context scopeObject locals "armed" (bool false)
+  undefined
 
-pub def Connections_value_target context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t0 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "gate") "parent")
-    _q_t0 = (dataValue.get (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "gate") "parent") "Window") "window")
-  else
-    _q_t0 = dataValue.nullValue
-  _q_t0
+pub def Connections_value_target context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value0 = if truthy (get (lookup context scopeObject locals "gate") "parent") then (get (get (get (lookup context scopeObject locals "gate") "parent") "Window") "window") else nullValue
+  value0
 
-pub def gate_pointChanged context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  _ = (dataValue.assign context scopeObject locals "armed" (dataValue.bool true))
-  dataValue.undefined
+pub def gate_pointChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  assign context scopeObject locals "armed" (bool true)
+  undefined
 
-pub def gate_hoveredChanged context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "hovered"))
-    _ = (dataValue.assign context scopeObject locals "armed" (dataValue.bool false))
-  dataValue.undefined
+pub def gate_hoveredChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  if truthy (lnot (lookup context scopeObject locals "hovered"))
+    assign context scopeObject locals "armed" (bool false)
+  undefined
 
 pub def build_TipGate buildRequest:ui_core.BuildReq -> i64
   ui.mount "TipGate" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "HoverHandler"
-    ui.id "gate"
-    ui.property "armed" "bool" (dataValue.bool false)
-    ui.readonly "watch" "var" (dataValue.undefined)
+  HoverHandler
+    @id gate
+    @property armed: bool = (bool false)
+    @readonly watch: var = (undefined)
     ui.method "disarm" disarm
-    ui.flag "armed" false
+    armed: false
     ui.reference "watch" 1
     ui.on "pointChanged" gate_pointChanged
     ui.on "hoveredChanged" gate_hoveredChanged
-    ui.Widget "Connections"
+    Connections
       ui.bind "target" Connections_value_target
-      ui.connection "activeChanged" fn (context:i64, scopeObject:i64, arguments:Array[dataValue.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "gate") "armed" (dataValue.bool false))
-        dataValue.undefined
-      ui.connection "visibleChanged" fn (context:i64, scopeObject:i64, arguments:Array[dataValue.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        _ = (dataValue.set (dataValue.lookup context scopeObject locals "gate") "armed" (dataValue.bool false))
-        dataValue.undefined
+      ui.connection "activeChanged" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
+        locals = rootScope
+        set (lookup context scopeObject locals "gate") "armed" (bool false)
+        undefined
+      ui.connection "visibleChanged" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
+        locals = rootScope
+        set (lookup context scopeObject locals "gate") "armed" (bool false)
+        undefined
 
 pub def register -> ()
   ui_items.init

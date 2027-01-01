@@ -1,94 +1,91 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import undefined, get_idx, get, truthy, new_obj, obj_put, num, str
+from ui_values import object, mul, call_method, div, color, arr, add, sub
+from ui_values import gt
 
 
 pub def buildRectangle_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.readonly "seg" "var" (dataValue.undefined)
-    ui.live "seg" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = (dataValue.get_idx (dataValue.get (ui.lookup s "meter") "segments") (ui.lookup s "index"))
-      if not (dataValue.truthy _q_t0)
-        _q_t1 = dataValue.new_obj
-        dataValue.obj_put _q_t1 "value" (dataValue.num 0.0)
-        dataValue.obj_put _q_t1 "color" (dataValue.str "transparent")
-        _q_t0 = (dataValue.object _q_t1)
-      _q_t0
-    ui.explicit "height"
-    ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "track") "height")
-    ui.explicit "width"
-    ui.live "width" fn (s:ui.Scope) -> ui.Value
-      mut _q_t2 = (dataValue.get (ui.lookup s "seg") "value")
-      if not (dataValue.truthy _q_t2)
-        _q_t2 = (dataValue.num 0.0)
-      (dataValue.mul (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.num 1.0), (dataValue.div _q_t2 (dataValue.get (ui.lookup s "meter") "maximum"))])]) (dataValue.get (ui.lookup s "track") "width"))
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "seg") "color")
+  Rectangle
+    @readonly seg: var = (undefined)
+    seg:
+      mut value0 = (get_idx (get (ui.lookup s "meter") "segments") (ui.lookup s "index"))
+      if not (truthy value0)
+        value1 = new_obj
+        obj_put value1 "value" (num 0.0)
+        obj_put value1 "color" (str "transparent")
+        value0 = (object value1)
+      value0
+    height: get (ui.lookup s "track") "height"
+    width:
+      value2 = orDefault (get (ui.lookup s "seg") "value") (num 0.0)
+      (mul (call_method (ui.lookup s "Math") "max" [(num 0.0), (call_method (ui.lookup s "Math") "min" [(num 1.0), (div value2 (get (ui.lookup s "meter") "maximum"))])]) (get (ui.lookup s "track") "width"))
+    color: get (ui.lookup s "seg") "color"
 
 pub def build_Meter buildRequest:ui_core.BuildReq -> i64
   ui.mount "Meter" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "meter"
-    ui.property "label" "string" (dataValue.str "")
-    ui.property "segments" "var" (dataValue.undefined)
-    ui.property "maximum" "real" (dataValue.num 0.0)
-    ui.property "text" "string" (dataValue.str "")
-    ui.property "font" "var" (dataValue.undefined)
-    ui.property "textColor" "color" (dataValue.color 0)
-    ui.property "trackColor" "color" (dataValue.color 0)
-    ui.property "labelWidth" "real" (dataValue.num 0.0)
-    ui.live "segments" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.num "maximum" 100.0
-    ui.live "labelWidth" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "fm") "advanceWidth" [(dataValue.str "CPU00 ")])
-    ui.live "implicitHeight" (fn (s:ui.Scope) -> ui.Value = dataValue.add (dataValue.get (ui.lookup s "fm") "height") (dataValue.num 2.0))
-    ui.Widget "FontMetrics"
-      ui.id "fm"
-      ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "meter") "font")
-    ui.Widget "Text"
-      ui.id "lbl"
-      ui.explicit "width"
-      ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "meter") "labelWidth")
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "meter") "label")
-      ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "meter") "font")
-      ui.text "color" "#4fb3d9"
-      ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideMiddle")
-    ui.Widget "Rectangle"
-      ui.id "track"
-      ui.live "left" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "lbl") "right") "anchors"
-      ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-      ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-      ui.explicit "height"
-      ui.live "height" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (dataValue.get (ui.lookup s "fm") "height") (dataValue.num 2.0))
-      ui.num "radius" 2.0
-      ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "meter") "trackColor")
-      ui.flag "clip" true
-      ui.Widget "Row"
-        ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-        ui.Widget "Repeater"
-          ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "meter") "segments") "length")
+  Item
+    @id meter
+    @property label: string = (str "")
+    @property segments: var = (undefined)
+    @property maximum: real = (num 0.0)
+    @property text: string = (str "")
+    @property font: var = (undefined)
+    @property textColor: color = (color 0)
+    @property trackColor: color = (color 0)
+    @property labelWidth: real = (num 0.0)
+    segments: arr []
+    maximum: 100.0
+    labelWidth:
+      (call_method (ui.lookup s "fm") "advanceWidth" [(str "CPU00 ")])
+    implicitHeight: add (get (ui.lookup s "fm") "height") (num 2.0)
+    FontMetrics
+      @id fm
+      font: get (ui.lookup s "meter") "font"
+    Text
+      @id lbl
+      width: get (ui.lookup s "meter") "labelWidth"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      text: get (ui.lookup s "meter") "label"
+      font: get (ui.lookup s "meter") "font"
+      color: "#4fb3d9"
+      elide: get (ui.lookup s "Text") "ElideMiddle"
+    Rectangle
+      @id track
+      anchors.left: get (ui.lookup s "lbl") "right"
+      anchors.right: get (ui.lookup s "parent") "right"
+      anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+      height: sub (get (ui.lookup s "fm") "height") (num 2.0)
+      radius: 2.0
+      color: get (ui.lookup s "meter") "trackColor"
+      clip: true
+      Row
+        anchors.fill: ui.lookup s "parent"
+        Repeater
+          model: get (get (ui.lookup s "meter") "segments") "length"
           ui.delegate "delegate" "Rectangle" buildRectangle_delegate
-      ui.Widget "Text"
-        ui.live "right" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "right") "anchors"
-        ui.value "rightMargin" (dataValue.num 4.0) "anchors"
-        ui.live "verticalCenter" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "parent") "verticalCenter") "anchors"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "meter") "text")
-        ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "meter") "font")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "meter") "textColor")
-        ui.live "style" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Outline")
-        ui.live "styleColor" fn (s:ui.Scope) -> ui.Value
-          mut _q_t3 = dataValue.undefined
-          if dataValue.truthy (dataValue.gt (dataValue.get (dataValue.get (ui.lookup s "meter") "textColor") "hslLightness") (dataValue.num 0.5))
-            _q_t3 = (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.num 0.0), (dataValue.num 0.0), (dataValue.num 0.0), (dataValue.num 0.7)])
+      Text
+        anchors.right: get (ui.lookup s "parent") "right"
+        ui.value "rightMargin" (num 4.0) "anchors"
+        anchors.verticalCenter: get (ui.lookup s "parent") "verticalCenter"
+        text: get (ui.lookup s "meter") "text"
+        font: get (ui.lookup s "meter") "font"
+        color: get (ui.lookup s "meter") "textColor"
+        style: get (ui.lookup s "Text") "Outline"
+        styleColor:
+          mut value3 = undefined
+          if truthy (gt (get (get (ui.lookup s "meter") "textColor") "hslLightness") (num 0.5))
+            value3 = (call_method (ui.lookup s "Qt") "rgba" [(num 0.0), (num 0.0), (num 0.0), (num 0.7)])
           else
-            _q_t3 = (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.num 1.0), (dataValue.num 1.0), (dataValue.num 1.0), (dataValue.num 0.7)])
-          _q_t3
+            value3 = (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.7)])
+          value3
 
 pub def register -> ()
   ui_items.init

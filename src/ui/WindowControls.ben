@@ -1,20 +1,20 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import color
 
 
 pub def build_WindowControls buildRequest:ui_core.BuildReq -> i64
   ui.mount "WindowControls" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "ChromeButtons"
-    ui.required "textColor" "color" (dataValue.color 0)
-    ui.required "chromeColor" "color" (dataValue.color 0)
-    ui.property "hoverColor" "color" (dataValue.color 0)
-    ui.property "dividerColor" "color" (dataValue.color 0)
-    ui.live "fg" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "textColor")
-    ui.live "bg" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "chromeColor")
+  ChromeButtons
+    @required textColor: color = (color 0)
+    @required chromeColor: color = (color 0)
+    @property hoverColor: color = (color 0)
+    @property dividerColor: color = (color 0)
+    fg: ui.lookup s "textColor"
+    bg: ui.lookup s "chromeColor"
 
 pub def register -> ()
   ui_items.init

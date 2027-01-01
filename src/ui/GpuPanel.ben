@@ -1,629 +1,563 @@
+from ui_values import orDefault
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, obj_put, arg, seq, lookup, nullValue, truthy
+from ui_values import undefined, str, num, add, call_method, invoke, get, get_idx
+from ui_values import mul, new_obj, arr, object, sne, ge, fun, Call
+from ui_values import gt, color, lnot, bool
 
 
-pub def v context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "x" (dataValue.arg arguments 0)
-  dataValue.obj_put locals "unit" (dataValue.arg arguments 1)
-  dataValue.obj_put locals "digits" (dataValue.arg arguments 2)
-  mut _q_t0 = (dataValue.seq (dataValue.lookup context scopeObject locals "x") dataValue.nullValue)
-  if not (dataValue.truthy _q_t0)
-    _q_t0 = (dataValue.seq (dataValue.lookup context scopeObject locals "x") dataValue.undefined)
-  mut _q_t1 = dataValue.undefined
-  if dataValue.truthy _q_t0
-    _q_t1 = (dataValue.str "—")
+pub def v context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "x" (arg arguments 0)
+  obj_put locals "unit" (arg arguments 1)
+  obj_put locals "digits" (arg arguments 2)
+  mut value0 = (seq (lookup context scopeObject locals "x") nullValue)
+  if not (truthy value0)
+    value0 = (seq (lookup context scopeObject locals "x") undefined)
+  mut value1 = undefined
+  if truthy value0
+    value1 = (str "—")
   else
-    mut _q_t2 = (dataValue.lookup context scopeObject locals "digits")
-    if not (dataValue.truthy _q_t2)
-      _q_t2 = (dataValue.num 0.0)
-    _q_t1 = (dataValue.add (dataValue.call_method (dataValue.invoke context scopeObject locals "Number" [(dataValue.lookup context scopeObject locals "x")]) "toFixed" [_q_t2]) (dataValue.lookup context scopeObject locals "unit"))
-  return _q_t1
-  dataValue.undefined
+    value2 = orDefault (lookup context scopeObject locals "digits") (num 0.0)
+    value1 = (add (call_method (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "x")]) "toFixed" [value2]) (lookup context scopeObject locals "unit"))
+  return value1
+  undefined
 
-pub def Meter_value_val context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t3 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "engines")
-    _q_t3 = (dataValue.get_idx (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "engines") (dataValue.lookup context scopeObject locals "index"))
-  else
-    _q_t3 = (dataValue.num 0.0)
-  _q_t3
+pub def Meter_value_val context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value3 = if truthy (get (get (lookup context scopeObject locals "panel") "gpu") "engines") then (get_idx (get (get (lookup context scopeObject locals "panel") "gpu") "engines") (lookup context scopeObject locals "index")) else (num 0.0)
+  value3
 
-pub def Meter_value_label context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "panel") "engineNames") (dataValue.lookup context scopeObject locals "index"))
+pub def Meter_value_label context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (get_idx (get (lookup context scopeObject locals "panel") "engineNames") (lookup context scopeObject locals "index"))
 
-pub def Meter_value_labelWidth context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.mul (dataValue.num 8.0) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "font") "pointSize"))
+pub def Meter_value_labelWidth context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (mul (num 8.0) (get (get (lookup context scopeObject locals "panel") "font") "pointSize"))
 
-pub def Meter_value_segments context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t5 = dataValue.new_obj
-  dataValue.obj_put _q_t5 "value" (dataValue.lookup context scopeObject locals "val")
-  dataValue.obj_put _q_t5 "color" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "lighter" [(dataValue.get (dataValue.lookup context scopeObject locals "panel") "accent"), (dataValue.add (dataValue.num 1.0) (dataValue.mul (dataValue.lookup context scopeObject locals "index") (dataValue.num 0.12)))])
-  (dataValue.arr [(dataValue.object _q_t5)])
+pub def Meter_value_segments context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value5 = new_obj
+  obj_put value5 "value" (lookup context scopeObject locals "val")
+  obj_put value5 "color" (call_method (lookup context scopeObject locals "Qt") "lighter" [(get (lookup context scopeObject locals "panel") "accent"), (add (num 1.0) (mul (lookup context scopeObject locals "index") (num 0.12)))])
+  (arr [(object value5)])
 
-pub def Meter_value_text context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "val") "toFixed" [(dataValue.num 0.0)]) (dataValue.str "%"))
+pub def Meter_value_text context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (call_method (lookup context scopeObject locals "val") "toFixed" [(num 0.0)]) (str "%"))
 
-pub def Meter_value_text2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.get_idx (dataValue.get (dataValue.lookup context scopeObject locals "panel") "engineTips") (dataValue.lookup context scopeObject locals "index")) (dataValue.str " Summed from the processes using this GPU (your own processes unless treetop runs as root)."))
+pub def Meter_value_text2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (get_idx (get (lookup context scopeObject locals "panel") "engineTips") (lookup context scopeObject locals "index")) (str " Summed from the processes using this GPU (your own processes unless treetop runs as root)."))
 
-pub def Meter_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t8 = (dataValue.get (dataValue.lookup context scopeObject locals "eh") "hovered")
-  if dataValue.truthy _q_t8
-    _q_t8 = (dataValue.get (dataValue.lookup context scopeObject locals "tipGate") "armed")
-  _q_t8
+pub def Meter_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value8 = (get (lookup context scopeObject locals "eh") "hovered")
+  if truthy value8
+    value8 = (get (lookup context scopeObject locals "tipGate") "armed")
+  value8
 
 pub def buildMeter_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Meter"
-    ui.readonly "val" "real" (dataValue.num 0.0)
+  Meter
+    @readonly val: real = (num 0.0)
     ui.bind "val" Meter_value_val
-    ui.Attached "Layout"
-      ui.flag "fillWidth" true
-    ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-    ui.live "textColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "textColor")
-    ui.live "trackColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "trackColor")
+    @attached Layout
+      fillWidth: true
+    font: get (ui.lookup s "panel") "font"
+    textColor: get (ui.lookup s "panel") "textColor"
+    trackColor: get (ui.lookup s "panel") "trackColor"
     ui.bind "label" Meter_value_label
     ui.bind "labelWidth" Meter_value_labelWidth
     ui.bind "segments" Meter_value_segments
     ui.bind "text" Meter_value_text
-    ui.Attached "ToolTip"
+    @attached ToolTip
       ui.bind "text" Meter_value_text2
-    ui.Attached "ToolTip"
+    @attached ToolTip
       ui.bind "visible" Meter_value_visible
-    ui.Attached "ToolTip"
-      ui.num "delay" 600.0
-    ui.Widget "HoverHandler"
-      ui.id "eh"
+    @attached ToolTip
+      delay: 600.0
+    HoverHandler
+      @id eh
 
-pub def Meter_value_labelWidth2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.mul (dataValue.num 8.0) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "font") "pointSize"))
+pub def Meter_value_labelWidth2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (mul (num 8.0) (get (get (lookup context scopeObject locals "panel") "font") "pointSize"))
 
-pub def Meter_value_segments2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t11 = dataValue.new_obj
-  mut _q_t12 = (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "pct")
-  if not (dataValue.truthy _q_t12)
-    _q_t12 = (dataValue.num 0.0)
-  dataValue.obj_put _q_t11 "value" _q_t12
-  dataValue.obj_put _q_t11 "color" (dataValue.str "#e8a050")
-  (dataValue.arr [(dataValue.object _q_t11)])
+pub def Meter_value_segments2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value11 = new_obj
+  value12 = orDefault (get (lookup context scopeObject locals "modelData") "pct") (num 0.0)
+  obj_put value11 "value" value12
+  obj_put value11 "color" (str "#e8a050")
+  (arr [(object value11)])
 
-pub def Meter_value_text3 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t13 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "idle")
-    mut _q_t14 = dataValue.undefined
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "guess")
-      _q_t14 = (dataValue.str "idle? ")
-    else
-      _q_t14 = (dataValue.str "idle ")
-    _q_t13 = _q_t14
+pub def Meter_value_text3 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value13 = undefined
+  if truthy (get (lookup context scopeObject locals "modelData") "idle")
+    value14 = if truthy (get (lookup context scopeObject locals "modelData") "guess") then (str "idle? ") else (str "idle ")
+    value13 = value14
   else
-    _q_t13 = (dataValue.str "")
-  mut _q_t15 = (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "pct")
-  if not (dataValue.truthy _q_t15)
-    _q_t15 = (dataValue.num 0.0)
-  (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "ROCm · ") (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "user")) (dataValue.str " · ")) (dataValue.call_method (dataValue.lookup context scopeObject locals "Fmt") "bytes" [(dataValue.get (dataValue.lookup context scopeObject locals "modelData") "vram")])) (dataValue.str " · ")) _q_t13) (dataValue.call_method _q_t15 "toFixed" [(dataValue.num 0.0)])) (dataValue.str "%"))
+    value13 = (str "")
+  value15 = orDefault (get (lookup context scopeObject locals "modelData") "pct") (num 0.0)
+  (add (add (add (add (add (add (add (str "ROCm · ") (get (lookup context scopeObject locals "modelData") "user")) (str " · ")) (call_method (lookup context scopeObject locals "Fmt") "bytes" [(get (lookup context scopeObject locals "modelData") "vram")])) (str " · ")) value13) (call_method value15 "toFixed" [(num 0.0)])) (str "%"))
 
-pub def Meter_value_text4 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t17 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "idle")
-    mut _q_t18 = dataValue.undefined
-    if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "guess")
-      _q_t18 = (dataValue.str " treetop hasn't seen which program ran work last, so this goes to the newest program holding queues — a guess until it sees one at work.")
-    else
-      _q_t18 = (dataValue.str "")
-    _q_t17 = (dataValue.add (dataValue.add (dataValue.str "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: ") (dataValue.str "ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU.")) _q_t18)
+pub def Meter_value_text4 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value17 = undefined
+  if truthy (get (lookup context scopeObject locals "modelData") "idle")
+    value18 = if truthy (get (lookup context scopeObject locals "modelData") "guess") then (str " treetop hasn't seen which program ran work last, so this goes to the newest program holding queues — a guess until it sees one at work.") else (str "")
+    value17 = (add (add (str "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: ") (str "ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU.")) value18)
   else
-    _q_t17 = (dataValue.str "")
-  (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "name") (dataValue.str " (PID ")) (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "pid")) (dataValue.str ", ")) (dataValue.get (dataValue.lookup context scopeObject locals "modelData") "user")) (dataValue.str ") holds ROCm compute queues on this GPU. ")) (dataValue.str "The kernel doesn't time ROCm work per program, so its share is an estimate: the GPU's busy time that timed work ")) (dataValue.str "doesn't explain, split by how often each program's waves were on the GPU.")) _q_t17)
+    value17 = (str "")
+  (add (add (add (add (add (add (add (add (get (lookup context scopeObject locals "modelData") "name") (str " (PID ")) (get (lookup context scopeObject locals "modelData") "pid")) (str ", ")) (get (lookup context scopeObject locals "modelData") "user")) (str ") holds ROCm compute queues on this GPU. ")) (str "The kernel doesn't time ROCm work per program, so its share is an estimate: the GPU's busy time that timed work ")) (str "doesn't explain, split by how often each program's waves were on the GPU.")) value17)
 
-pub def Meter_value_visible2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t20 = (dataValue.get (dataValue.lookup context scopeObject locals "rh") "hovered")
-  if dataValue.truthy _q_t20
-    _q_t20 = (dataValue.get (dataValue.lookup context scopeObject locals "tipGate") "armed")
-  _q_t20
+pub def Meter_value_visible2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value20 = (get (lookup context scopeObject locals "rh") "hovered")
+  if truthy value20
+    value20 = (get (lookup context scopeObject locals "tipGate") "armed")
+  value20
 
 pub def buildMeter_delegate2 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Meter"
-    ui.Attached "Layout"
-      ui.flag "fillWidth" true
-    ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-    ui.live "textColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "textColor")
-    ui.live "trackColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "trackColor")
-    ui.live "label" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "modelData") "name")
+  Meter
+    @attached Layout
+      fillWidth: true
+    font: get (ui.lookup s "panel") "font"
+    textColor: get (ui.lookup s "panel") "textColor"
+    trackColor: get (ui.lookup s "panel") "trackColor"
+    label: get (ui.lookup s "modelData") "name"
     ui.bind "labelWidth" Meter_value_labelWidth2
     ui.bind "segments" Meter_value_segments2
     ui.bind "text" Meter_value_text3
-    ui.Attached "ToolTip"
+    @attached ToolTip
       ui.bind "text" Meter_value_text4
-    ui.Attached "ToolTip"
+    @attached ToolTip
       ui.bind "visible" Meter_value_visible2
-    ui.Attached "ToolTip"
-      ui.num "delay" 600.0
-    ui.Widget "HoverHandler"
-      ui.id "rh"
+    @attached ToolTip
+      delay: 600.0
+    HoverHandler
+      @id rh
 
-pub def Text_value_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t22 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "index") (dataValue.num 0.0))
-    _q_t22 = (dataValue.get (dataValue.lookup context scopeObject locals "panel") "dimColor")
-  else
-    _q_t22 = (dataValue.get (dataValue.lookup context scopeObject locals "panel") "textColor")
-  _q_t22
+pub def Text_value_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value22 = if truthy (seq (lookup context scopeObject locals "index") (num 0.0)) then (get (lookup context scopeObject locals "panel") "dimColor") else (get (lookup context scopeObject locals "panel") "textColor")
+  value22
 
-pub def Text_value_alignment context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t24 = dataValue.undefined
-  if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "index") (dataValue.num 0.0))
-    _q_t24 = (dataValue.get (dataValue.lookup context scopeObject locals "Qt") "AlignLeft")
-  else
-    _q_t24 = (dataValue.get (dataValue.lookup context scopeObject locals "Qt") "AlignRight")
-  _q_t24
+pub def Text_value_alignment context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value24 = if truthy (seq (lookup context scopeObject locals "index") (num 0.0)) then (get (lookup context scopeObject locals "Qt") "AlignLeft") else (get (lookup context scopeObject locals "Qt") "AlignRight")
+  value24
 
 pub def buildText_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view3
 
 def view3 -> ui.Entry
-  ui.Widget "Text"
-    ui.required "index" "int" (dataValue.num 0.0)
-    ui.readonly "pair" "var" (dataValue.undefined)
-    ui.live "pair" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "modelData")
-    ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get_idx (ui.lookup s "pair") (ui.lookup s "index"))
-    ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
+  Text
+    @required index: int = (num 0.0)
+    @readonly pair: var = (undefined)
+    pair: ui.lookup s "modelData"
+    text: get_idx (ui.lookup s "pair") (ui.lookup s "index")
+    font: get (ui.lookup s "panel") "font"
     ui.bind "color" Text_value_color
-    ui.Attached "Layout"
+    @attached Layout
       ui.bind "alignment" Text_value_alignment
 
 pub def buildRepeater_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view4
 
 def view4 -> ui.Entry
-  ui.Widget "Repeater"
-    ui.num "model" 2.0
+  Repeater
+    model: 2.0
     ui.delegate "delegate" "Text" buildText_delegate
 
-pub def panel_value_gpu context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t25 = dataValue.new_obj
-  (dataValue.object _q_t25)
+pub def panel_value_gpu context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value25 = new_obj
+  (object value25)
 
-pub def panel_value_engineNames context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.arr [(dataValue.str "GFX"), (dataValue.str "Compute"), (dataValue.str "DMA"), (dataValue.str "Decode"), (dataValue.str "Encode")])
+pub def panel_value_engineNames context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (arr [(str "GFX"), (str "Compute"), (str "DMA"), (str "Decode"), (str "Encode")])
 
-pub def panel_value_engineTips context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.arr [(dataValue.str "Graphics pipeline: 3D rendering, compositing, games."), (dataValue.str "Compute queues: ROCm/HIP, OpenCL, Vulkan compute, machine learning."), (dataValue.str "Copy (SDMA) engines moving data between RAM and VRAM."), (dataValue.str "Video decode (VCN): video playback, hardware-decoded streams."), (dataValue.str "Video encode (VCN): screen recording, streaming, transcoding.")])
+pub def panel_value_engineTips context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (arr [(str "Graphics pipeline: 3D rendering, compositing, games."), (str "Compute queues: ROCm/HIP, OpenCL, Vulkan compute, machine learning."), (str "Copy (SDMA) engines moving data between RAM and VRAM."), (str "Video decode (VCN): video playback, hardware-decoded streams."), (str "Video encode (VCN): screen recording, streaming, transcoding.")])
 
-pub def panel_value_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.get (dataValue.lookup context scopeObject locals "accent") "r"), (dataValue.get (dataValue.lookup context scopeObject locals "accent") "g"), (dataValue.get (dataValue.lookup context scopeObject locals "accent") "b"), (dataValue.num 0.06)])
+pub def panel_value_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (lookup context scopeObject locals "accent") "r"), (get (lookup context scopeObject locals "accent") "g"), (get (lookup context scopeObject locals "accent") "b"), (num 0.06)])
 
-pub def panel_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.get (dataValue.lookup context scopeObject locals "accent") "r"), (dataValue.get (dataValue.lookup context scopeObject locals "accent") "g"), (dataValue.get (dataValue.lookup context scopeObject locals "accent") "b"), (dataValue.num 0.3)])
+pub def panel_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (lookup context scopeObject locals "accent") "r"), (get (lookup context scopeObject locals "accent") "g"), (get (lookup context scopeObject locals "accent") "b"), (num 0.3)])
 
-pub def panel_value_implicitHeight context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.get (dataValue.lookup context scopeObject locals "col") "implicitHeight") (dataValue.num 16.0))
+pub def panel_value_implicitHeight context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (get (lookup context scopeObject locals "col") "implicitHeight") (num 16.0))
 
-pub def MouseArea_clicked context:i64 scopeObject:i64 arguments:Array[dataValue.Value] -> dataValue.Value
-  locals = dataValue.rootScope
-  dataValue.obj_put locals "m" (dataValue.arg arguments 0)
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "popup" [])
+pub def MouseArea_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> Value
+  locals = rootScope
+  obj_put locals "m" (arg arguments 0)
+  (call_method (lookup context scopeObject locals "ctx") "popup" [])
 
-pub def MacMenuItem_value_text context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.str "Hide GPU ") (dataValue.get (dataValue.lookup context scopeObject locals "panel") "number"))
+pub def MacMenuItem_value_text context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (str "Hide GPU ") (get (lookup context scopeObject locals "panel") "number"))
 
-pub def Text_value_color2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t27 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.lookup context scopeObject locals "panelHide") "hovered")
-    _q_t27 = (dataValue.get (dataValue.lookup context scopeObject locals "panel") "accent")
+pub def Text_value_color2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value27 = if truthy (get (lookup context scopeObject locals "panelHide") "hovered") then (get (lookup context scopeObject locals "panel") "accent") else (get (lookup context scopeObject locals "panel") "dimColor")
+  value27
+
+pub def Text_value_text context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (str "GPU") (get (lookup context scopeObject locals "panel") "number"))
+
+pub def Text_value_text2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value28 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "name") (str "")
+  value28
+
+pub def Text_value_text3 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value30 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "link") (str "")
+  value31 = if truthy (get (get (lookup context scopeObject locals "panel") "gpu") "perfLevel") then (add (str "  ·  dpm ") (get (get (lookup context scopeObject locals "panel") "gpu") "perfLevel")) else (str "")
+  value32 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "pdev") (str "")
+  (add (add (add value30 value31) (str "  ·  ")) value32)
+
+pub def Meter_value_labelWidth3 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (mul (num 8.0) (get (get (lookup context scopeObject locals "panel") "font") "pointSize"))
+
+pub def Meter_value_segments3 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value37 = new_obj
+  value38 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "busy") (num 0.0)
+  obj_put value37 "value" value38
+  obj_put value37 "color" (get (lookup context scopeObject locals "panel") "accent")
+  (arr [(object value37)])
+
+pub def Meter_value_text5 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "busy"), (str "%")])
+
+pub def Meter_value_visible3 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value40 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") nullValue)
+  if truthy value40
+    value40 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") undefined)
+  value40
+
+pub def Meter_value_labelWidth4 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (mul (num 8.0) (get (get (lookup context scopeObject locals "panel") "font") "pointSize"))
+
+pub def Meter_value_segments4 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value41 = new_obj
+  value42 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") (num 0.0)
+  obj_put value41 "value" value42
+  obj_put value41 "color" (get (lookup context scopeObject locals "panel") "memColor")
+  (arr [(object value41)])
+
+pub def Meter_value_text6 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "memBusy"), (str "%")])
+
+pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value43 = (get (get (lookup context scopeObject locals "panel") "gpu") "rocm")
+  if not (truthy value43)
+    value43 = (arr [])
+  value43
+
+pub def Text_value_visible context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value45 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "unattributed") (num 0.0)
+  (ge value45 (num 20.0))
+
+pub def Text_value_text4 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value46 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "unattributed") (num 0.0)
+  mut value47 = (get (get (lookup context scopeObject locals "panel") "gpu") "rocm")
+  if not (truthy value47)
+    value47 = (arr [])
+  value48 = if truthy (get value47 "length") then (add (add (str "none of the ROCm programs here (") (call_method (call_method (get (get (lookup context scopeObject locals "panel") "gpu") "rocm") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "name")))]) "join" [(str ", ")])) (str ") had work on the GPU when sampled, so ")) else (str "")
+  (add (add (add (add (str "⚠ ") (call_method value46 "toFixed" [(num 0.0)])) (str "% of the busy time isn't from any process treetop can see: ")) value48) (str "other users' processes without root access, or a stuck GPU job."))
+
+pub def Meter_value_labelWidth5 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (mul (num 8.0) (get (get (lookup context scopeObject locals "panel") "font") "pointSize"))
+
+pub def Meter_value_maximum context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value50 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "vramTotal") (num 1.0)
+  value50
+
+pub def Meter_value_segments5 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value51 = new_obj
+  value52 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "vramUsed") (num 0.0)
+  obj_put value51 "value" value52
+  obj_put value51 "color" (str "#d070a8")
+  (arr [(object value51)])
+
+pub def Meter_value_text7 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (add (call_method (lookup context scopeObject locals "Fmt") "bytes" [(get (get (lookup context scopeObject locals "panel") "gpu") "vramUsed")]) (str "/")) (call_method (lookup context scopeObject locals "Fmt") "bytes" [(get (get (lookup context scopeObject locals "panel") "gpu") "vramTotal")]))
+
+pub def Meter_value_visible4 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value54 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "gttTotal") (num 0.0)
+  (gt value54 (num 0.0))
+
+pub def Meter_value_labelWidth6 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (mul (num 8.0) (get (get (lookup context scopeObject locals "panel") "font") "pointSize"))
+
+pub def Meter_value_maximum2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value55 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "gttTotal") (num 1.0)
+  value55
+
+pub def Meter_value_segments6 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value56 = new_obj
+  value57 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "gttUsed") (num 0.0)
+  obj_put value56 "value" value57
+  obj_put value56 "color" (call_method (lookup context scopeObject locals "Qt") "darker" [(get (lookup context scopeObject locals "panel") "memColor"), (num 1.3)])
+  (arr [(object value56)])
+
+pub def Meter_value_text8 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (add (add (call_method (lookup context scopeObject locals "Fmt") "bytes" [(get (get (lookup context scopeObject locals "panel") "gpu") "gttUsed")]) (str "/")) (call_method (lookup context scopeObject locals "Fmt") "bytes" [(get (get (lookup context scopeObject locals "panel") "gpu") "gttTotal")]))
+
+pub def Meter_value_visible5 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  mut value60 = (get (lookup context scopeObject locals "gh") "hovered")
+  if truthy value60
+    value60 = (get (lookup context scopeObject locals "tipGate") "armed")
+  value60
+
+pub def Repeater_value_model2 context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value63 = if truthy (get (get (lookup context scopeObject locals "panel") "gpu") "powerCap") then (add (str " / ") (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "powerCap"), (str " W")])) else (str "")
+  mut value64 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm") nullValue)
+  if truthy value64
+    value64 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm") undefined)
+  mut value65 = undefined
+  if truthy value64
+    mut value66 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanPct") nullValue)
+    if truthy value66
+      value66 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanPct") undefined)
+    value67 = if truthy value66 then (add (add (str " (") (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "fanPct"), (str "%")])) (str ")")) else (str "")
+    value65 = (add (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm"), (str " rpm")]) value67)
   else
-    _q_t27 = (dataValue.get (dataValue.lookup context scopeObject locals "panel") "dimColor")
-  _q_t27
+    value65 = (str "—")
+  (arr [(arr [(str "Shader clock"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "sclk"), (str " MHz")])]), (arr [(str "Memory clock"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "mclk"), (str " MHz")])]), (arr [(str "Edge temp"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "temp"), (str " °C")])]), (arr [(str "Junction"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "tempJunction"), (str " °C")])]), (arr [(str "Memory temp"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "tempMem"), (str " °C")])]), (arr [(str "Power"), (add (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "power"), (str " W")]) value63)]), (arr [(str "Voltage"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "voltage"), (str " mV")])]), (arr [(str "Fan"), value65])])
 
-pub def Text_value_text context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.str "GPU") (dataValue.get (dataValue.lookup context scopeObject locals "panel") "number"))
-
-pub def Text_value_text2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t28 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "name")
-  if not (dataValue.truthy _q_t28)
-    _q_t28 = (dataValue.str "")
-  _q_t28
-
-pub def Text_value_text3 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t30 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "link")
-  if not (dataValue.truthy _q_t30)
-    _q_t30 = (dataValue.str "")
-  mut _q_t31 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "perfLevel")
-    _q_t31 = (dataValue.add (dataValue.str "  ·  dpm ") (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "perfLevel"))
-  else
-    _q_t31 = (dataValue.str "")
-  mut _q_t32 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "pdev")
-  if not (dataValue.truthy _q_t32)
-    _q_t32 = (dataValue.str "")
-  (dataValue.add (dataValue.add (dataValue.add _q_t30 _q_t31) (dataValue.str "  ·  ")) _q_t32)
-
-pub def Meter_value_labelWidth3 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.mul (dataValue.num 8.0) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "font") "pointSize"))
-
-pub def Meter_value_segments3 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t37 = dataValue.new_obj
-  mut _q_t38 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "busy")
-  if not (dataValue.truthy _q_t38)
-    _q_t38 = (dataValue.num 0.0)
-  dataValue.obj_put _q_t37 "value" _q_t38
-  dataValue.obj_put _q_t37 "color" (dataValue.get (dataValue.lookup context scopeObject locals "panel") "accent")
-  (dataValue.arr [(dataValue.object _q_t37)])
-
-pub def Meter_value_text5 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "busy"), (dataValue.str "%")])
-
-pub def Meter_value_visible3 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t40 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "memBusy") dataValue.nullValue)
-  if dataValue.truthy _q_t40
-    _q_t40 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "memBusy") dataValue.undefined)
-  _q_t40
-
-pub def Meter_value_labelWidth4 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.mul (dataValue.num 8.0) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "font") "pointSize"))
-
-pub def Meter_value_segments4 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t41 = dataValue.new_obj
-  mut _q_t42 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "memBusy")
-  if not (dataValue.truthy _q_t42)
-    _q_t42 = (dataValue.num 0.0)
-  dataValue.obj_put _q_t41 "value" _q_t42
-  dataValue.obj_put _q_t41 "color" (dataValue.get (dataValue.lookup context scopeObject locals "panel") "memColor")
-  (dataValue.arr [(dataValue.object _q_t41)])
-
-pub def Meter_value_text6 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "memBusy"), (dataValue.str "%")])
-
-pub def Repeater_value_model context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t43 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "rocm")
-  if not (dataValue.truthy _q_t43)
-    _q_t43 = (dataValue.arr [])
-  _q_t43
-
-pub def Text_value_visible context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t45 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "unattributed")
-  if not (dataValue.truthy _q_t45)
-    _q_t45 = (dataValue.num 0.0)
-  (dataValue.ge _q_t45 (dataValue.num 20.0))
-
-pub def Text_value_text4 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t46 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "unattributed")
-  if not (dataValue.truthy _q_t46)
-    _q_t46 = (dataValue.num 0.0)
-  mut _q_t47 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "rocm")
-  if not (dataValue.truthy _q_t47)
-    _q_t47 = (dataValue.arr [])
-  mut _q_t48 = dataValue.undefined
-  if dataValue.truthy (dataValue.get _q_t47 "length")
-    _q_t48 = (dataValue.add (dataValue.add (dataValue.str "none of the ROCm programs here (") (dataValue.call_method (dataValue.call_method (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "rocm") "map" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.get (dataValue.arg invocation.args 0) "name")))]) "join" [(dataValue.str ", ")])) (dataValue.str ") had work on the GPU when sampled, so "))
-  else
-    _q_t48 = (dataValue.str "")
-  (dataValue.add (dataValue.add (dataValue.add (dataValue.add (dataValue.str "⚠ ") (dataValue.call_method _q_t46 "toFixed" [(dataValue.num 0.0)])) (dataValue.str "% of the busy time isn't from any process treetop can see: ")) _q_t48) (dataValue.str "other users' processes without root access, or a stuck GPU job."))
-
-pub def Meter_value_labelWidth5 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.mul (dataValue.num 8.0) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "font") "pointSize"))
-
-pub def Meter_value_maximum context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t50 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "vramTotal")
-  if not (dataValue.truthy _q_t50)
-    _q_t50 = (dataValue.num 1.0)
-  _q_t50
-
-pub def Meter_value_segments5 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t51 = dataValue.new_obj
-  mut _q_t52 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "vramUsed")
-  if not (dataValue.truthy _q_t52)
-    _q_t52 = (dataValue.num 0.0)
-  dataValue.obj_put _q_t51 "value" _q_t52
-  dataValue.obj_put _q_t51 "color" (dataValue.str "#d070a8")
-  (dataValue.arr [(dataValue.object _q_t51)])
-
-pub def Meter_value_text7 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "Fmt") "bytes" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "vramUsed")]) (dataValue.str "/")) (dataValue.call_method (dataValue.lookup context scopeObject locals "Fmt") "bytes" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "vramTotal")]))
-
-pub def Meter_value_visible4 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t54 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "gttTotal")
-  if not (dataValue.truthy _q_t54)
-    _q_t54 = (dataValue.num 0.0)
-  (dataValue.gt _q_t54 (dataValue.num 0.0))
-
-pub def Meter_value_labelWidth6 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.mul (dataValue.num 8.0) (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "font") "pointSize"))
-
-pub def Meter_value_maximum2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t55 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "gttTotal")
-  if not (dataValue.truthy _q_t55)
-    _q_t55 = (dataValue.num 1.0)
-  _q_t55
-
-pub def Meter_value_segments6 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t56 = dataValue.new_obj
-  mut _q_t57 = (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "gttUsed")
-  if not (dataValue.truthy _q_t57)
-    _q_t57 = (dataValue.num 0.0)
-  dataValue.obj_put _q_t56 "value" _q_t57
-  dataValue.obj_put _q_t56 "color" (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "darker" [(dataValue.get (dataValue.lookup context scopeObject locals "panel") "memColor"), (dataValue.num 1.3)])
-  (dataValue.arr [(dataValue.object _q_t56)])
-
-pub def Meter_value_text8 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.add (dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "Fmt") "bytes" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "gttUsed")]) (dataValue.str "/")) (dataValue.call_method (dataValue.lookup context scopeObject locals "Fmt") "bytes" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "gttTotal")]))
-
-pub def Meter_value_visible5 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t60 = (dataValue.get (dataValue.lookup context scopeObject locals "gh") "hovered")
-  if dataValue.truthy _q_t60
-    _q_t60 = (dataValue.get (dataValue.lookup context scopeObject locals "tipGate") "armed")
-  _q_t60
-
-pub def Repeater_value_model2 context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  mut _q_t63 = dataValue.undefined
-  if dataValue.truthy (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "powerCap")
-    _q_t63 = (dataValue.add (dataValue.str " / ") (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "powerCap"), (dataValue.str " W")]))
-  else
-    _q_t63 = (dataValue.str "")
-  mut _q_t64 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "fanRpm") dataValue.nullValue)
-  if dataValue.truthy _q_t64
-    _q_t64 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "fanRpm") dataValue.undefined)
-  mut _q_t65 = dataValue.undefined
-  if dataValue.truthy _q_t64
-    mut _q_t66 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "fanPct") dataValue.nullValue)
-    if dataValue.truthy _q_t66
-      _q_t66 = (dataValue.sne (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "fanPct") dataValue.undefined)
-    mut _q_t67 = dataValue.undefined
-    if dataValue.truthy _q_t66
-      _q_t67 = (dataValue.add (dataValue.add (dataValue.str " (") (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "fanPct"), (dataValue.str "%")])) (dataValue.str ")"))
-    else
-      _q_t67 = (dataValue.str "")
-    _q_t65 = (dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "fanRpm"), (dataValue.str " rpm")]) _q_t67)
-  else
-    _q_t65 = (dataValue.str "—")
-  (dataValue.arr [(dataValue.arr [(dataValue.str "Shader clock"), (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "sclk"), (dataValue.str " MHz")])]), (dataValue.arr [(dataValue.str "Memory clock"), (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "mclk"), (dataValue.str " MHz")])]), (dataValue.arr [(dataValue.str "Edge temp"), (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "temp"), (dataValue.str " °C")])]), (dataValue.arr [(dataValue.str "Junction"), (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "tempJunction"), (dataValue.str " °C")])]), (dataValue.arr [(dataValue.str "Memory temp"), (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "tempMem"), (dataValue.str " °C")])]), (dataValue.arr [(dataValue.str "Power"), (dataValue.add (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "power"), (dataValue.str " W")]) _q_t63)]), (dataValue.arr [(dataValue.str "Voltage"), (dataValue.call_method (dataValue.lookup context scopeObject locals "panel") "v" [(dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "gpu") "voltage"), (dataValue.str " mV")])]), (dataValue.arr [(dataValue.str "Fan"), _q_t65])])
-
-pub def Sparkline_value_series context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  _q_t72 = dataValue.new_obj
-  dataValue.obj_put _q_t72 "values" (dataValue.get (dataValue.lookup context scopeObject locals "panel") "history")
-  dataValue.obj_put _q_t72 "color" (dataValue.get (dataValue.lookup context scopeObject locals "panel") "accent")
-  _q_t73 = dataValue.new_obj
-  dataValue.obj_put _q_t73 "values" (dataValue.get (dataValue.lookup context scopeObject locals "panel") "vramHistory")
-  dataValue.obj_put _q_t73 "color" (dataValue.get (dataValue.lookup context scopeObject locals "panel") "memColor")
-  (dataValue.arr [(dataValue.object _q_t72), (dataValue.object _q_t73)])
+pub def Sparkline_value_series context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  value72 = new_obj
+  obj_put value72 "values" (get (lookup context scopeObject locals "panel") "history")
+  obj_put value72 "color" (get (lookup context scopeObject locals "panel") "accent")
+  value73 = new_obj
+  obj_put value73 "values" (get (lookup context scopeObject locals "panel") "vramHistory")
+  obj_put value73 "color" (get (lookup context scopeObject locals "panel") "memColor")
+  (arr [(object value72), (object value73)])
 
 pub def build_GpuPanel buildRequest:ui_core.BuildReq -> i64
   ui.mount "GpuPanel" buildRequest view5
 
 def view5 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "panel"
-    ui.property "gpu" "var" (dataValue.undefined)
-    ui.property "number" "int" (dataValue.num 0.0)
-    ui.property "history" "var" (dataValue.undefined)
-    ui.property "vramHistory" "var" (dataValue.undefined)
-    ui.property "font" "var" (dataValue.undefined)
-    ui.property "textColor" "color" (dataValue.color 0)
-    ui.property "dimColor" "color" (dataValue.color 0)
-    ui.property "trackColor" "color" (dataValue.color 0)
-    ui.property "accent" "color" (dataValue.color 0)
-    ui.property "memColor" "color" (dataValue.color 0)
-    ui.property "warnColor" "color" (dataValue.color 0)
-    ui.readonly "engineNames" "var" (dataValue.undefined)
-    ui.readonly "engineTips" "var" (dataValue.undefined)
+  Rectangle
+    @id panel
+    @property gpu: var = (undefined)
+    @property number: int = (num 0.0)
+    @property history: var = (undefined)
+    @property vramHistory: var = (undefined)
+    @property font: var = (undefined)
+    @property textColor: color = (color 0)
+    @property dimColor: color = (color 0)
+    @property trackColor: color = (color 0)
+    @property accent: color = (color 0)
+    @property memColor: color = (color 0)
+    @property warnColor: color = (color 0)
+    @readonly engineNames: var = (undefined)
+    @readonly engineTips: var = (undefined)
     ui.signal "hideRequested" []
     ui.method "v" v
     ui.bind "gpu" panel_value_gpu
-    ui.num "number" 1.0
-    ui.live "history" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.live "vramHistory" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.text "accent" "#c06fd8"
-    ui.text "memColor" "#4fb3d9"
-    ui.text "warnColor" "#e05a4f"
+    number: 1.0
+    history: arr []
+    vramHistory: arr []
+    accent: "#c06fd8"
+    memColor: "#4fb3d9"
+    warnColor: "#e05a4f"
     ui.bind "engineNames" panel_value_engineNames
     ui.bind "engineTips" panel_value_engineTips
-    ui.num "radius" 6.0
+    radius: 6.0
     ui.bind "color" panel_value_color
     ui.bind "color" panel_border_color "border"
     ui.bind "implicitHeight" panel_value_implicitHeight
-    ui.Widget "TipGate"
-      ui.id "tipGate"
-    ui.Widget "MouseArea"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.live "acceptedButtons" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "RightButton")
+    TipGate
+      @id tipGate
+    MouseArea
+      anchors.fill: ui.lookup s "parent"
+      acceptedButtons: get (ui.lookup s "Qt") "RightButton"
       ui.on "clicked" MouseArea_clicked
-    ui.Widget "MacMenu"
-      ui.id "ctx"
-      ui.action "closed" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "tipGate") "disarm" []))
-      ui.Widget "MacMenuItem"
+    MacMenu
+      @id ctx
+      ui.action "closed" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "tipGate") "disarm" []))
+      MacMenuItem
         ui.bind "text" MacMenuItem_value_text
-        ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "panel") "hideRequested" []))
-    ui.Widget "Connections"
-      ui.live "target" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "panel") "Window") "window")
-      ui.connection "activeChanged" fn (context:i64, scopeObject:i64, arguments:Array[dataValue.Value]) -> ui.Value
-        locals = dataValue.rootScope
-        if dataValue.truthy (dataValue.lnot (dataValue.get (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "panel") "Window") "window") "active"))
-          _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "ctx") "close" [])
-        dataValue.undefined
-    ui.Widget "ColumnLayout"
-      ui.id "col"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.value "margins" (dataValue.num 8.0) "anchors"
-      ui.num "spacing" 3.0
-      ui.Widget "RowLayout"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Widget "Text"
-          ui.text "text" "▾"
+        ui.action "triggered" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "panel") "hideRequested" []))
+    Connections
+      target: get (get (ui.lookup s "panel") "Window") "window"
+      ui.connection "activeChanged" fn (context:i64, scopeObject:i64, arguments:Array[Value]) -> ui.Value
+        locals = rootScope
+        if truthy (lnot (get (get (get (lookup context scopeObject locals "panel") "Window") "window") "active"))
+          call_method (lookup context scopeObject locals "ctx") "close" []
+        undefined
+    ColumnLayout
+      @id col
+      anchors.fill: ui.lookup s "parent"
+      ui.value "margins" (num 8.0) "anchors"
+      spacing: 3.0
+      RowLayout
+        @attached Layout
+          fillWidth: true
+        Text
+          text: "▾"
           ui.bind "color" Text_value_color2
-          ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-          ui.Widget "HoverHandler"
-            ui.id "panelHide"
-            ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-          ui.Widget "TapHandler"
-            ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "panel") "hideRequested" []))
-        ui.Widget "Text"
+          font: get (ui.lookup s "panel") "font"
+          HoverHandler
+            @id panelHide
+            cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
+          TapHandler
+            ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "panel") "hideRequested" []))
+        Text
           ui.bind "text" Text_value_text
-          ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "panel") "font") "family") "font"
-          ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "panel") "font") "pointSize") "font"
-          ui.value "bold" (dataValue.bool true) "font"
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "accent")
-        ui.Widget "Text"
+          font.family: get (get (ui.lookup s "panel") "font") "family"
+          font.pointSize: get (get (ui.lookup s "panel") "font") "pointSize"
+          ui.value "bold" (bool true) "font"
+          color: get (ui.lookup s "panel") "accent"
+        Text
           ui.bind "text" Text_value_text2
-          ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "textColor")
-          ui.Attached "Layout"
-            ui.flag "fillWidth" true
-          ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideRight")
-        ui.Widget "Text"
+          font: get (ui.lookup s "panel") "font"
+          color: get (ui.lookup s "panel") "textColor"
+          @attached Layout
+            fillWidth: true
+          elide: get (ui.lookup s "Text") "ElideRight"
+        Text
           ui.bind "text" Text_value_text3
-          ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "dimColor")
-      ui.Widget "RowLayout"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.num "spacing" 14.0
-        ui.Widget "ColumnLayout"
-          ui.Attached "Layout"
-            ui.flag "fillWidth" true
-          ui.Attached "Layout"
-            ui.num "preferredWidth" 3.0
-          ui.num "spacing" 1.0
-          ui.Widget "Meter"
-            ui.Attached "Layout"
-              ui.flag "fillWidth" true
-            ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-            ui.live "textColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "textColor")
-            ui.live "trackColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "trackColor")
-            ui.text "label" "Busy"
+          font: get (ui.lookup s "panel") "font"
+          color: get (ui.lookup s "panel") "dimColor"
+      RowLayout
+        @attached Layout
+          fillWidth: true
+        spacing: 14.0
+        ColumnLayout
+          @attached Layout
+            fillWidth: true
+          @attached Layout
+            preferredWidth: 3.0
+          spacing: 1.0
+          Meter
+            @attached Layout
+              fillWidth: true
+            font: get (ui.lookup s "panel") "font"
+            textColor: get (ui.lookup s "panel") "textColor"
+            trackColor: get (ui.lookup s "panel") "trackColor"
+            label: "Busy"
             ui.bind "labelWidth" Meter_value_labelWidth3
             ui.bind "segments" Meter_value_segments3
             ui.bind "text" Meter_value_text5
-          ui.Widget "Meter"
-            ui.Attached "Layout"
-              ui.flag "fillWidth" true
-            ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-            ui.live "textColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "textColor")
-            ui.live "trackColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "trackColor")
+          Meter
+            @attached Layout
+              fillWidth: true
+            font: get (ui.lookup s "panel") "font"
+            textColor: get (ui.lookup s "panel") "textColor"
+            trackColor: get (ui.lookup s "panel") "trackColor"
             ui.bind "visible" Meter_value_visible3
-            ui.text "label" "Mem bus"
+            label: "Mem bus"
             ui.bind "labelWidth" Meter_value_labelWidth4
             ui.bind "segments" Meter_value_segments4
             ui.bind "text" Meter_value_text6
-          ui.Widget "Repeater"
-            ui.num "model" 5.0
+          Repeater
+            model: 5.0
             ui.delegate "delegate" "Meter" buildMeter_delegate
-          ui.Widget "Repeater"
+          Repeater
             ui.bind "model" Repeater_value_model
             ui.delegate "delegate" "Meter" buildMeter_delegate2
-          ui.Widget "Text"
-            ui.Attached "Layout"
-              ui.flag "fillWidth" true
+          Text
+            @attached Layout
+              fillWidth: true
             ui.bind "visible" Text_value_visible
-            ui.live "wrapMode" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "Wrap")
-            ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-            ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "warnColor")
+            wrapMode: get (ui.lookup s "Text") "Wrap"
+            font: get (ui.lookup s "panel") "font"
+            color: get (ui.lookup s "panel") "warnColor"
             ui.bind "text" Text_value_text4
-          ui.Widget "Meter"
-            ui.Attached "Layout"
-              ui.flag "fillWidth" true
-            ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-            ui.live "textColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "textColor")
-            ui.live "trackColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "trackColor")
-            ui.text "label" "VRAM"
+          Meter
+            @attached Layout
+              fillWidth: true
+            font: get (ui.lookup s "panel") "font"
+            textColor: get (ui.lookup s "panel") "textColor"
+            trackColor: get (ui.lookup s "panel") "trackColor"
+            label: "VRAM"
             ui.bind "labelWidth" Meter_value_labelWidth5
             ui.bind "maximum" Meter_value_maximum
             ui.bind "segments" Meter_value_segments5
             ui.bind "text" Meter_value_text7
-          ui.Widget "Meter"
-            ui.Attached "Layout"
-              ui.flag "fillWidth" true
-            ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "font")
-            ui.live "textColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "textColor")
-            ui.live "trackColor" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "panel") "trackColor")
+          Meter
+            @attached Layout
+              fillWidth: true
+            font: get (ui.lookup s "panel") "font"
+            textColor: get (ui.lookup s "panel") "textColor"
+            trackColor: get (ui.lookup s "panel") "trackColor"
             ui.bind "visible" Meter_value_visible4
-            ui.text "label" "GTT"
+            label: "GTT"
             ui.bind "labelWidth" Meter_value_labelWidth6
             ui.bind "maximum" Meter_value_maximum2
             ui.bind "segments" Meter_value_segments6
             ui.bind "text" Meter_value_text8
-            ui.Attached "ToolTip"
-              ui.text "text" "GTT: system RAM the GPU has mapped (used for buffers that don't fit or don't need to be in VRAM)."
-            ui.Attached "ToolTip"
+            @attached ToolTip
+              text: "GTT: system RAM the GPU has mapped (used for buffers that don't fit or don't need to be in VRAM)."
+            @attached ToolTip
               ui.bind "visible" Meter_value_visible5
-            ui.Attached "ToolTip"
-              ui.num "delay" 600.0
-            ui.Widget "HoverHandler"
-              ui.id "gh"
-        ui.Widget "GridLayout"
-          ui.Attached "Layout"
-            ui.live "alignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "AlignTop")
-          ui.num "columns" 2.0
-          ui.num "columnSpacing" 10.0
-          ui.num "rowSpacing" 1.0
-          ui.Widget "Repeater"
+            @attached ToolTip
+              delay: 600.0
+            HoverHandler
+              @id gh
+        GridLayout
+          @attached Layout
+            alignment: get (ui.lookup s "Qt") "AlignTop"
+          columns: 2.0
+          columnSpacing: 10.0
+          rowSpacing: 1.0
+          Repeater
             ui.bind "model" Repeater_value_model2
             ui.delegate "delegate" "Repeater" buildRepeater_delegate
-        ui.Widget "Sparkline"
-          ui.Attached "Layout"
-            ui.flag "fillWidth" true
-          ui.Attached "Layout"
-            ui.num "preferredWidth" 2.0
-          ui.Attached "Layout"
-            ui.flag "fillHeight" true
-          ui.Attached "Layout"
-            ui.num "minimumHeight" 80.0
-          ui.num "maximum" 100.0
+        Sparkline
+          @attached Layout
+            fillWidth: true
+          @attached Layout
+            preferredWidth: 2.0
+          @attached Layout
+            fillHeight: true
+          @attached Layout
+            minimumHeight: 80.0
+          maximum: 100.0
           ui.bind "series" Sparkline_value_series
 
 pub def register -> ()

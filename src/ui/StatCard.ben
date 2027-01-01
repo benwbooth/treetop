@@ -1,105 +1,106 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import Value, rootScope, call_method, lookup, get, num, mul, str
+from ui_values import color, undefined, bool, truthy
 
 
-pub def card_border_color context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Qt") "rgba" [(dataValue.get (dataValue.lookup context scopeObject locals "accent") "r"), (dataValue.get (dataValue.lookup context scopeObject locals "accent") "g"), (dataValue.get (dataValue.lookup context scopeObject locals "accent") "b"), (dataValue.num 0.35)])
+pub def card_border_color context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (lookup context scopeObject locals "accent") "r"), (get (lookup context scopeObject locals "accent") "g"), (get (lookup context scopeObject locals "accent") "b"), (num 0.35)])
 
-pub def Text_font_pointSize context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.mul (dataValue.get (dataValue.get (dataValue.lookup context scopeObject locals "card") "font") "pointSize") (dataValue.num 1.25))
+pub def Text_font_pointSize context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (mul (get (get (lookup context scopeObject locals "card") "font") "pointSize") (num 1.25))
 
 pub def build_StatCard buildRequest:ui_core.BuildReq -> i64
   ui.mount "StatCard" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Rectangle"
-    ui.id "card"
-    ui.property "title" "string" (dataValue.str "")
-    ui.property "value" "string" (dataValue.str "")
-    ui.property "detail" "string" (dataValue.str "")
-    ui.property "accent" "color" (dataValue.color 0)
-    ui.property "textColor" "color" (dataValue.color 0)
-    ui.property "dimColor" "color" (dataValue.color 0)
-    ui.property "font" "var" (dataValue.undefined)
-    ui.property "collapsible" "bool" (dataValue.bool false)
+  Rectangle
+    @id card
+    @property title: string = (str "")
+    @property value: string = (str "")
+    @property detail: string = (str "")
+    @property accent: color = (color 0)
+    @property textColor: color = (color 0)
+    @property dimColor: color = (color 0)
+    @property font: var = (undefined)
+    @property collapsible: bool = (bool false)
     ui.signal "clicked" []
     ui.signal "collapseRequested" []
     ui.alias "series" "spark" "series"
     ui.alias "maximum" "spark" "maximum"
     ui.alias "mirrored" "spark" "mirrored"
-    ui.text "accent" "#3daee9"
-    ui.flag "collapsible" false
-    ui.num "radius" 6.0
-    ui.live "color" fn (s:ui.Scope) -> ui.Value
-      mut _q_t3 = dataValue.undefined
-      if dataValue.truthy (dataValue.get (ui.lookup s "hover") "hovered")
-        _q_t3 = (dataValue.num 0.14)
+    accent: "#3daee9"
+    collapsible: false
+    radius: 6.0
+    color:
+      mut value3 = undefined
+      if truthy (get (ui.lookup s "hover") "hovered")
+        value3 = (num 0.14)
       else
-        _q_t3 = (dataValue.num 0.08)
-      (dataValue.call_method (ui.lookup s "Qt") "rgba" [(dataValue.get (ui.lookup s "accent") "r"), (dataValue.get (ui.lookup s "accent") "g"), (dataValue.get (ui.lookup s "accent") "b"), _q_t3])
+        value3 = (num 0.08)
+      (call_method (ui.lookup s "Qt") "rgba" [(get (ui.lookup s "accent") "r"), (get (ui.lookup s "accent") "g"), (get (ui.lookup s "accent") "b"), value3])
     ui.bind "color" card_border_color "border"
-    ui.num "implicitHeight" 92.0
-    ui.num "implicitWidth" 170.0
-    ui.Widget "HoverHandler"
-      ui.id "hover"
-    ui.Widget "TapHandler"
-      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "card") "clicked" []))
-    ui.Widget "ColumnLayout"
-      ui.live "fill" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "parent") "anchors"
-      ui.value "margins" (dataValue.num 8.0) "anchors"
-      ui.num "spacing" 1.0
-      ui.Widget "RowLayout"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Widget "Text"
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "card") "collapsible")
-          ui.text "text" "▾"
-          ui.live "color" fn (s:ui.Scope) -> ui.Value
-            mut _q_t5 = dataValue.undefined
-            if dataValue.truthy (dataValue.get (ui.lookup s "collapseHover") "hovered")
-              _q_t5 = (dataValue.get (ui.lookup s "card") "accent")
+    implicitHeight: 92.0
+    implicitWidth: 170.0
+    HoverHandler
+      @id hover
+    TapHandler
+      ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "card") "clicked" []))
+    ColumnLayout
+      anchors.fill: ui.lookup s "parent"
+      ui.value "margins" (num 8.0) "anchors"
+      spacing: 1.0
+      RowLayout
+        @attached Layout
+          fillWidth: true
+        Text
+          visible: get (ui.lookup s "card") "collapsible"
+          text: "▾"
+          color:
+            mut value5 = undefined
+            if truthy (get (ui.lookup s "collapseHover") "hovered")
+              value5 = (get (ui.lookup s "card") "accent")
             else
-              _q_t5 = (dataValue.get (ui.lookup s "card") "dimColor")
-            _q_t5
-          ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "card") "font") "pointSize") "font"
-          ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "card") "font") "family") "font"
-          ui.Widget "HoverHandler"
-            ui.id "collapseHover"
-            ui.live "cursorShape" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Qt") "PointingHandCursor")
-          ui.Widget "TapHandler"
-            ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (dataValue.call_method (ui.lookup s "card") "collapseRequested" []))
-        ui.Widget "Text"
-          ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "card") "title")
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "card") "accent")
-          ui.value "bold" (dataValue.bool true) "font"
-          ui.live "pointSize" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "card") "font") "pointSize") "font"
-          ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "card") "font") "family") "font"
-          ui.Attached "Layout"
-            ui.flag "fillWidth" true
-          ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideRight")
-        ui.Widget "Text"
-          ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "card") "value")
-          ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "card") "textColor")
-          ui.value "bold" (dataValue.bool true) "font"
+              value5 = (get (ui.lookup s "card") "dimColor")
+            value5
+          font.pointSize: get (get (ui.lookup s "card") "font") "pointSize"
+          font.family: get (get (ui.lookup s "card") "font") "family"
+          HoverHandler
+            @id collapseHover
+            cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
+          TapHandler
+            ui.action "tapped" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "card") "collapseRequested" []))
+        Text
+          text: get (ui.lookup s "card") "title"
+          color: get (ui.lookup s "card") "accent"
+          ui.value "bold" (bool true) "font"
+          font.pointSize: get (get (ui.lookup s "card") "font") "pointSize"
+          font.family: get (get (ui.lookup s "card") "font") "family"
+          @attached Layout
+            fillWidth: true
+          elide: get (ui.lookup s "Text") "ElideRight"
+        Text
+          text: get (ui.lookup s "card") "value"
+          color: get (ui.lookup s "card") "textColor"
+          ui.value "bold" (bool true) "font"
           ui.bind "pointSize" Text_font_pointSize "font"
-          ui.live "family" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "card") "font") "family") "font"
-      ui.Widget "Text"
-        ui.live "text" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "card") "detail")
-        ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "card") "dimColor")
-        ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "card") "font")
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.live "elide" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "ElideRight")
-      ui.Widget "Sparkline"
-        ui.id "spark"
-        ui.Attached "Layout"
-          ui.flag "fillWidth" true
-        ui.Attached "Layout"
-          ui.flag "fillHeight" true
+          font.family: get (get (ui.lookup s "card") "font") "family"
+      Text
+        text: get (ui.lookup s "card") "detail"
+        color: get (ui.lookup s "card") "dimColor"
+        font: get (ui.lookup s "card") "font"
+        @attached Layout
+          fillWidth: true
+        elide: get (ui.lookup s "Text") "ElideRight"
+      Sparkline
+        @id spark
+        @attached Layout
+          fillWidth: true
+        @attached Layout
+          fillHeight: true
 
 pub def register -> ()
   ui_items.init

@@ -1,60 +1,62 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import get, rootScope, invoke, str, add, lookup, num, lt
+from ui_values import call_method, undefined, bool, obj_put, arg, fun, Call, Value
+from ui_values import sne, truthy, lnot, assign, arr, seq, get_idx
 
 
 pub def buildQQC2_CheckBox_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "QQC2.CheckBox"
-    ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "showGpu") "checked")
+  QQC2.CheckBox
+    visible: get (ui.lookup s "showGpu") "checked"
     ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "   GPU %1"), (dataValue.add (dataValue.lookup context scopeObject locals "index") (dataValue.num 1.0))])
+      locals = rootScope
+      (invoke context scopeObject locals "i18n" [(str "   GPU %1"), (add (lookup context scopeObject locals "index") (num 1.0))])
     ui.bind "checked" fn (context:i64, scopeObject:i64) -> ui.Value
-      locals = dataValue.rootScope
-      (dataValue.lt (dataValue.call_method (dataValue.lookup context scopeObject locals "cfg_hiddenGpus") "indexOf" [(dataValue.invoke context scopeObject locals "String" [(dataValue.lookup context scopeObject locals "index")])]) (dataValue.num 0.0))
+      locals = rootScope
+      (lt (call_method (lookup context scopeObject locals "cfg_hiddenGpus") "indexOf" [(invoke context scopeObject locals "String" [(lookup context scopeObject locals "index")])]) (num 0.0))
     ui.on "toggled" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      _ = (dataValue.invoke context scopeObject locals "setGpu" [(dataValue.lookup context scopeObject locals "index"), (dataValue.lookup context scopeObject locals "checked")])
-      dataValue.undefined
+      locals = rootScope
+      invoke context scopeObject locals "setGpu" [(lookup context scopeObject locals "index"), (lookup context scopeObject locals "checked")]
+      undefined
 
 pub def build_configGeneral buildRequest:ui_core.BuildReq -> i64
   ui.mount "configGeneral" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "KCM.SimpleKCM"
-    ui.property "cfg_hideIdleGpusDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_showVramDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_hiddenGpus" "var" (dataValue.undefined)
-    ui.property "cfg_diskMode" "string" (dataValue.str "")
-    ui.property "cfg_showTempsDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_valuesInsideDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_labels" "string" (dataValue.str "")
-    ui.property "cfg_labelsDefault" "string" (dataValue.str "")
-    ui.property "cfg_showCpuDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_showMemoryDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_showGpuDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_hiddenGpusDefault" "var" (dataValue.undefined)
-    ui.property "cfg_showDiskDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_diskModeDefault" "string" (dataValue.str "")
-    ui.property "cfg_diskSensorDefault" "string" (dataValue.str "")
-    ui.property "cfg_showNetworkDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_showGraphsDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_colorLabelsDefault" "bool" (dataValue.bool false)
-    ui.property "cfg_graphWidthDefault" "int" (dataValue.num 0.0)
-    ui.property "cfg_updateIntervalDefault" "int" (dataValue.num 0.0)
+  KCM.SimpleKCM
+    @property cfg_hideIdleGpusDefault: bool = (bool false)
+    @property cfg_showVramDefault: bool = (bool false)
+    @property cfg_hiddenGpus: var = (undefined)
+    @property cfg_diskMode: string = (str "")
+    @property cfg_showTempsDefault: bool = (bool false)
+    @property cfg_valuesInsideDefault: bool = (bool false)
+    @property cfg_labels: string = (str "")
+    @property cfg_labelsDefault: string = (str "")
+    @property cfg_showCpuDefault: bool = (bool false)
+    @property cfg_showMemoryDefault: bool = (bool false)
+    @property cfg_showGpuDefault: bool = (bool false)
+    @property cfg_hiddenGpusDefault: var = (undefined)
+    @property cfg_showDiskDefault: bool = (bool false)
+    @property cfg_diskModeDefault: string = (str "")
+    @property cfg_diskSensorDefault: string = (str "")
+    @property cfg_showNetworkDefault: bool = (bool false)
+    @property cfg_showGraphsDefault: bool = (bool false)
+    @property cfg_colorLabelsDefault: bool = (bool false)
+    @property cfg_graphWidthDefault: int = (num 0.0)
+    @property cfg_updateIntervalDefault: int = (num 0.0)
     ui.method "setGpu" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-      locals = dataValue.rootScope
-      dataValue.obj_put locals "i" (dataValue.arg arguments 0)
-      dataValue.obj_put locals "shown" (dataValue.arg arguments 1)
-      dataValue.obj_put locals "h" (dataValue.call_method (dataValue.lookup context scopeObject locals "cfg_hiddenGpus") "filter" [(dataValue.fun "" (fn (invocation:dataValue.Call) -> dataValue.Value = (dataValue.sne (dataValue.arg invocation.args 0) (dataValue.invoke context scopeObject locals "String" [(dataValue.lookup context scopeObject locals "i")]))))])
-      if dataValue.truthy (dataValue.lnot (dataValue.lookup context scopeObject locals "shown"))
-        _ = (dataValue.call_method (dataValue.lookup context scopeObject locals "h") "push" [(dataValue.invoke context scopeObject locals "String" [(dataValue.lookup context scopeObject locals "i")])])
-      _ = (dataValue.assign context scopeObject locals "cfg_hiddenGpus" (dataValue.lookup context scopeObject locals "h"))
-      dataValue.undefined
+      locals = rootScope
+      obj_put locals "i" (arg arguments 0)
+      obj_put locals "shown" (arg arguments 1)
+      obj_put locals "h" (call_method (lookup context scopeObject locals "cfg_hiddenGpus") "filter" [(fun "" (fn (invocation:Call) -> Value = (sne (arg invocation.args 0) (invoke context scopeObject locals "String" [(lookup context scopeObject locals "i")]))))])
+      if truthy (lnot (lookup context scopeObject locals "shown"))
+        call_method (lookup context scopeObject locals "h") "push" [(invoke context scopeObject locals "String" [(lookup context scopeObject locals "i")])]
+      assign context scopeObject locals "cfg_hiddenGpus" (lookup context scopeObject locals "h")
+      undefined
     ui.alias "cfg_showCpu" "showCpu" "checked"
     ui.alias "cfg_showMemory" "showMemory" "checked"
     ui.alias "cfg_showGpu" "showGpu" "checked"
@@ -69,161 +71,161 @@ def view2 -> ui.Entry
     ui.alias "cfg_valuesInside" "valuesInside" "checked"
     ui.alias "cfg_graphWidth" "graphWidth" "value"
     ui.alias "cfg_updateInterval" "interval" "value"
-    ui.live "cfg_hiddenGpus" (fn (s:ui.Scope) -> ui.Value = dataValue.arr [])
-    ui.text "cfg_diskMode" "usage"
-    ui.text "cfg_labels" "vertical"
-    ui.Widget "Kirigami.FormLayout"
-      ui.Widget "QQC2.CheckBox"
-        ui.id "showCpu"
-        ui.Attached "FormData"
+    cfg_hiddenGpus: arr []
+    cfg_diskMode: "usage"
+    cfg_labels: "vertical"
+    Kirigami.FormLayout
+      QQC2.CheckBox
+        @id showCpu
+        @attached FormData
           ui.bind "label" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Show:")])
+            locals = rootScope
+            (invoke context scopeObject locals "i18n" [(str "Show:")])
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "CPU")])
-      ui.Widget "QQC2.CheckBox"
-        ui.id "showMemory"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "CPU")])
+      QQC2.CheckBox
+        @id showMemory
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Memory")])
-      ui.Widget "QQC2.CheckBox"
-        ui.id "showGpu"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "Memory")])
+      QQC2.CheckBox
+        @id showGpu
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "GPU")])
-      ui.Widget "Repeater"
-        ui.num "model" 4.0
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "GPU")])
+      Repeater
+        model: 4.0
         ui.delegate "delegate" "QQC2.CheckBox" buildQQC2_CheckBox_delegate
-      ui.Widget "QQC2.CheckBox"
-        ui.id "showVram"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "showGpu") "checked")
+      QQC2.CheckBox
+        @id showVram
+        visible: get (ui.lookup s "showGpu") "checked"
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "   GPU memory (VRAM)")])
-      ui.Widget "QQC2.CheckBox"
-        ui.id "hideIdle"
-        ui.live "visible" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "showGpu") "checked")
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "   GPU memory (VRAM)")])
+      QQC2.CheckBox
+        @id hideIdle
+        visible: get (ui.lookup s "showGpu") "checked"
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "   Hide GPUs that are idle (not the one driving the display)")])
-      ui.Widget "QQC2.CheckBox"
-        ui.id "showDisk"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "   Hide GPUs that are idle (not the one driving the display)")])
+      QQC2.CheckBox
+        @id showDisk
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Disk")])
-      ui.Widget "QQC2.CheckBox"
-        ui.id "showNetwork"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "Disk")])
+      QQC2.CheckBox
+        @id showNetwork
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Network")])
-      ui.Widget "QQC2.CheckBox"
-        ui.id "showTemps"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "Network")])
+      QQC2.CheckBox
+        @id showTemps
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Temperatures (CPU and GPU)")])
-      ui.Widget "Item"
-        ui.Attached "FormData"
-          ui.flag "isSection" true
-      ui.Widget "QQC2.ComboBox"
-        ui.Attached "FormData"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "Temperatures (CPU and GPU)")])
+      Item
+        @attached FormData
+          isSection: true
+      QQC2.ComboBox
+        @attached FormData
           ui.bind "label" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Disk shows:")])
+            locals = rootScope
+            (invoke context scopeObject locals "i18n" [(str "Disk shows:")])
         ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.arr [(dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Space used")]), (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Read + write speed")])])
-        ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-          mut _q_t17 = dataValue.undefined
-          if dataValue.truthy (dataValue.seq (ui.lookup s "cfg_diskMode") (dataValue.str "io"))
-            _q_t17 = (dataValue.num 1.0)
+          locals = rootScope
+          (arr [(invoke context scopeObject locals "i18n" [(str "Space used")]), (invoke context scopeObject locals "i18n" [(str "Read + write speed")])])
+        currentIndex:
+          mut value17 = undefined
+          if truthy (seq (ui.lookup s "cfg_diskMode") (str "io"))
+            value17 = (num 1.0)
           else
-            _q_t17 = (dataValue.num 0.0)
-          _q_t17
+            value17 = (num 0.0)
+          value17
         ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          mut _q_t18 = dataValue.undefined
-          if dataValue.truthy (dataValue.seq (dataValue.lookup context scopeObject locals "currentIndex") (dataValue.num 1.0))
-            _q_t18 = (dataValue.str "io")
+          locals = rootScope
+          mut value18 = undefined
+          if truthy (seq (lookup context scopeObject locals "currentIndex") (num 1.0))
+            value18 = (str "io")
           else
-            _q_t18 = (dataValue.str "usage")
-          _ = (dataValue.assign context scopeObject locals "cfg_diskMode" _q_t18)
-          dataValue.undefined
-      ui.Widget "QQC2.TextField"
-        ui.id "diskSensor"
-        ui.Attached "FormData"
+            value18 = (str "usage")
+          assign context scopeObject locals "cfg_diskMode" value18
+          undefined
+      QQC2.TextField
+        @id diskSensor
+        @attached FormData
           ui.bind "label" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Space sensor:")])
-        ui.live "enabled" (fn (s:ui.Scope) -> ui.Value = dataValue.sne (ui.lookup s "cfg_diskMode") (dataValue.str "io"))
-        ui.text "placeholderText" "disk/all/usedPercent"
-        ui.Attached "ToolTip"
+            locals = rootScope
+            (invoke context scopeObject locals "i18n" [(str "Space sensor:")])
+        enabled: sne (ui.lookup s "cfg_diskMode") (str "io")
+        placeholderText: "disk/all/usedPercent"
+        @attached ToolTip
           ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "A ksystemstats sensor id, e.g. disk/all/usedPercent for all disks, or disk/<id>/usedPercent for one (see 'kstatsviewer --list').")])
-        ui.Attached "ToolTip"
-          ui.live "visible" (fn (s:ui.Scope) -> ui.Value = ui.lookup s "hovered")
-      ui.Widget "Item"
-        ui.Attached "FormData"
-          ui.flag "isSection" true
-      ui.Widget "QQC2.CheckBox"
-        ui.id "showGraphs"
-        ui.Attached "FormData"
+            locals = rootScope
+            (invoke context scopeObject locals "i18n" [(str "A ksystemstats sensor id, e.g. disk/all/usedPercent for all disks, or disk/<id>/usedPercent for one (see 'kstatsviewer --list').")])
+        @attached ToolTip
+          visible: ui.lookup s "hovered"
+      Item
+        @attached FormData
+          isSection: true
+      QQC2.CheckBox
+        @id showGraphs
+        @attached FormData
           ui.bind "label" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Look:")])
+            locals = rootScope
+            (invoke context scopeObject locals "i18n" [(str "Look:")])
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "History graphs")])
-      ui.Widget "QQC2.CheckBox"
-        ui.id "colorLabels"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "History graphs")])
+      QQC2.CheckBox
+        @id colorLabels
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Coloured labels")])
-      ui.Widget "QQC2.CheckBox"
-        ui.id "valuesInside"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "Coloured labels")])
+      QQC2.CheckBox
+        @id valuesInside
         ui.bind "text" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Values inside the graphs (compact)")])
-      ui.Widget "QQC2.ComboBox"
-        ui.readonly "keys" "var" (dataValue.undefined)
-        ui.live "keys" fn (s:ui.Scope) -> ui.Value
-          (dataValue.arr [(dataValue.str "vertical"), (dataValue.str "stacked"), (dataValue.str "short"), (dataValue.str "full"), (dataValue.str "none")])
-        ui.Attached "FormData"
+          locals = rootScope
+          (invoke context scopeObject locals "i18n" [(str "Values inside the graphs (compact)")])
+      QQC2.ComboBox
+        @readonly keys: var = (undefined)
+        keys:
+          (arr [(str "vertical"), (str "stacked"), (str "short"), (str "full"), (str "none")])
+        @attached FormData
           ui.bind "label" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Labels:")])
+            locals = rootScope
+            (invoke context scopeObject locals "i18n" [(str "Labels:")])
         ui.bind "model" fn (context:i64, scopeObject:i64) -> ui.Value
-          locals = dataValue.rootScope
-          (dataValue.arr [(dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Sideways (CPU written vertically)")]), (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Stacked (C over P over U, letters upright)")]), (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "One letter (C, M, G…)")]), (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Full (CPU, MEM…)")]), (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "None (colours only)")])])
-        ui.live "currentIndex" fn (s:ui.Scope) -> ui.Value
-          (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 0.0), (dataValue.call_method (ui.lookup s "keys") "indexOf" [(ui.lookup s "cfg_labels")])])
+          locals = rootScope
+          (arr [(invoke context scopeObject locals "i18n" [(str "Sideways (CPU written vertically)")]), (invoke context scopeObject locals "i18n" [(str "Stacked (C over P over U, letters upright)")]), (invoke context scopeObject locals "i18n" [(str "One letter (C, M, G…)")]), (invoke context scopeObject locals "i18n" [(str "Full (CPU, MEM…)")]), (invoke context scopeObject locals "i18n" [(str "None (colours only)")])])
+        currentIndex:
+          (call_method (ui.lookup s "Math") "max" [(num 0.0), (call_method (ui.lookup s "keys") "indexOf" [(ui.lookup s "cfg_labels")])])
         ui.on "activated" fn (context:i64, scopeObject:i64, arguments:Array[ui.Value]) -> ui.Value
-          locals = dataValue.rootScope
-          _ = (dataValue.assign context scopeObject locals "cfg_labels" (dataValue.get_idx (dataValue.lookup context scopeObject locals "keys") (dataValue.lookup context scopeObject locals "currentIndex")))
-          dataValue.undefined
-      ui.Widget "RowLayout"
-        ui.Attached "FormData"
+          locals = rootScope
+          assign context scopeObject locals "cfg_labels" (get_idx (lookup context scopeObject locals "keys") (lookup context scopeObject locals "currentIndex"))
+          undefined
+      RowLayout
+        @attached FormData
           ui.bind "label" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Graph width:")])
-        ui.Widget "QQC2.Slider"
-          ui.id "graphWidth"
-          ui.num "from" 50.0
-          ui.num "to" 250.0
-          ui.num "stepSize" 10.0
-        ui.Widget "QQC2.Label"
-          ui.live "text" fn (s:ui.Scope) -> ui.Value
-            (dataValue.add (dataValue.get (ui.lookup s "graphWidth") "value") (dataValue.str "%"))
-      ui.Widget "QQC2.SpinBox"
-        ui.id "interval"
-        ui.Attached "FormData"
+            locals = rootScope
+            (invoke context scopeObject locals "i18n" [(str "Graph width:")])
+        QQC2.Slider
+          @id graphWidth
+          from: 50.0
+          to: 250.0
+          stepSize: 10.0
+        QQC2.Label
+          text:
+            (add (get (ui.lookup s "graphWidth") "value") (str "%"))
+      QQC2.SpinBox
+        @id interval
+        @attached FormData
           ui.bind "label" fn (context:i64, scopeObject:i64) -> ui.Value
-            locals = dataValue.rootScope
-            (dataValue.invoke context scopeObject locals "i18n" [(dataValue.str "Update every (ms):")])
-        ui.num "from" 250.0
-        ui.num "to" 10000.0
-        ui.num "stepSize" 250.0
+            locals = rootScope
+            (invoke context scopeObject locals "i18n" [(str "Update every (ms):")])
+        from: 250.0
+        to: 10000.0
+        stepSize: 250.0
 
 pub def register -> ()
   ui_items.init

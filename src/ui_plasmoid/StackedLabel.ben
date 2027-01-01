@@ -1,81 +1,81 @@
 import ui_component as ui
 import ui_core
 import ui_items
-import ui_values as dataValue
+from ui_values import num, div, call_method, mul, add, get, sub, Value
+from ui_values import rootScope, lookup, str, color, undefined, truthy, gt, bool
 
 
 pub def buildText_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
 
 def view1 -> ui.Entry
-  ui.Widget "Text"
-    ui.readonly "base" "real" (dataValue.num 0.0)
-    ui.live "base" fn (s:ui.Scope) -> ui.Value
-      (dataValue.div (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (dataValue.add (dataValue.mul (ui.lookup s "index") (dataValue.get (ui.lookup s "sl") "row")) (dataValue.div (dataValue.add (dataValue.get (ui.lookup s "sl") "row") (dataValue.get (ui.lookup s "sl") "capH")) (dataValue.num 2.0))) (dataValue.get (ui.lookup s "sl") "dpr"))]) (dataValue.get (ui.lookup s "sl") "dpr"))
-    ui.num "x" 0.0
-    ui.live "y" (fn (s:ui.Scope) -> ui.Value = dataValue.sub (ui.lookup s "base") (dataValue.get (ui.lookup s "fm") "ascent"))
-    ui.explicit "width"
-    ui.live "width" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sl") "implicitWidth")
-    ui.live "horizontalAlignment" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "AlignHCenter")
-    ui.live "text" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (dataValue.get (ui.lookup s "sl") "text") "charAt" [(ui.lookup s "index")])
-    ui.live "color" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "sl") "color")
-    ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "probe") "font")
-    ui.live "renderType" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "Text") "NativeRendering")
+  Text
+    @readonly base: real = (num 0.0)
+    base:
+      (div (call_method (ui.lookup s "Math") "round" [(mul (add (mul (ui.lookup s "index") (get (ui.lookup s "sl") "row")) (div (add (get (ui.lookup s "sl") "row") (get (ui.lookup s "sl") "capH")) (num 2.0))) (get (ui.lookup s "sl") "dpr"))]) (get (ui.lookup s "sl") "dpr"))
+    x: 0.0
+    y: sub (ui.lookup s "base") (get (ui.lookup s "fm") "ascent")
+    width: get (ui.lookup s "sl") "implicitWidth"
+    horizontalAlignment: get (ui.lookup s "Text") "AlignHCenter"
+    text:
+      (call_method (get (ui.lookup s "sl") "text") "charAt" [(ui.lookup s "index")])
+    color: get (ui.lookup s "sl") "color"
+    font: get (ui.lookup s "probe") "font"
+    renderType: get (ui.lookup s "Text") "NativeRendering"
 
-pub def probe_font_pixelSize context:i64 scopeObject:i64 -> dataValue.Value
-  locals = dataValue.rootScope
-  (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "max" [(dataValue.num 5.0), (dataValue.div (dataValue.call_method (dataValue.lookup context scopeObject locals "Math") "round" [(dataValue.mul (dataValue.div (dataValue.get (dataValue.lookup context scopeObject locals "sl") "capH") (dataValue.get (dataValue.lookup context scopeObject locals "sl") "capRatio")) (dataValue.get (dataValue.lookup context scopeObject locals "sl") "dpr"))]) (dataValue.get (dataValue.lookup context scopeObject locals "sl") "dpr"))])
+pub def probe_font_pixelSize context:i64 scopeObject:i64 -> Value
+  locals = rootScope
+  (call_method (lookup context scopeObject locals "Math") "max" [(num 5.0), (div (call_method (lookup context scopeObject locals "Math") "round" [(mul (div (get (lookup context scopeObject locals "sl") "capH") (get (lookup context scopeObject locals "sl") "capRatio")) (get (lookup context scopeObject locals "sl") "dpr"))]) (get (lookup context scopeObject locals "sl") "dpr"))])
 
 pub def build_StackedLabel buildRequest:ui_core.BuildReq -> i64
   ui.mount "StackedLabel" buildRequest view2
 
 def view2 -> ui.Entry
-  ui.Widget "Item"
-    ui.id "sl"
-    ui.property "text" "string" (dataValue.str "")
-    ui.property "h" "real" (dataValue.num 0.0)
-    ui.property "color" "color" (dataValue.color 0)
-    ui.readonly "dpr" "real" (dataValue.num 0.0)
-    ui.readonly "rowDev" "int" (dataValue.num 0.0)
-    ui.readonly "row" "real" (dataValue.num 0.0)
-    ui.readonly "capRatio" "real" (dataValue.num 0.0)
-    ui.readonly "gapDev" "int" (dataValue.num 0.0)
-    ui.readonly "capH" "real" (dataValue.num 0.0)
-    ui.num "h" 22.0
-    ui.live "dpr" fn (s:ui.Scope) -> ui.Value
-      mut _q_t0 = dataValue.undefined
-      if dataValue.truthy (dataValue.gt (dataValue.get (ui.lookup s "Screen") "devicePixelRatio") (dataValue.num 0.0))
-        _q_t0 = (dataValue.get (ui.lookup s "Screen") "devicePixelRatio")
+  Item
+    @id sl
+    @property text: string = (str "")
+    @property h: real = (num 0.0)
+    @property color: color = (color 0)
+    @readonly dpr: real = (num 0.0)
+    @readonly rowDev: int = (num 0.0)
+    @readonly row: real = (num 0.0)
+    @readonly capRatio: real = (num 0.0)
+    @readonly gapDev: int = (num 0.0)
+    @readonly capH: real = (num 0.0)
+    h: 22.0
+    dpr:
+      mut value0 = undefined
+      if truthy (gt (get (ui.lookup s "Screen") "devicePixelRatio") (num 0.0))
+        value0 = (get (ui.lookup s "Screen") "devicePixelRatio")
       else
-        _q_t0 = (dataValue.num 1.0)
-      _q_t0
-    ui.live "rowDev" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 1.0), (dataValue.call_method (ui.lookup s "Math") "floor" [(dataValue.mul (dataValue.div (dataValue.mul (ui.lookup s "h") (dataValue.num 0.92)) (dataValue.num 4.0)) (ui.lookup s "dpr"))])])
-    ui.live "row" (fn (s:ui.Scope) -> ui.Value = dataValue.div (ui.lookup s "rowDev") (ui.lookup s "dpr"))
-    ui.live "capRatio" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 0.5), (dataValue.call_method (ui.lookup s "Math") "min" [(dataValue.num 0.9), (dataValue.div (dataValue.get (dataValue.call_method (ui.lookup s "ref") "tightBoundingRect" [(dataValue.str "M")]) "height") (dataValue.num 100.0))])])
-    ui.live "gapDev" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 2.0), (dataValue.call_method (ui.lookup s "Math") "round" [(dataValue.mul (ui.lookup s "rowDev") (dataValue.num 0.3))])])
-    ui.live "capH" fn (s:ui.Scope) -> ui.Value
-      (dataValue.div (dataValue.call_method (ui.lookup s "Math") "max" [(dataValue.num 4.0), (dataValue.sub (ui.lookup s "rowDev") (ui.lookup s "gapDev"))]) (ui.lookup s "dpr"))
-    ui.live "implicitWidth" fn (s:ui.Scope) -> ui.Value
-      (dataValue.call_method (ui.lookup s "Math") "ceil" [(dataValue.add (dataValue.call_method (ui.lookup s "fm") "advanceWidth" [(dataValue.str "W")]) (dataValue.num 1.0))])
-    ui.live "implicitHeight" (fn (s:ui.Scope) -> ui.Value = dataValue.mul (ui.lookup s "row") (dataValue.get (ui.lookup s "text") "length"))
-    ui.Widget "FontMetrics"
-      ui.id "ref"
-      ui.value "bold" (dataValue.bool true) "font"
-      ui.value "pixelSize" (dataValue.num 100.0) "font"
-    ui.Widget "FontMetrics"
-      ui.id "fm"
-      ui.live "font" (fn (s:ui.Scope) -> ui.Value = dataValue.get (ui.lookup s "probe") "font")
-    ui.Widget "Text"
-      ui.id "probe"
-      ui.flag "visible" false
+        value0 = (num 1.0)
+      value0
+    rowDev:
+      (call_method (ui.lookup s "Math") "max" [(num 1.0), (call_method (ui.lookup s "Math") "floor" [(mul (div (mul (ui.lookup s "h") (num 0.92)) (num 4.0)) (ui.lookup s "dpr"))])])
+    row: div (ui.lookup s "rowDev") (ui.lookup s "dpr")
+    capRatio:
+      (call_method (ui.lookup s "Math") "max" [(num 0.5), (call_method (ui.lookup s "Math") "min" [(num 0.9), (div (get (call_method (ui.lookup s "ref") "tightBoundingRect" [(str "M")]) "height") (num 100.0))])])
+    gapDev:
+      (call_method (ui.lookup s "Math") "max" [(num 2.0), (call_method (ui.lookup s "Math") "round" [(mul (ui.lookup s "rowDev") (num 0.3))])])
+    capH:
+      (div (call_method (ui.lookup s "Math") "max" [(num 4.0), (sub (ui.lookup s "rowDev") (ui.lookup s "gapDev"))]) (ui.lookup s "dpr"))
+    implicitWidth:
+      (call_method (ui.lookup s "Math") "ceil" [(add (call_method (ui.lookup s "fm") "advanceWidth" [(str "W")]) (num 1.0))])
+    implicitHeight: mul (ui.lookup s "row") (get (ui.lookup s "text") "length")
+    FontMetrics
+      @id ref
+      ui.value "bold" (bool true) "font"
+      ui.value "pixelSize" (num 100.0) "font"
+    FontMetrics
+      @id fm
+      font: get (ui.lookup s "probe") "font"
+    Text
+      @id probe
+      visible: false
       ui.bind "pixelSize" probe_font_pixelSize "font"
-      ui.value "bold" (dataValue.bool true) "font"
-    ui.Widget "Repeater"
-      ui.live "model" (fn (s:ui.Scope) -> ui.Value = dataValue.get (dataValue.get (ui.lookup s "sl") "text") "length")
+      ui.value "bold" (bool true) "font"
+    Repeater
+      model: get (get (ui.lookup s "sl") "text") "length"
       ui.delegate "delegate" "Text" buildText_delegate
 
 pub def register -> ()
