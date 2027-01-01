@@ -6,16 +6,16 @@ import ChromeTitleArea
 import GpuPanel
 import HiddenChip
 import KineticScroll
-import MacComboBox
+import ui_shared.MacComboBox
 import MacComboItem
 import MacComboPopup
-import MacMenu
-import MacMenuBackground
-import MacMenuButton
-import MacMenuIcon
+import ui_shared.MacMenu
+import ui_shared.MacMenuBackground
+import ui_shared.MacMenuButton
+import ui_shared.MacMenuIcon
 import MacMenuItem
-import MacMenuSeparator
-import MacMenuStyle
+import ui_shared.MacMenuSeparator
+import ui_shared.MacMenuStyle
 import Main
 import Meter
 import ProcessTable
@@ -33,16 +33,16 @@ pub def register_all -> ()
   GpuPanel.register
   HiddenChip.register
   KineticScroll.register
-  MacComboBox.register
+  ui_shared.MacComboBox.register
   MacComboItem.register
   MacComboPopup.register
-  MacMenu.register
-  MacMenuBackground.register
-  MacMenuButton.register
-  MacMenuIcon.register
+  ui_shared.MacMenu.register
+  ui_shared.MacMenuBackground.register
+  ui_shared.MacMenuButton.register
+  ui_shared.MacMenuIcon.register
   MacMenuItem.register
-  MacMenuSeparator.register
-  MacMenuStyle.register
+  ui_shared.MacMenuSeparator.register
+  ui_shared.MacMenuStyle.register
   Main.register
   Meter.register
   ProcessTable.register
