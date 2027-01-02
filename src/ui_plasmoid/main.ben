@@ -463,21 +463,13 @@ pub def root_gpuPresentCallback context:i64 scopeObject:i64 parentEnv:Arc[Object
   lookup context scopeObject locals "tick"
   obj_put locals "out" (arr [])
   obj_put locals "i" (num 0.0)
-  mut value75 = true
-  while true
-    if not value75
-      value76 = num (to_num (lookup context scopeObject locals "i"))
-      value77 = add value76 (num 1.0)
-      assign context scopeObject locals "i" value77
-      value76
-    value75 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "maxGpus")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (lookup context scopeObject locals "maxGpus"))
     obj_put locals "g" (call_method (lookup context scopeObject locals "gpuSensors") "objectAt" [(lookup context scopeObject locals "i")])
     value79 = andThen (lookup context scopeObject locals "g") (fn () -> Value = (sne (get (get (lookup context scopeObject locals "g") "name") "value") undefined))
     value78 = andThen (value79) (fn () -> Value = (gt (get (invoke context scopeObject locals "String" [(get (get (lookup context scopeObject locals "g") "name") "value")]) "length") (num 0.0)))
     if truthy value78
       call_method (lookup context scopeObject locals "out") "push" [(lookup context scopeObject locals "i")]
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   onResult1 = fn (inputs1:Call) -> Value
     callbackScope1 = childScope locals
     obj_put callbackScope1 "i" (arg inputs1.args 0)
@@ -681,22 +673,14 @@ pub def Timer_triggered context:i64 scopeObject:i64 arguments:Array[Value] -> Va
   set (lookup context scopeObject locals "root") "hDisk" (call_method (lookup context scopeObject locals "root") "push" [(get (lookup context scopeObject locals "root") "hDisk"), (div (lookup context scopeObject locals "d") (get (lookup context scopeObject locals "root") "peakDisk"))])
   set (lookup context scopeObject locals "root") "hNet" (call_method (lookup context scopeObject locals "root") "push" [(get (lookup context scopeObject locals "root") "hNet"), (div (lookup context scopeObject locals "nt") (get (lookup context scopeObject locals "root") "peakNet"))])
   obj_put locals "i" (num 0.0)
-  mut value173 = true
-  while true
-    if not value173
-      value174 = num (to_num (lookup context scopeObject locals "i"))
-      value175 = add value174 (num 1.0)
-      assign context scopeObject locals "i" value175
-      value174
-    value173 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "gpuSensors") "count")))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "gpuSensors") "count"))
     obj_put locals "g" (call_method (lookup context scopeObject locals "gpuSensors") "objectAt" [(lookup context scopeObject locals "i")])
     if truthy (lookup context scopeObject locals "g")
       set (lookup context scopeObject locals "g") "hist" (call_method (lookup context scopeObject locals "root") "push" [(get (lookup context scopeObject locals "g") "hist"), (div (get (get (lookup context scopeObject locals "g") "usage") "value") (num 100.0))])
       value176 = orDefault (invoke context scopeObject locals "Number" [(get (get (lookup context scopeObject locals "g") "usedVram") "value")]) (num 0.0)
       value177 = orDefault (invoke context scopeObject locals "Number" [(get (get (lookup context scopeObject locals "g") "vramTotal") "value")]) (num 0.0)
       set (lookup context scopeObject locals "g") "vhist" (call_method (lookup context scopeObject locals "root") "push" [(get (lookup context scopeObject locals "g") "vhist"), (div value176 (call_method (lookup context scopeObject locals "Math") "max" [(num 1.0), value177]))])
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   value180 = (lookup context scopeObject locals "root")
   value178 = num (to_num (get value180 "tick"))
   value179 = add value178 (num 1.0)

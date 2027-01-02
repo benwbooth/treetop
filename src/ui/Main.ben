@@ -115,16 +115,7 @@ pub def updateTrayIcon context:i64 scopeObject:i64 arguments:Array[Value] -> Val
   obj_put locals "w" (div (sub (lookup context scopeObject locals "n") (mul (lookup context scopeObject locals "gap") (num 4.0))) (num 5.0))
   obj_put locals "svg" (str "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\">")
   obj_put locals "i" (num 0.0)
-  mut value12 = true
-  while true
-    if not value12
-      value13 = num (to_num (lookup context scopeObject locals "i"))
-      value14 = add value13 (num 1.0)
-      assign context scopeObject locals "i" value14
-      value13
-    value12 = false
-    if not (truthy (lt (lookup context scopeObject locals "i") (num 5.0)))
-      break
+  while truthy (lt (lookup context scopeObject locals "i") (num 5.0))
     obj_put locals "x" (mul (lookup context scopeObject locals "i") (add (lookup context scopeObject locals "w") (lookup context scopeObject locals "gap")))
     value15 = orDefault (get_idx (lookup context scopeObject locals "v") (lookup context scopeObject locals "i")) (num 0.0)
     obj_put locals "h" (call_method (lookup context scopeObject locals "Math") "max" [(num 2.0), (mul (call_method (lookup context scopeObject locals "Math") "min" [(num 1.0), value15]) (lookup context scopeObject locals "n"))])
@@ -133,6 +124,7 @@ pub def updateTrayIcon context:i64 scopeObject:i64 arguments:Array[Value] -> Val
     mut value17 = lookup context scopeObject locals "svg"
     value17 = assign context scopeObject locals "svg" (add value17 (add (add (add (add (add (add (add (add (add (add (str "<rect x=\"") (lookup context scopeObject locals "x")) (str "\" y=\"")) (sub (lookup context scopeObject locals "n") (lookup context scopeObject locals "h"))) (str "\" width=\"")) (lookup context scopeObject locals "w")) (str "\" height=\"")) (lookup context scopeObject locals "h")) (str "\" rx=\"2\" fill=\"")) (get_idx (lookup context scopeObject locals "c") (lookup context scopeObject locals "i"))) (str "\"/>")))
     value17
+    assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   call_method (lookup context scopeObject locals "mon") "write_tray_icon" [(add (lookup context scopeObject locals "svg") (str "</svg>"))]
   undefined
 
@@ -156,20 +148,12 @@ pub def applyNow context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put locals "g" (call_method (get (lookup context scopeObject locals "h") "gpu") "slice" [])
     obj_put locals "vr" (call_method (get (lookup context scopeObject locals "h") "vram") "slice" [])
     obj_put locals "i" (num 0.0)
-    mut value20 = true
-    while true
-      if not value20
-        value21 = num (to_num (lookup context scopeObject locals "i"))
-        value22 = add value21 (num 1.0)
-        assign context scopeObject locals "i" value22
-        value21
-      value20 = false
-      if not (truthy (lt (lookup context scopeObject locals "i") (get (get (lookup context scopeObject locals "s") "gpus") "length")))
-        break
+    while truthy (lt (lookup context scopeObject locals "i") (get (get (lookup context scopeObject locals "s") "gpus") "length"))
       value23 = orElse (get_idx (lookup context scopeObject locals "g") (lookup context scopeObject locals "i")) (fn () -> Value = (arr []))
       set_idx (lookup context scopeObject locals "g") (lookup context scopeObject locals "i") (invoke context scopeObject locals "push" [value23, (get (get_idx (get (lookup context scopeObject locals "s") "gpus") (lookup context scopeObject locals "i")) "busy")])
       value24 = orElse (get_idx (lookup context scopeObject locals "vr") (lookup context scopeObject locals "i")) (fn () -> Value = (arr []))
       set_idx (lookup context scopeObject locals "vr") (lookup context scopeObject locals "i") (invoke context scopeObject locals "push" [value24, (mul (div (get (get_idx (get (lookup context scopeObject locals "s") "gpus") (lookup context scopeObject locals "i")) "vramUsed") (call_method (lookup context scopeObject locals "Math") "max" [(num 1.0), (get (get_idx (get (lookup context scopeObject locals "s") "gpus") (lookup context scopeObject locals "i")) "vramTotal")])) (num 100.0))])
+      assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
     value25 = new_obj
     obj_put value25 "cpu" (invoke context scopeObject locals "push" [(get (lookup context scopeObject locals "h") "cpu"), (get (get (lookup context scopeObject locals "s") "cpu") "total")])
     obj_put value25 "mem" (invoke context scopeObject locals "push" [(get (lookup context scopeObject locals "h") "mem"), (mul (div (get (get (lookup context scopeObject locals "s") "mem") "used") (get (get (lookup context scopeObject locals "s") "mem") "total")) (num 100.0))])

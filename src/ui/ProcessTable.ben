@@ -159,16 +159,7 @@ pub def computeAutoWidths context:i64 scopeObject:i64 arguments:Array[Value] -> 
   value12 = new_obj
   obj_put locals "w" (object value12)
   obj_put locals "ci" (num 0.0)
-  mut value13 = true
-  while true
-    if not value13
-      value14 = num (to_num (lookup context scopeObject locals "ci"))
-      value15 = add value14 (num 1.0)
-      assign context scopeObject locals "ci" value15
-      value14
-    value13 = false
-    if not (truthy (lt (lookup context scopeObject locals "ci") (get (lookup context scopeObject locals "fcols") "length")))
-      break
+  while truthy (lt (lookup context scopeObject locals "ci") (get (lookup context scopeObject locals "fcols") "length"))
     obj_put locals "c" (get_idx (lookup context scopeObject locals "fcols") (lookup context scopeObject locals "ci"))
     obj_put locals "cIdx" (get_idx (lookup context scopeObject locals "ciMap") (get (lookup context scopeObject locals "c") "key"))
     obj_put locals "minW" (call_method (lookup context scopeObject locals "Math") "max" [(num 2.0), (add (get (get (lookup context scopeObject locals "c") "title") "length") (num 1.0))])
@@ -184,6 +175,7 @@ pub def computeAutoWidths context:i64 scopeObject:i64 arguments:Array[Value] -> 
       obj_put value18 "extra" value19
       obj_put value18 "cap" (invoke context scopeObject locals "autoFitCap" [(get (lookup context scopeObject locals "c") "key")])
       call_method (lookup context scopeObject locals "specs") "push" [(object value18)]
+    assign context scopeObject locals "ci" (add (num (to_num (lookup context scopeObject locals "ci"))) (num 1.0))
   obj_put locals "nSpec" (get (lookup context scopeObject locals "specs") "length")
   obj_put locals "nRows" (get (lookup context scopeObject locals "rows") "count")
   obj_put locals "i" (num 0.0)
@@ -255,19 +247,11 @@ pub def expandAutoWidthsFromDiff context:i64 scopeObject:i64 arguments:Array[Val
   obj_put locals "curW" (lookup context scopeObject locals "autoWidths")
   obj_put locals "specs" (arr [])
   obj_put locals "ci" (num 0.0)
-  mut value35 = true
-  while true
-    if not value35
-      value36 = num (to_num (lookup context scopeObject locals "ci"))
-      value37 = add value36 (num 1.0)
-      assign context scopeObject locals "ci" value37
-      value36
-    value35 = false
-    if not (truthy (lt (lookup context scopeObject locals "ci") (get (lookup context scopeObject locals "fcols") "length")))
-      break
+  while truthy (lt (lookup context scopeObject locals "ci") (get (lookup context scopeObject locals "fcols") "length"))
     obj_put locals "c" (get_idx (lookup context scopeObject locals "fcols") (lookup context scopeObject locals "ci"))
     obj_put locals "cIdx" (get_idx (lookup context scopeObject locals "ciMap") (get (lookup context scopeObject locals "c") "key"))
     if truthy (seq (lookup context scopeObject locals "cIdx") undefined)
+      assign context scopeObject locals "ci" (add (num (to_num (lookup context scopeObject locals "ci"))) (num 1.0))
       continue
     obj_put locals "cap" (invoke context scopeObject locals "autoFitCap" [(get (lookup context scopeObject locals "c") "key")])
     obj_put locals "minW" (call_method (lookup context scopeObject locals "Math") "max" [(num 2.0), (add (get (get (lookup context scopeObject locals "c") "title") "length") (num 1.0))])
@@ -283,6 +267,7 @@ pub def expandAutoWidthsFromDiff context:i64 scopeObject:i64 arguments:Array[Val
       obj_put value39 "cur" (lookup context scopeObject locals "prev")
       obj_put value39 "max" (lookup context scopeObject locals "prev")
       call_method (lookup context scopeObject locals "specs") "push" [(object value39)]
+    assign context scopeObject locals "ci" (add (num (to_num (lookup context scopeObject locals "ci"))) (num 1.0))
   if truthy (seq (get (lookup context scopeObject locals "specs") "length") (num 0.0))
     return undefined
   obj_put locals "nSpec" (get (lookup context scopeObject locals "specs") "length")
@@ -342,19 +327,11 @@ pub def expandAutoWidthsFromDiff context:i64 scopeObject:i64 arguments:Array[Val
   value54 = new_obj
   obj_put locals "next" (call_method (lookup context scopeObject locals "Object") "assign" [(object value54), (lookup context scopeObject locals "curW")])
   obj_put locals "si" (num 0.0)
-  mut value55 = true
-  while true
-    if not value55
-      value56 = num (to_num (lookup context scopeObject locals "si"))
-      value57 = add value56 (num 1.0)
-      assign context scopeObject locals "si" value57
-      value56
-    value55 = false
-    if not (truthy (lt (lookup context scopeObject locals "si") (lookup context scopeObject locals "nSpec")))
-      break
+  while truthy (lt (lookup context scopeObject locals "si") (lookup context scopeObject locals "nSpec"))
     obj_put locals "sp" (get_idx (lookup context scopeObject locals "specs") (lookup context scopeObject locals "si"))
     if truthy (gt (get (lookup context scopeObject locals "sp") "max") (get (lookup context scopeObject locals "sp") "cur"))
       set_idx (lookup context scopeObject locals "next") (get (lookup context scopeObject locals "sp") "key") (get (lookup context scopeObject locals "sp") "max")
+    assign context scopeObject locals "si" (add (num (to_num (lookup context scopeObject locals "si"))) (num 1.0))
   assign context scopeObject locals "autoWidths" (lookup context scopeObject locals "next")
   undefined
 
@@ -434,16 +411,7 @@ pub def applyDiff context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy value64
     obj_put locals "byKey" (lookup context scopeObject locals "rowByKey")
     obj_put locals "ci" (num 0.0)
-    mut value66 = true
-    while true
-      if not value66
-        value67 = num (to_num (lookup context scopeObject locals "ci"))
-        value68 = add value67 (num 1.0)
-        assign context scopeObject locals "ci" value68
-        value67
-      value66 = false
-      if not (truthy (lt (lookup context scopeObject locals "ci") (get (get (lookup context scopeObject locals "d") "changed") "length")))
-        break
+    while truthy (lt (lookup context scopeObject locals "ci") (get (get (lookup context scopeObject locals "d") "changed") "length"))
       obj_put locals "rawRow" (get_idx (get_idx (get (lookup context scopeObject locals "d") "changed") (lookup context scopeObject locals "ci")) (num 1.0))
       mut value70 = (lookup context scopeObject locals "rawRow")
       if truthy value70
@@ -460,6 +428,7 @@ pub def applyDiff context:i64 scopeObject:i64 arguments:Array[Value] -> Value
           assign context scopeObject locals "rowByKeySize" value73
           value72
         set_idx (lookup context scopeObject locals "byKey") (get (lookup context scopeObject locals "rawRow") "key") (lookup context scopeObject locals "rawRow")
+      assign context scopeObject locals "ci" (add (num (to_num (lookup context scopeObject locals "ci"))) (num 1.0))
     assign context scopeObject locals "pendingDiff" (lookup context scopeObject locals "d")
     call_method (lookup context scopeObject locals "flushDiffTimer") "restart" []
     return undefined
@@ -514,16 +483,7 @@ pub def applyDiffAnchored context:i64 scopeObject:i64 arguments:Array[Value] -> 
   obj_put locals "byKey" (lookup context scopeObject locals "rowByKey")
   obj_put locals "longest" (lookup context scopeObject locals "maxLineChars")
   obj_put locals "ci" (num 0.0)
-  mut value78 = true
-  while true
-    if not value78
-      value79 = num (to_num (lookup context scopeObject locals "ci"))
-      value80 = add value79 (num 1.0)
-      assign context scopeObject locals "ci" value80
-      value79
-    value78 = false
-    if not (truthy (lt (lookup context scopeObject locals "ci") (get (get (lookup context scopeObject locals "d") "changed") "length")))
-      break
+  while truthy (lt (lookup context scopeObject locals "ci") (get (get (lookup context scopeObject locals "d") "changed") "length"))
     obj_put locals "pair" (get_idx (get (lookup context scopeObject locals "d") "changed") (lookup context scopeObject locals "ci"))
     obj_put locals "i" (get_idx (lookup context scopeObject locals "pair") (num 0.0))
     obj_put locals "rawRow" (get_idx (lookup context scopeObject locals "pair") (num 1.0))
@@ -535,6 +495,7 @@ pub def applyDiffAnchored context:i64 scopeObject:i64 arguments:Array[Value] -> 
     value82 = if truthy (lookup context scopeObject locals "isMove") then (get_idx (lookup context scopeObject locals "byKey") (lookup context scopeObject locals "rawRow")) else (lookup context scopeObject locals "rawRow")
     obj_put locals "row" value82
     if truthy (lnot (lookup context scopeObject locals "row"))
+      assign context scopeObject locals "ci" (add (num (to_num (lookup context scopeObject locals "ci"))) (num 1.0))
       continue
     if truthy (lt (lookup context scopeObject locals "i") (get (lookup context scopeObject locals "rows") "count"))
       call_method (lookup context scopeObject locals "rows") "set" [(lookup context scopeObject locals "i"), (lookup context scopeObject locals "row")]
@@ -553,6 +514,7 @@ pub def applyDiffAnchored context:i64 scopeObject:i64 arguments:Array[Value] -> 
       obj_put locals "n" (add (add (add (get (get (lookup context scopeObject locals "row") "prefix") "length") (num 2.0)) (call_method (lookup context scopeObject locals "Math") "min" [(add (lookup context scopeObject locals "maxRowCommand") (num 2.0)), (get value85 "length")])) value86)
       if truthy (gt (lookup context scopeObject locals "n") (lookup context scopeObject locals "longest"))
         assign context scopeObject locals "longest" (lookup context scopeObject locals "n")
+    assign context scopeObject locals "ci" (add (num (to_num (lookup context scopeObject locals "ci"))) (num 1.0))
   if truthy (sne (lookup context scopeObject locals "longest") (lookup context scopeObject locals "maxLineChars"))
     assign context scopeObject locals "maxLineChars" (lookup context scopeObject locals "longest")
   if truthy (gt (get (lookup context scopeObject locals "rows") "count") (get (lookup context scopeObject locals "d") "count"))
@@ -562,19 +524,11 @@ pub def applyDiffAnchored context:i64 scopeObject:i64 arguments:Array[Value] -> 
     value87 = new_obj
     obj_put locals "pruned" (object value87)
     obj_put locals "pi" (num 0.0)
-    mut value88 = true
-    while true
-      if not value88
-        value89 = num (to_num (lookup context scopeObject locals "pi"))
-        value90 = add value89 (num 1.0)
-        assign context scopeObject locals "pi" value90
-        value89
-      value88 = false
-      if not (truthy (lt (lookup context scopeObject locals "pi") (get (lookup context scopeObject locals "k") "length")))
-        break
+    while truthy (lt (lookup context scopeObject locals "pi") (get (lookup context scopeObject locals "k") "length"))
       obj_put locals "pk" (get_idx (lookup context scopeObject locals "k") (lookup context scopeObject locals "pi"))
       if truthy (sne (get_idx (lookup context scopeObject locals "byKey") (lookup context scopeObject locals "pk")) undefined)
         set_idx (lookup context scopeObject locals "pruned") (lookup context scopeObject locals "pk") (get_idx (lookup context scopeObject locals "byKey") (lookup context scopeObject locals "pk"))
+      assign context scopeObject locals "pi" (add (num (to_num (lookup context scopeObject locals "pi"))) (num 1.0))
     assign context scopeObject locals "rowByKey" (lookup context scopeObject locals "pruned")
     assign context scopeObject locals "rowByKeySize" (get (lookup context scopeObject locals "k") "length")
   value91 = andThen (gt (get (lookup context scopeObject locals "d") "count") (num 0.0)) (fn () -> Value = orElse (seq (lookup context scopeObject locals "currentKey") (str "")) (fn () -> Value = (lt (call_method (lookup context scopeObject locals "k") "indexOf" [(lookup context scopeObject locals "currentKey")]) (num 0.0))))
@@ -1075,16 +1029,7 @@ pub def fixedHtml context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "baseFg" (lookup context scopeObject locals "fg")
   obj_put locals "out" (str "")
   obj_put locals "ci" (num 0.0)
-  mut value142 = true
-  while true
-    if not value142
-      value143 = num (to_num (lookup context scopeObject locals "ci"))
-      value144 = add value143 (num 1.0)
-      assign context scopeObject locals "ci" value144
-      value143
-    value142 = false
-    if not (truthy (lt (lookup context scopeObject locals "ci") (get (lookup context scopeObject locals "cols") "length")))
-      break
+  while truthy (lt (lookup context scopeObject locals "ci") (get (lookup context scopeObject locals "cols") "length"))
     obj_put locals "c" (get_idx (lookup context scopeObject locals "cols") (lookup context scopeObject locals "ci"))
     obj_put locals "idx" (get_idx (lookup context scopeObject locals "ciMap") (get (lookup context scopeObject locals "c") "key"))
     value145 = if truthy (sne (lookup context scopeObject locals "idx") undefined)
@@ -1106,6 +1051,7 @@ pub def fixedHtml context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     value151 = if truthy (seq (lookup context scopeObject locals "col") (lookup context scopeObject locals "baseFg")) then (lookup context scopeObject locals "esc") else (add (add (add (add (str "<font color='") (lookup context scopeObject locals "col")) (str "'>")) (lookup context scopeObject locals "esc")) (str "</font>"))
     value150 = assign context scopeObject locals "out" (add value150 value151)
     value150
+    assign context scopeObject locals "ci" (add (num (to_num (lookup context scopeObject locals "ci"))) (num 1.0))
   return (lookup context scopeObject locals "out")
   undefined
 
