@@ -357,6 +357,14 @@ pub def find_node nodes:Array[json.Json] node_id:String node_type:String -> Opti
     return Some n
   None
 
+pub def list_text_fields nodes:Array[json.Json] -> Array[String]
+  mut fields:Array[String] = []
+  for node in nodes
+    kind = node.s "t"
+    if kind == "TextField" or kind == "TextInput"
+      fields.push (node.s "text")
+  fields
+
 pub def list_text_items nodes:Array[json.Json] -> Array[String]
   mut out: Array[String] = []
   lv_opt = find_node nodes "list" "ListView"
@@ -593,6 +601,8 @@ def main -> ()
     t_p2 = os_monotonic_ms
     dx2 = drag_x + 60
     dy2 = drag_y + 15
+    ## A literal in the invoking command line can itself match a process.
+    absent = "systemdz${time.now_millis.value}"
     pr2 = run_probe bin "interactive" [
       "wait 600",
       "dump s0_init",
@@ -632,6 +642,14 @@ def main -> ()
       "key Escape",
       "wait 2400",
       "dump s7_cleared",
+      "click ${filter_box.x} ${filter_box.y}",
+      "wait 150",
+      "type $absent",
+      "wait 2400",
+      "dump s6_empty",
+      "key Escape",
+      "wait 2400",
+      "dump after_empty",
       "press $drag_x $drag_y",
       "move $dx2 $dy2",
       "release $dx2 $dy2",
@@ -656,30 +674,29 @@ def main -> ()
     n5d = load_dump_nodes pr2.out_dir "s5_scrolled_down"
     n5u = load_dump_nodes pr2.out_dir "s5_scrolled_up"
     n6 = load_dump_nodes pr2.out_dir "s6_filtered"
+    n_empty = load_dump_nodes pr2.out_dir "s6_empty"
     n7 = load_dump_nodes pr2.out_dir "s7_cleared"
     n8 = load_dump_nodes pr2.out_dir "s8_after_drag"
 
     ## 8. ProcessTable rows + Filter typing
     init_rows = list_text_items n0
     filt_rows = list_text_items n6
+    ## Virtualized rows can expose more text cells after filtering. Check a
+    ## narrower query separately and verify Escape restores both states.
+    empty_rows = list_text_items n_empty
+    empty_fields = list_text_fields n_empty
+    restored = load_dump_nodes pr2.out_dir "after_empty"
+    restored_rows = list_text_items restored
     clr_rows = list_text_items n7
-    mut filt_fields: Array[String] = []
-    for n in n6
-      t = n.s "t"
-      if t == "TextField" or t == "TextInput"
-        filt_fields.push (n.s "text")
-    mut clr_fields: Array[String] = []
-    for n in n7
-      t = n.s "t"
-      if t == "TextField" or t == "TextInput"
-        clr_fields.push (n.s "text")
+    filt_fields = list_text_fields n6
+    clr_fields = list_text_fields n7
     mut has_systemd_row = false
     for row_txt in filt_rows
       if row_txt.string.to_ascii_lower.contains "systemd"
         has_systemd_row = true
         break
-    filt_ok = health2.is_empty and init_rows.length >= 20 and (str_array_has filt_fields "systemd") and filt_rows.length > 0 and filt_rows.length < init_rows.length and has_systemd_row and (not (str_array_has clr_fields "systemd")) and clr_rows.length > filt_rows.length
-    detail8 = "init_texts=${init_rows.length}, filtered=${filt_rows.length}, cleared=${clr_rows.length}, fields=[${filt_fields.string.join ", "}], new_js=${njs2.length}" + (if health2.is_empty then "" else ", health=$health2")
+    filt_ok = health2.is_empty and init_rows.length >= 20 and (str_array_has filt_fields "systemd") and filt_rows.length > 0 and empty_rows.is_empty and (str_array_has empty_fields absent) and has_systemd_row and (not (str_array_has clr_fields "systemd")) and clr_rows.length >= 20 and restored_rows.length >= 20 and (not (str_array_has (list_text_fields restored) absent))
+    detail8 = "init_texts=${init_rows.length}, filtered=${filt_rows.length}, restored=${restored_rows.length}, unmatched=${empty_rows.length}, cleared=${clr_rows.length}, fields=[${filt_fields.string.join ", "}], new_js=${njs2.length}" + (if health2.is_empty then "" else ", health=$health2")
     record st "ProcessTable rows + Filter typing" filt_ok detail8 t_p2
 
     ## 9. Hold toggle
