@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -48,14 +49,10 @@ pub def c_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       break
     obj_put locals "s" (get_idx (lookup context scopeObject locals "series") (lookup context scopeObject locals "si"))
     obj_put locals "vals" (get (lookup context scopeObject locals "s") "values")
-    mut value7 = (lnot (lookup context scopeObject locals "vals"))
-    if not (truthy value7)
-      value7 = (lt (get (lookup context scopeObject locals "vals") "length") (num 2.0))
+    value7 = orElse (lnot (lookup context scopeObject locals "vals")) (fn () -> Value = (lt (get (lookup context scopeObject locals "vals") "length") (num 2.0)))
     if truthy value7
       continue
-    mut value8 = (lookup context scopeObject locals "mirrored")
-    if truthy value8
-      value8 = (seq (lookup context scopeObject locals "si") (num 1.0))
+    value8 = andThen (lookup context scopeObject locals "mirrored") (fn () -> Value = (seq (lookup context scopeObject locals "si") (num 1.0)))
     obj_put locals "down" value8
     value9 = if truthy (lookup context scopeObject locals "mirrored") then (div (lookup context scopeObject locals "h") (num 2.0)) else (lookup context scopeObject locals "h")
     obj_put locals "span" value9

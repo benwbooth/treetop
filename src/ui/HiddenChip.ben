@@ -30,12 +30,10 @@ def view1 -> ui.Entry
       value2 = if truthy (ui.lookup s "inline") then (num 3.0) else (num 6.0)
       if truthy (ui.lookup s "inline") then (num 3.0) else (num 6.0)
     color:
-      mut value3 = undefined
       if truthy (get (ui.lookup s "hover") "hovered")
-        value3 = (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "win") "cMagenta") "r"), (get (get (ui.lookup s "win") "cMagenta") "g"), (get (get (ui.lookup s "win") "cMagenta") "b"), (num 0.15)])
+        (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "win") "cMagenta") "r"), (get (get (ui.lookup s "win") "cMagenta") "g"), (get (get (ui.lookup s "win") "cMagenta") "b"), (num 0.15)])
       else
-        value3 = (str "transparent")
-      value3
+        (str "transparent")
     ui.bind "color" chip_border_color "border"
     ui.value "width" (num 1.0) "border"
     HoverHandler

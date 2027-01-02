@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 from ui_values import orDefault
 import ui_component as ui
 import ui_core
@@ -13,15 +14,12 @@ pub def v context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   obj_put locals "x" (arg arguments 0)
   obj_put locals "unit" (arg arguments 1)
   obj_put locals "digits" (arg arguments 2)
-  mut value0 = (seq (lookup context scopeObject locals "x") nullValue)
-  if not (truthy value0)
-    value0 = (seq (lookup context scopeObject locals "x") undefined)
-  mut value1 = undefined
-  if truthy value0
-    value1 = (str "—")
+  value0 = orElse (seq (lookup context scopeObject locals "x") nullValue) (fn () -> Value = (seq (lookup context scopeObject locals "x") undefined))
+  value1 = if truthy value0
+    (str "—")
   else
     value2 = orDefault (lookup context scopeObject locals "digits") (num 0.0)
-    value1 = (add (call_method (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "x")]) "toFixed" [value2]) (lookup context scopeObject locals "unit"))
+    (add (call_method (invoke context scopeObject locals "Number" [(lookup context scopeObject locals "x")]) "toFixed" [value2]) (lookup context scopeObject locals "unit"))
   return value1
   undefined
 
@@ -55,10 +53,8 @@ pub def Meter_value_text2 context:i64 scopeObject:i64 -> Value
 
 pub def Meter_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value8 = (get (lookup context scopeObject locals "eh") "hovered")
-  if truthy value8
-    value8 = (get (lookup context scopeObject locals "tipGate") "armed")
-  value8
+  value8 = andThen (get (lookup context scopeObject locals "eh") "hovered") (fn () -> Value = (get (lookup context scopeObject locals "tipGate") "armed"))
+  andThen (get (lookup context scopeObject locals "eh") "hovered") (fn () -> Value = (get (lookup context scopeObject locals "tipGate") "armed"))
 
 pub def buildMeter_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view1
@@ -99,31 +95,27 @@ pub def Meter_value_segments2 context:i64 scopeObject:i64 -> Value
 
 pub def Meter_value_text3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value13 = undefined
-  if truthy (get (lookup context scopeObject locals "modelData") "idle")
+  value13 = if truthy (get (lookup context scopeObject locals "modelData") "idle")
     value14 = if truthy (get (lookup context scopeObject locals "modelData") "guess") then (str "idle? ") else (str "idle ")
-    value13 = value14
+    value14
   else
-    value13 = (str "")
+    (str "")
   value15 = orDefault (get (lookup context scopeObject locals "modelData") "pct") (num 0.0)
   (add (add (add (add (add (add (add (str "ROCm · ") (get (lookup context scopeObject locals "modelData") "user")) (str " · ")) (call_method (lookup context scopeObject locals "Fmt") "bytes" [(get (lookup context scopeObject locals "modelData") "vram")])) (str " · ")) value13) (call_method value15 "toFixed" [(num 0.0)])) (str "%"))
 
 pub def Meter_value_text4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value17 = undefined
-  if truthy (get (lookup context scopeObject locals "modelData") "idle")
+  value17 = if truthy (get (lookup context scopeObject locals "modelData") "idle")
     value18 = if truthy (get (lookup context scopeObject locals "modelData") "guess") then (str " treetop hasn't seen which program ran work last, so this goes to the newest program holding queues — a guess until it sees one at work.") else (str "")
-    value17 = (add (add (str "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: ") (str "ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU.")) value18)
+    (add (add (str "\n\nRight now none of its compute work is running, yet the GPU stays busy (and at full clock) since its last work: ") (str "ROCm queues left waiting, as llama.cpp/ollama does while a model stays loaded. Unloading the model (ollama stop) frees the GPU.")) value18)
   else
-    value17 = (str "")
+    (str "")
   (add (add (add (add (add (add (add (add (get (lookup context scopeObject locals "modelData") "name") (str " (PID ")) (get (lookup context scopeObject locals "modelData") "pid")) (str ", ")) (get (lookup context scopeObject locals "modelData") "user")) (str ") holds ROCm compute queues on this GPU. ")) (str "The kernel doesn't time ROCm work per program, so its share is an estimate: the GPU's busy time that timed work ")) (str "doesn't explain, split by how often each program's waves were on the GPU.")) value17)
 
 pub def Meter_value_visible2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value20 = (get (lookup context scopeObject locals "rh") "hovered")
-  if truthy value20
-    value20 = (get (lookup context scopeObject locals "tipGate") "armed")
-  value20
+  value20 = andThen (get (lookup context scopeObject locals "rh") "hovered") (fn () -> Value = (get (lookup context scopeObject locals "tipGate") "armed"))
+  andThen (get (lookup context scopeObject locals "rh") "hovered") (fn () -> Value = (get (lookup context scopeObject locals "tipGate") "armed"))
 
 pub def buildMeter_delegate2 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view2
@@ -253,10 +245,8 @@ pub def Meter_value_text5 context:i64 scopeObject:i64 -> Value
 
 pub def Meter_value_visible3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value40 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") nullValue)
-  if truthy value40
-    value40 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") undefined)
-  value40
+  value40 = andThen (sne (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") nullValue) (fn () -> Value = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") undefined))
+  andThen (sne (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") nullValue) (fn () -> Value = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "memBusy") undefined))
 
 pub def Meter_value_labelWidth4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -276,10 +266,8 @@ pub def Meter_value_text6 context:i64 scopeObject:i64 -> Value
 
 pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value43 = (get (get (lookup context scopeObject locals "panel") "gpu") "rocm")
-  if not (truthy value43)
-    value43 = (arr [])
-  value43
+  value43 = orElse (get (get (lookup context scopeObject locals "panel") "gpu") "rocm") (fn () -> Value = (arr []))
+  orElse (get (get (lookup context scopeObject locals "panel") "gpu") "rocm") (fn () -> Value = (arr []))
 
 pub def Text_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -289,9 +277,7 @@ pub def Text_value_visible context:i64 scopeObject:i64 -> Value
 pub def Text_value_text4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value46 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "unattributed") (num 0.0)
-  mut value47 = (get (get (lookup context scopeObject locals "panel") "gpu") "rocm")
-  if not (truthy value47)
-    value47 = (arr [])
+  value47 = orElse (get (get (lookup context scopeObject locals "panel") "gpu") "rocm") (fn () -> Value = (arr []))
   value48 = if truthy (get value47 "length") then (add (add (str "none of the ROCm programs here (") (call_method (call_method (get (get (lookup context scopeObject locals "panel") "gpu") "rocm") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "name")))]) "join" [(str ", ")])) (str ") had work on the GPU when sampled, so ")) else (str "")
   (add (add (add (add (str "⚠ ") (call_method value46 "toFixed" [(num 0.0)])) (str "% of the busy time isn't from any process treetop can see: ")) value48) (str "other users' processes without root access, or a stuck GPU job."))
 
@@ -344,26 +330,19 @@ pub def Meter_value_text8 context:i64 scopeObject:i64 -> Value
 
 pub def Meter_value_visible5 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  mut value60 = (get (lookup context scopeObject locals "gh") "hovered")
-  if truthy value60
-    value60 = (get (lookup context scopeObject locals "tipGate") "armed")
-  value60
+  value60 = andThen (get (lookup context scopeObject locals "gh") "hovered") (fn () -> Value = (get (lookup context scopeObject locals "tipGate") "armed"))
+  andThen (get (lookup context scopeObject locals "gh") "hovered") (fn () -> Value = (get (lookup context scopeObject locals "tipGate") "armed"))
 
 pub def Repeater_value_model2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value63 = if truthy (get (get (lookup context scopeObject locals "panel") "gpu") "powerCap") then (add (str " / ") (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "powerCap"), (str " W")])) else (str "")
-  mut value64 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm") nullValue)
-  if truthy value64
-    value64 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm") undefined)
-  mut value65 = undefined
-  if truthy value64
-    mut value66 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanPct") nullValue)
-    if truthy value66
-      value66 = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanPct") undefined)
+  value64 = andThen (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm") nullValue) (fn () -> Value = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm") undefined))
+  value65 = if truthy value64
+    value66 = andThen (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanPct") nullValue) (fn () -> Value = (sne (get (get (lookup context scopeObject locals "panel") "gpu") "fanPct") undefined))
     value67 = if truthy value66 then (add (add (str " (") (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "fanPct"), (str "%")])) (str ")")) else (str "")
-    value65 = (add (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm"), (str " rpm")]) value67)
+    (add (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "fanRpm"), (str " rpm")]) value67)
   else
-    value65 = (str "—")
+    (str "—")
   (arr [(arr [(str "Shader clock"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "sclk"), (str " MHz")])]), (arr [(str "Memory clock"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "mclk"), (str " MHz")])]), (arr [(str "Edge temp"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "temp"), (str " °C")])]), (arr [(str "Junction"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "tempJunction"), (str " °C")])]), (arr [(str "Memory temp"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "tempMem"), (str " °C")])]), (arr [(str "Power"), (add (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "power"), (str " W")]) value63)]), (arr [(str "Voltage"), (call_method (lookup context scopeObject locals "panel") "v" [(get (get (lookup context scopeObject locals "panel") "gpu") "voltage"), (str " mV")])]), (arr [(str "Fan"), value65])])
 
 pub def Sparkline_value_series context:i64 scopeObject:i64 -> Value

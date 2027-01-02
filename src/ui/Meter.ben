@@ -80,12 +80,10 @@ def view2 -> ui.Entry
         color: get (ui.lookup s "meter") "textColor"
         style: get (ui.lookup s "Text") "Outline"
         styleColor:
-          mut value3 = undefined
           if truthy (gt (get (get (ui.lookup s "meter") "textColor") "hslLightness") (num 0.5))
-            value3 = (call_method (ui.lookup s "Qt") "rgba" [(num 0.0), (num 0.0), (num 0.0), (num 0.7)])
+            (call_method (ui.lookup s "Qt") "rgba" [(num 0.0), (num 0.0), (num 0.0), (num 0.7)])
           else
-            value3 = (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.7)])
-          value3
+            (call_method (ui.lookup s "Qt") "rgba" [(num 1.0), (num 1.0), (num 1.0), (num 0.7)])
 
 pub def register -> ()
   ui_items.init

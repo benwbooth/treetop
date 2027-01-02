@@ -1,3 +1,4 @@
+from ui_values import andThen, orElse
 import ui_component as ui
 import ui_core
 import ui_items
@@ -18,9 +19,7 @@ pub def shape context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     call_method (lookup context scopeObject locals "ctx") "rect" [(num 0.0), (sub (lookup context scopeObject locals "hh") (lookup context scopeObject locals "fh")), (lookup context scopeObject locals "w"), (lookup context scopeObject locals "fh")]
     return (gt (lookup context scopeObject locals "fh") (num 0.0))
   obj_put locals "v" (get (lookup context scopeObject locals "stat") "history")
-  mut value0 = (lnot (lookup context scopeObject locals "v"))
-  if not (truthy value0)
-    value0 = (lt (get (lookup context scopeObject locals "v") "length") (num 2.0))
+  value0 = orElse (lnot (lookup context scopeObject locals "v")) (fn () -> Value = (lt (get (lookup context scopeObject locals "v") "length") (num 2.0)))
   if truthy value0
     return (bool false)
   obj_put locals "n" (get (lookup context scopeObject locals "v") "length")
@@ -80,12 +79,8 @@ pub def graph_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     set (lookup context scopeObject locals "ctx") "fillStyle" (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (get (lookup context scopeObject locals "stat") "color") "r"), (get (get (lookup context scopeObject locals "stat") "color") "g"), (get (get (lookup context scopeObject locals "stat") "color") "b"), value25])
     call_method (lookup context scopeObject locals "ctx") "fill" []
   obj_put locals "v" (get (lookup context scopeObject locals "stat") "history")
-  mut value27 = (lnot (get (lookup context scopeObject locals "stat") "bar"))
-  if truthy value27
-    value27 = (lookup context scopeObject locals "v")
-  mut value26 = value27
-  if truthy value26
-    value26 = (ge (get (lookup context scopeObject locals "v") "length") (num 2.0))
+  value27 = andThen (lnot (get (lookup context scopeObject locals "stat") "bar")) (fn () -> Value = (lookup context scopeObject locals "v"))
+  value26 = andThen (value27) (fn () -> Value = (ge (get (lookup context scopeObject locals "v") "length") (num 2.0)))
   if truthy value26
     call_method (lookup context scopeObject locals "ctx") "beginPath" []
     obj_put locals "i" (num 0.0)
@@ -170,13 +165,8 @@ def view1 -> ui.Entry
     verticalLabel: false
     stackedLabel: false
     inside:
-      mut value4 = (ui.lookup s "overlay")
-      if truthy value4
-        mut value5 = (ui.lookup s "showGraph")
-        if not (truthy value5)
-          value5 = (ui.lookup s "bar")
-        value4 = value5
-      value4
+      value4 = andThen (ui.lookup s "overlay") (fn () -> Value = orElse (ui.lookup s "showGraph") (fn () -> Value = (ui.lookup s "bar")))
+      andThen (ui.lookup s "overlay") (fn () -> Value = orElse (ui.lookup s "showGraph") (fn () -> Value = (ui.lookup s "bar")))
     spacing:
       (call_method (ui.lookup s "Math") "round" [(mul (ui.lookup s "h") (num 0.06))])
     ui.action "historyChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "graph") "requestPaint" []))
@@ -186,10 +176,8 @@ def view1 -> ui.Entry
       ui.action "hoveredChanged" (fn (s:ui.Scope) -> ui.Value = (call_method (ui.lookup s "stat") "hoverChanged" [(ui.lookup s "hovered")]))
     StackedLabel
       visible:
-        mut value6 = (get (ui.lookup s "stat") "stackedLabel")
-        if truthy value6
-          value6 = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0))
-        value6
+        value6 = andThen (get (ui.lookup s "stat") "stackedLabel") (fn () -> Value = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0)))
+        andThen (get (ui.lookup s "stat") "stackedLabel") (fn () -> Value = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0)))
       @attached Layout
         alignment: get (ui.lookup s "Qt") "AlignVCenter"
       text: get (ui.lookup s "stat") "label"
@@ -199,10 +187,8 @@ def view1 -> ui.Entry
         if truthy (get (ui.lookup s "stat") "colorLabel") then (get (ui.lookup s "stat") "color") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
     Item
       visible:
-        mut value9 = (get (ui.lookup s "stat") "verticalLabel")
-        if truthy value9
-          value9 = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0))
-        value9
+        value9 = andThen (get (ui.lookup s "stat") "verticalLabel") (fn () -> Value = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0)))
+        andThen (get (ui.lookup s "stat") "verticalLabel") (fn () -> Value = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0)))
       @attached Layout
         alignment: get (ui.lookup s "Qt") "AlignVCenter"
       implicitWidth: get (ui.lookup s "vlabel") "implicitHeight"
@@ -221,13 +207,9 @@ def view1 -> ui.Entry
         renderType: get (ui.lookup s "Text") "NativeRendering"
     Text
       visible:
-        mut value13 = (lnot (get (ui.lookup s "stat") "verticalLabel"))
-        if truthy value13
-          value13 = (lnot (get (ui.lookup s "stat") "stackedLabel"))
-        mut value12 = value13
-        if truthy value12
-          value12 = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0))
-        value12
+        value13 = andThen (lnot (get (ui.lookup s "stat") "verticalLabel")) (fn () -> Value = (lnot (get (ui.lookup s "stat") "stackedLabel")))
+        value12 = andThen (value13) (fn () -> Value = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0)))
+        andThen (value13) (fn () -> Value = (gt (get (get (ui.lookup s "stat") "label") "length") (num 0.0)))
       text: get (ui.lookup s "stat") "label"
       color:
         value14 = if truthy (get (ui.lookup s "stat") "colorLabel") then (get (ui.lookup s "stat") "color") else (get (get (ui.lookup s "Kirigami") "Theme") "textColor")
@@ -239,25 +221,21 @@ def view1 -> ui.Entry
         alignment: get (ui.lookup s "Qt") "AlignVCenter"
     Rectangle
       visible:
-        mut value16 = (get (ui.lookup s "stat") "showGraph")
-        if not (truthy value16)
-          value16 = (get (ui.lookup s "stat") "bar")
-        value16
+        value16 = orElse (get (ui.lookup s "stat") "showGraph") (fn () -> Value = (get (ui.lookup s "stat") "bar"))
+        orElse (get (ui.lookup s "stat") "showGraph") (fn () -> Value = (get (ui.lookup s "stat") "bar"))
       @attached Layout
         alignment: get (ui.lookup s "Qt") "AlignVCenter"
       @attached Layout
         preferredWidth:
-          mut value19 = undefined
           if truthy (get (ui.lookup s "stat") "inside")
-            value19 = (call_method (ui.lookup s "Math") "max" [(add (get (ui.lookup s "valueInside") "implicitWidth") (num 4.0)), (call_method (ui.lookup s "Math") "round" [(mul (mul (get (ui.lookup s "stat") "h") (num 1.56)) (get (ui.lookup s "stat") "graphWidthFactor"))])])
+            (call_method (ui.lookup s "Math") "max" [(add (get (ui.lookup s "valueInside") "implicitWidth") (num 4.0)), (call_method (ui.lookup s "Math") "round" [(mul (mul (get (ui.lookup s "stat") "h") (num 1.56)) (get (ui.lookup s "stat") "graphWidthFactor"))])])
           else
             mut value20 = undefined
             if truthy (get (ui.lookup s "stat") "bar")
               value20 = (call_method (ui.lookup s "Math") "round" [(mul (get (ui.lookup s "stat") "h") (num 0.4))])
             else
               value20 = (call_method (ui.lookup s "Math") "round" [(mul (mul (get (ui.lookup s "stat") "h") (num 1.56)) (get (ui.lookup s "stat") "graphWidthFactor"))])
-            value19 = value20
-          value19
+            value20
       @attached Layout
         preferredHeight:
           (call_method (ui.lookup s "Math") "round" [(mul (get (ui.lookup s "stat") "h") (num 0.8))])
@@ -267,10 +245,8 @@ def view1 -> ui.Entry
       radius: 1.0
       Rectangle
         visible:
-          mut value22 = (get (ui.lookup s "stat") "bar")
-          if truthy value22
-            value22 = (lnot (get (ui.lookup s "stat") "inside"))
-          value22
+          value22 = andThen (get (ui.lookup s "stat") "bar") (fn () -> Value = (lnot (get (ui.lookup s "stat") "inside")))
+          andThen (get (ui.lookup s "stat") "bar") (fn () -> Value = (lnot (get (ui.lookup s "stat") "inside")))
         anchors.left: get (ui.lookup s "parent") "left"
         anchors.right: get (ui.lookup s "parent") "right"
         anchors.bottom: get (ui.lookup s "parent") "bottom"
@@ -291,10 +267,8 @@ def view1 -> ui.Entry
         @id graph
         ui.method "shape" shape
         visible:
-          mut value24 = (lnot (get (ui.lookup s "stat") "bar"))
-          if not (truthy value24)
-            value24 = (get (ui.lookup s "stat") "inside")
-          value24
+          value24 = orElse (lnot (get (ui.lookup s "stat") "bar")) (fn () -> Value = (get (ui.lookup s "stat") "inside"))
+          orElse (lnot (get (ui.lookup s "stat") "bar")) (fn () -> Value = (get (ui.lookup s "stat") "inside"))
         anchors.fill: ui.lookup s "parent"
         ui.value "margins" (num 1.0) "anchors"
         renderStrategy: get (ui.lookup s "Canvas") "Threaded"

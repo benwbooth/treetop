@@ -1,3 +1,4 @@
+from ui_values import Value, andThen
 import ui_component as ui
 import ui_core
 import ui_items
@@ -29,12 +30,10 @@ def view1 -> ui.Entry
       anchors.fill: ui.lookup s "parent"
       radius: 3.0
       color:
-        mut value0 = undefined
         if truthy (get (ui.lookup s "hover") "hovered")
-          value0 = (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "win") "textColor") "r"), (get (get (ui.lookup s "win") "textColor") "g"), (get (get (ui.lookup s "win") "textColor") "b"), (num 0.07)])
+          (call_method (ui.lookup s "Qt") "rgba" [(get (get (ui.lookup s "win") "textColor") "r"), (get (get (ui.lookup s "win") "textColor") "g"), (get (get (ui.lookup s "win") "textColor") "b"), (num 0.07)])
         else
-          value0 = (str "transparent")
-        value0
+          (str "transparent")
     HoverHandler
       @id hover
       cursorShape: get (ui.lookup s "Qt") "PointingHandCursor"
@@ -71,13 +70,9 @@ def view1 -> ui.Entry
           if truthy (get (ui.lookup s "actHover") "hovered") then (get (ui.lookup s "win") "cMagenta") else (get (ui.lookup s "win") "dimColor")
         @attached ToolTip
           visible:
-            mut value6 = (get (ui.lookup s "actHover") "hovered")
-            if truthy value6
-              value6 = (gt (get (get (ui.lookup s "h") "actionTip") "length") (num 0.0))
-            mut value5 = value6
-            if truthy value5
-              value5 = (get (ui.lookup s "tipGate") "armed")
-            value5
+            value6 = andThen (get (ui.lookup s "actHover") "hovered") (fn () -> Value = (gt (get (get (ui.lookup s "h") "actionTip") "length") (num 0.0)))
+            value5 = andThen (value6) (fn () -> Value = (get (ui.lookup s "tipGate") "armed"))
+            andThen (value6) (fn () -> Value = (get (ui.lookup s "tipGate") "armed"))
         @attached ToolTip
           text: get (ui.lookup s "h") "actionTip"
         @attached ToolTip
