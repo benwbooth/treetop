@@ -75,8 +75,7 @@ pub def FrameAnimation_triggered context:i64 scopeObject:i64 arguments:Array[Val
       assign context scopeObject locals "vx" (num 0.0)
     else
       set (get (lookup context scopeObject locals "k") "view") "contentX" (lookup context scopeObject locals "x")
-    mut value10 = lookup context scopeObject locals "vx"
-    value10 = assign context scopeObject locals "vx" (mul value10 (lookup context scopeObject locals "decay"))
+    assign context scopeObject locals "vx" (mul (lookup context scopeObject locals "vx") (lookup context scopeObject locals "decay"))
     if truthy (lt (call_method (lookup context scopeObject locals "Math") "abs" [(lookup context scopeObject locals "vx")]) (num 12.0))
       assign context scopeObject locals "vx" (num 0.0)
   if truthy (sne (lookup context scopeObject locals "vy") (num 0.0))
@@ -85,8 +84,7 @@ pub def FrameAnimation_triggered context:i64 scopeObject:i64 arguments:Array[Val
       assign context scopeObject locals "vy" (num 0.0)
     else
       set (get (lookup context scopeObject locals "k") "view") "contentY" (lookup context scopeObject locals "y")
-    mut value11 = lookup context scopeObject locals "vy"
-    value11 = assign context scopeObject locals "vy" (mul value11 (lookup context scopeObject locals "decay"))
+    assign context scopeObject locals "vy" (mul (lookup context scopeObject locals "vy") (lookup context scopeObject locals "decay"))
     if truthy (lt (call_method (lookup context scopeObject locals "Math") "abs" [(lookup context scopeObject locals "vy")]) (num 12.0))
       assign context scopeObject locals "vy" (num 0.0)
   value12 = andThen (seq (lookup context scopeObject locals "vx") (num 0.0)) (fn () -> Value = (seq (lookup context scopeObject locals "vy") (num 0.0)))

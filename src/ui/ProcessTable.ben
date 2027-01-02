@@ -2066,8 +2066,7 @@ pub def bind_dividerXs_323Callback context:i64 scopeObject:i64 parentEnv:Arc[Obj
   obj_put locals "n" (num 0.0)
   for value263 in for_of_values (lookup context scopeObject locals "fixedColumns")
     obj_put locals "c" value263
-    mut value264 = lookup context scopeObject locals "n"
-    value264 = assign context scopeObject locals "n" (add value264 (add (get (lookup context scopeObject locals "c") "chars") (num 1.0)))
+    assign context scopeObject locals "n" (add (lookup context scopeObject locals "n") (add (get (lookup context scopeObject locals "c") "chars") (num 1.0)))
     call_method (lookup context scopeObject locals "xs") "push" [(sub (add (num 4.0) (mul (lookup context scopeObject locals "n") (lookup context scopeObject locals "cw"))) (mul (lookup context scopeObject locals "cw") (num 0.5)))]
   return (lookup context scopeObject locals "xs")
   undefined
