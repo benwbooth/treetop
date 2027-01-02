@@ -37,20 +37,12 @@ pub def c_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   call_method (lookup context scopeObject locals "ctx") "stroke" []
   obj_put locals "step" (div (lookup context scopeObject locals "w") (call_method (lookup context scopeObject locals "Math") "max" [(num 1.0), (sub (lookup context scopeObject locals "capacity") (num 1.0))]))
   obj_put locals "si" (num 0.0)
-  mut value4 = true
-  while true
-    if not value4
-      value5 = num (to_num (lookup context scopeObject locals "si"))
-      value6 = add value5 (num 1.0)
-      assign context scopeObject locals "si" value6
-      value5
-    value4 = false
-    if not (truthy (lt (lookup context scopeObject locals "si") (get (lookup context scopeObject locals "series") "length")))
-      break
+  while truthy (lt (lookup context scopeObject locals "si") (get (lookup context scopeObject locals "series") "length"))
     obj_put locals "s" (get_idx (lookup context scopeObject locals "series") (lookup context scopeObject locals "si"))
     obj_put locals "vals" (get (lookup context scopeObject locals "s") "values")
     value7 = orElse (lnot (lookup context scopeObject locals "vals")) (fn () -> Value = (lt (get (lookup context scopeObject locals "vals") "length") (num 2.0)))
     if truthy value7
+      assign context scopeObject locals "si" (add (num (to_num (lookup context scopeObject locals "si"))) (num 1.0))
       continue
     value8 = andThen (lookup context scopeObject locals "mirrored") (fn () -> Value = (seq (lookup context scopeObject locals "si") (num 1.0)))
     obj_put locals "down" value8
@@ -83,6 +75,7 @@ pub def c_paint context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     set (lookup context scopeObject locals "ctx") "strokeStyle" (get (lookup context scopeObject locals "s") "color")
     set (lookup context scopeObject locals "ctx") "lineWidth" (num 1.5)
     call_method (lookup context scopeObject locals "ctx") "stroke" []
+    assign context scopeObject locals "si" (add (num (to_num (lookup context scopeObject locals "si"))) (num 1.0))
   undefined
 
 pub def build_Sparkline buildRequest:ui_core.BuildReq -> i64

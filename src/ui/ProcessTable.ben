@@ -193,24 +193,17 @@ pub def computeAutoWidths context:i64 scopeObject:i64 arguments:Array[Value] -> 
     value23 = orDefault (get (lookup context scopeObject locals "r") "cells") (str "")
     obj_put locals "arr" (call_method (invoke context scopeObject locals "String" [value23]) "split" [(str "")])
     obj_put locals "si" (num 0.0)
-    mut value24 = true
-    while true
-      if not value24
-        value25 = num (to_num (lookup context scopeObject locals "si"))
-        value26 = add value25 (num 1.0)
-        assign context scopeObject locals "si" value26
-        value25
-      value24 = false
-      if not (truthy (lt (lookup context scopeObject locals "si") (lookup context scopeObject locals "nSpec")))
-        break
+    while truthy (lt (lookup context scopeObject locals "si") (lookup context scopeObject locals "nSpec"))
       obj_put locals "sp" (get_idx (lookup context scopeObject locals "specs") (lookup context scopeObject locals "si"))
       obj_put locals "raw" (get_idx (lookup context scopeObject locals "arr") (get (lookup context scopeObject locals "sp") "idx"))
       value27 = orElse (lnot (lookup context scopeObject locals "raw")) (fn () -> Value = (seq (get (lookup context scopeObject locals "raw") "length") (num 0.0)))
       if truthy value27
+        assign context scopeObject locals "si" (add (num (to_num (lookup context scopeObject locals "si"))) (num 1.0))
         continue
       obj_put locals "need" (add (get (lookup context scopeObject locals "raw") "length") (get (lookup context scopeObject locals "sp") "extra"))
       if truthy (gt (lookup context scopeObject locals "need") (get_idx (lookup context scopeObject locals "w") (get (lookup context scopeObject locals "sp") "key")))
         set_idx (lookup context scopeObject locals "w") (get (lookup context scopeObject locals "sp") "key") (lookup context scopeObject locals "need")
+      assign context scopeObject locals "si" (add (num (to_num (lookup context scopeObject locals "si"))) (num 1.0))
   value28 = if truthy (lookup context scopeObject locals "resetAll")
     value29 = new_obj
     (object value29)
@@ -301,20 +294,12 @@ pub def expandAutoWidthsFromDiff context:i64 scopeObject:i64 arguments:Array[Val
     value48 = orDefault (get (lookup context scopeObject locals "row") "cells") (str "")
     obj_put locals "arr" (call_method (invoke context scopeObject locals "String" [value48]) "split" [(str "")])
     obj_put locals "si" (num 0.0)
-    mut value49 = true
-    while true
-      if not value49
-        value50 = num (to_num (lookup context scopeObject locals "si"))
-        value51 = add value50 (num 1.0)
-        assign context scopeObject locals "si" value51
-        value50
-      value49 = false
-      if not (truthy (lt (lookup context scopeObject locals "si") (lookup context scopeObject locals "nSpec")))
-        break
+    while truthy (lt (lookup context scopeObject locals "si") (lookup context scopeObject locals "nSpec"))
       obj_put locals "sp" (get_idx (lookup context scopeObject locals "specs") (lookup context scopeObject locals "si"))
       obj_put locals "raw" (get_idx (lookup context scopeObject locals "arr") (get (lookup context scopeObject locals "sp") "idx"))
       value52 = orElse (lnot (lookup context scopeObject locals "raw")) (fn () -> Value = (seq (get (lookup context scopeObject locals "raw") "length") (num 0.0)))
       if truthy value52
+        assign context scopeObject locals "si" (add (num (to_num (lookup context scopeObject locals "si"))) (num 1.0))
         continue
       obj_put locals "need" (add (get (lookup context scopeObject locals "raw") "length") (get (lookup context scopeObject locals "sp") "extra"))
       if truthy (gt (lookup context scopeObject locals "need") (get (lookup context scopeObject locals "sp") "max"))
@@ -322,6 +307,7 @@ pub def expandAutoWidthsFromDiff context:i64 scopeObject:i64 arguments:Array[Val
         set (lookup context scopeObject locals "sp") "max" value53
         if truthy (gt (get (lookup context scopeObject locals "sp") "max") (get (lookup context scopeObject locals "sp") "cur"))
           assign context scopeObject locals "grew" (bool true)
+      assign context scopeObject locals "si" (add (num (to_num (lookup context scopeObject locals "si"))) (num 1.0))
   if truthy (lnot (lookup context scopeObject locals "grew"))
     return undefined
   value54 = new_obj
