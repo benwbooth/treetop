@@ -378,264 +378,90 @@ pub def menuAction context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     call_method (lookup context scopeObject locals "table") "signalSelected" [(invoke context scopeObject locals "Number" [(call_method (lookup context scopeObject locals "id") "slice" [(num 7.0)])])]
     return undefined
   value42 = (lookup context scopeObject locals "id")
-  mut value43: i64 = -1
-  if value43 < 0
-    if strict_eq value42 (str "about")
-      value43 = 0
-  if value43 < 0
-    if strict_eq value42 (str "autostart")
-      value43 = 1
-  if value43 < 0
-    if strict_eq value42 (str "own-tray")
-      value43 = 2
-  if value43 < 0
-    if strict_eq value42 (str "root")
-      value43 = 3
-  if value43 < 0
-    if strict_eq value42 (str "hide")
-      value43 = 4
-  if value43 < 0
-    if strict_eq value42 (str "quit")
-      value43 = 5
-  if value43 < 0
-    if strict_eq value42 (str "find")
-      value43 = 6
-  if value43 < 0
-    if strict_eq value42 (str "clear-filter")
-      value43 = 7
-  if value43 < 0
-    if strict_eq value42 (str "tag")
-      value43 = 8
-  if value43 < 0
-    if strict_eq value42 (str "clear-tags")
-      value43 = 9
-  if value43 < 0
-    if strict_eq value42 (str "view-tree")
-      value43 = 10
-  if value43 < 0
-    if strict_eq value42 (str "view-flat")
-      value43 = 11
-  if value43 < 0
-    if strict_eq value42 (str "view-containers")
-      value43 = 12
-  if value43 < 0
-    if strict_eq value42 (str "view-gpu")
-      value43 = 13
-  if value43 < 0
-    if strict_eq value42 (str "hold")
-      value43 = 14
-  if value43 < 0
-    if strict_eq value42 (str "expand-all")
-      value43 = 15
-  if value43 < 0
-    if strict_eq value42 (str "collapse-all")
-      value43 = 16
-  if value43 < 0
-    if strict_eq value42 (str "sort-cpu")
-      value43 = 17
-  if value43 < 0
-    if strict_eq value42 (str "sort-mem")
-      value43 = 18
-  if value43 < 0
-    if strict_eq value42 (str "sort-time")
-      value43 = 19
-  if value43 < 0
-    if strict_eq value42 (str "resources")
-      value43 = 20
-  if value43 < 0
-    if strict_eq value42 (str "cards")
-      value43 = 21
-  if value43 < 0
-    if strict_eq value42 (str "meters")
-      value43 = 22
-  if value43 < 0
-    if strict_eq value42 (str "combine")
-      value43 = 23
-  if value43 < 0
-    if strict_eq value42 (str "tint")
-      value43 = 24
-  if value43 < 0
-    if strict_eq value42 (str "kernel")
-      value43 = 25
-  if value43 < 0
-    if strict_eq value42 (str "zoom-in")
-      value43 = 26
-  if value43 < 0
-    if strict_eq value42 (str "zoom-out")
-      value43 = 27
-  if value43 < 0
-    if strict_eq value42 (str "zoom-reset")
-      value43 = 28
-  if value43 < 0
-    if strict_eq value42 (str "details")
-      value43 = 29
-  if value43 < 0
-    if strict_eq value42 (str "focus")
-      value43 = 30
-  if value43 < 0
-    if strict_eq value42 (str "nice-up")
-      value43 = 31
-  if value43 < 0
-    if strict_eq value42 (str "nice-down")
-      value43 = 32
-  if value43 < 0
-    if strict_eq value42 (str "keys")
-      value43 = 33
-  mut value44 = false
-  while true
-    if value44 or value43 == 0
-      value44 = true
-      call_method (lookup context scopeObject locals "aboutDialog") "open" []
-      break
-    if value44 or value43 == 1
-      value44 = true
-      call_method (lookup context scopeObject locals "win") "setAutostart" [(lnot (get (lookup context scopeObject locals "win") "autostart"))]
-      break
-    if value44 or value43 == 2
-      value44 = true
-      set (lookup context scopeObject locals "settings") "ownTrayIcon" (lnot (get (lookup context scopeObject locals "settings") "ownTrayIcon"))
-      break
-    if value44 or value43 == 3
-      value44 = true
-      set (lookup context scopeObject locals "settings") "rootMode" (lnot (get (lookup context scopeObject locals "win") "rootActive"))
-      call_method (lookup context scopeObject locals "mon") "set_root_mode" [(lnot (get (lookup context scopeObject locals "win") "rootActive"))]
-      break
-    if value44 or value43 == 4
-      value44 = true
-      call_method (lookup context scopeObject locals "win") "hide" []
-      break
-    if value44 or value43 == 5
-      value44 = true
-      call_method (lookup context scopeObject locals "Qt") "quit" []
-      break
-    if value44 or value43 == 6
-      value44 = true
-      call_method (lookup context scopeObject locals "filterField") "forceActiveFocus" []
-      break
-    if value44 or value43 == 7
-      value44 = true
-      set (lookup context scopeObject locals "filterField") "text" (str "")
-      call_method (lookup context scopeObject locals "table") "forceActiveFocus" []
-      break
-    if value44 or value43 == 8
-      value44 = true
-      if truthy (gt (get (lookup context scopeObject locals "table") "currentPid") (num 0.0))
-        value45 = new_obj
-        obj_put locals "tg" (call_method (lookup context scopeObject locals "Object") "assign" [(object value45), (get (lookup context scopeObject locals "table") "tagged")])
-        if truthy (get_idx (lookup context scopeObject locals "tg") (get (lookup context scopeObject locals "table") "currentPid"))
-          del (lookup context scopeObject locals "tg") (to_str (get (lookup context scopeObject locals "table") "currentPid"))
-        else
-          set_idx (lookup context scopeObject locals "tg") (get (lookup context scopeObject locals "table") "currentPid") (bool true)
-        set (lookup context scopeObject locals "table") "tagged" (lookup context scopeObject locals "tg")
-      break
-    if value44 or value43 == 9
-      value44 = true
-      value46 = new_obj
-      set (lookup context scopeObject locals "table") "tagged" (object value46)
-      break
-    if value44 or value43 == 10
-      value44 = true
-      call_method (lookup context scopeObject locals "win") "setView" [(str "tree")]
-      break
-    if value44 or value43 == 11
-      value44 = true
-      call_method (lookup context scopeObject locals "win") "setView" [(str "flat")]
-      break
-    if value44 or value43 == 12
-      value44 = true
-      call_method (lookup context scopeObject locals "win") "setView" [(str "containers")]
-      break
-    if value44 or value43 == 13
-      value44 = true
-      call_method (lookup context scopeObject locals "win") "setView" [(str "gpu")]
-      break
-    if value44 or value43 == 14
-      value44 = true
-      set (lookup context scopeObject locals "win") "held" (lnot (get (lookup context scopeObject locals "win") "held"))
-      break
-    if value44 or value43 == 15
-      value44 = true
-      call_method (lookup context scopeObject locals "mon") "set_expanded_all" [(bool true)]
-      break
-    if value44 or value43 == 16
-      value44 = true
-      call_method (lookup context scopeObject locals "mon") "set_expanded_all" [(bool false)]
-      break
-    if value44 or value43 == 17
-      value44 = true
-      set (lookup context scopeObject locals "table") "sortKey" (str "pid")
-      call_method (lookup context scopeObject locals "table") "sortBy" [(str "cpu")]
-      break
-    if value44 or value43 == 18
-      value44 = true
-      set (lookup context scopeObject locals "table") "sortKey" (str "cpu")
-      call_method (lookup context scopeObject locals "table") "sortBy" [(str "mem")]
-      break
-    if value44 or value43 == 19
-      value44 = true
-      set (lookup context scopeObject locals "table") "sortKey" (str "cpu")
-      call_method (lookup context scopeObject locals "table") "sortBy" [(str "time")]
-      break
-    if value44 or value43 == 20
-      value44 = true
-      set (lookup context scopeObject locals "settings") "showResources" (lnot (get (lookup context scopeObject locals "settings") "showResources"))
-      break
-    if value44 or value43 == 21
-      value44 = true
-      set (lookup context scopeObject locals "settings") "showCards" (lnot (get (lookup context scopeObject locals "settings") "showCards"))
-      break
-    if value44 or value43 == 22
-      value44 = true
-      set (lookup context scopeObject locals "settings") "showMeters" (lnot (get (lookup context scopeObject locals "settings") "showMeters"))
-      break
-    if value44 or value43 == 23
-      value44 = true
-      set (lookup context scopeObject locals "settings") "cpuCombined" (lnot (get (lookup context scopeObject locals "settings") "cpuCombined"))
-      break
-    if value44 or value43 == 24
-      value44 = true
-      set (lookup context scopeObject locals "settings") "tintColumns" (lnot (get (lookup context scopeObject locals "settings") "tintColumns"))
-      break
-    if value44 or value43 == 25
-      value44 = true
-      set (lookup context scopeObject locals "settings") "showKernel" (lnot (get (lookup context scopeObject locals "settings") "showKernel"))
-      call_method (lookup context scopeObject locals "mon") "set_show_kernel" [(get (lookup context scopeObject locals "settings") "showKernel")]
-      call_method (lookup context scopeObject locals "table") "refreshRows" []
-      break
-    if value44 or value43 == 26
-      value44 = true
-      set (lookup context scopeObject locals "settings") "fontDelta" (call_method (lookup context scopeObject locals "Math") "min" [(num 8.0), (add (get (lookup context scopeObject locals "settings") "fontDelta") (num 0.5))])
-      break
-    if value44 or value43 == 27
-      value44 = true
-      set (lookup context scopeObject locals "settings") "fontDelta" (call_method (lookup context scopeObject locals "Math") "max" [(neg (num 4.0)), (sub (get (lookup context scopeObject locals "settings") "fontDelta") (num 0.5))])
-      break
-    if value44 or value43 == 28
-      value44 = true
-      set (lookup context scopeObject locals "settings") "fontDelta" (num 0.0)
-      break
-    if value44 or value43 == 29
-      value44 = true
-      if truthy (gt (get (lookup context scopeObject locals "table") "currentPid") (num 0.0))
-        call_method (lookup context scopeObject locals "table") "showDetails" [(get (lookup context scopeObject locals "table") "currentPid")]
-      break
-    if value44 or value43 == 30
-      value44 = true
-      call_method (lookup context scopeObject locals "table") "toggleFocus" [(get (lookup context scopeObject locals "table") "currentPid")]
-      break
-    if value44 or value43 == 31
-      value44 = true
-      call_method (lookup context scopeObject locals "table") "renice" [(num 1.0)]
-      break
-    if value44 or value43 == 32
-      value44 = true
-      call_method (lookup context scopeObject locals "table") "renice" [(neg (num 1.0))]
-      break
-    if value44 or value43 == 33
-      value44 = true
-      call_method (lookup context scopeObject locals "helpDialog") "open" []
-      break
-    break
+  if strict_eq value42 (str "about")
+    call_method (lookup context scopeObject locals "aboutDialog") "open" []
+  else if strict_eq value42 (str "autostart")
+    call_method (lookup context scopeObject locals "win") "setAutostart" [(lnot (get (lookup context scopeObject locals "win") "autostart"))]
+  else if strict_eq value42 (str "own-tray")
+    set (lookup context scopeObject locals "settings") "ownTrayIcon" (lnot (get (lookup context scopeObject locals "settings") "ownTrayIcon"))
+  else if strict_eq value42 (str "root")
+    set (lookup context scopeObject locals "settings") "rootMode" (lnot (get (lookup context scopeObject locals "win") "rootActive"))
+    call_method (lookup context scopeObject locals "mon") "set_root_mode" [(lnot (get (lookup context scopeObject locals "win") "rootActive"))]
+  else if strict_eq value42 (str "hide")
+    call_method (lookup context scopeObject locals "win") "hide" []
+  else if strict_eq value42 (str "quit")
+    call_method (lookup context scopeObject locals "Qt") "quit" []
+  else if strict_eq value42 (str "find")
+    call_method (lookup context scopeObject locals "filterField") "forceActiveFocus" []
+  else if strict_eq value42 (str "clear-filter")
+    set (lookup context scopeObject locals "filterField") "text" (str "")
+    call_method (lookup context scopeObject locals "table") "forceActiveFocus" []
+  else if strict_eq value42 (str "tag")
+    if truthy (gt (get (lookup context scopeObject locals "table") "currentPid") (num 0.0))
+      value45 = new_obj
+      obj_put locals "tg" (call_method (lookup context scopeObject locals "Object") "assign" [(object value45), (get (lookup context scopeObject locals "table") "tagged")])
+      if truthy (get_idx (lookup context scopeObject locals "tg") (get (lookup context scopeObject locals "table") "currentPid"))
+        del (lookup context scopeObject locals "tg") (to_str (get (lookup context scopeObject locals "table") "currentPid"))
+      else
+        set_idx (lookup context scopeObject locals "tg") (get (lookup context scopeObject locals "table") "currentPid") (bool true)
+      set (lookup context scopeObject locals "table") "tagged" (lookup context scopeObject locals "tg")
+  else if strict_eq value42 (str "clear-tags")
+    value46 = new_obj
+    set (lookup context scopeObject locals "table") "tagged" (object value46)
+  else if strict_eq value42 (str "view-tree")
+    call_method (lookup context scopeObject locals "win") "setView" [(str "tree")]
+  else if strict_eq value42 (str "view-flat")
+    call_method (lookup context scopeObject locals "win") "setView" [(str "flat")]
+  else if strict_eq value42 (str "view-containers")
+    call_method (lookup context scopeObject locals "win") "setView" [(str "containers")]
+  else if strict_eq value42 (str "view-gpu")
+    call_method (lookup context scopeObject locals "win") "setView" [(str "gpu")]
+  else if strict_eq value42 (str "hold")
+    set (lookup context scopeObject locals "win") "held" (lnot (get (lookup context scopeObject locals "win") "held"))
+  else if strict_eq value42 (str "expand-all")
+    call_method (lookup context scopeObject locals "mon") "set_expanded_all" [(bool true)]
+  else if strict_eq value42 (str "collapse-all")
+    call_method (lookup context scopeObject locals "mon") "set_expanded_all" [(bool false)]
+  else if strict_eq value42 (str "sort-cpu")
+    set (lookup context scopeObject locals "table") "sortKey" (str "pid")
+    call_method (lookup context scopeObject locals "table") "sortBy" [(str "cpu")]
+  else if strict_eq value42 (str "sort-mem")
+    set (lookup context scopeObject locals "table") "sortKey" (str "cpu")
+    call_method (lookup context scopeObject locals "table") "sortBy" [(str "mem")]
+  else if strict_eq value42 (str "sort-time")
+    set (lookup context scopeObject locals "table") "sortKey" (str "cpu")
+    call_method (lookup context scopeObject locals "table") "sortBy" [(str "time")]
+  else if strict_eq value42 (str "resources")
+    set (lookup context scopeObject locals "settings") "showResources" (lnot (get (lookup context scopeObject locals "settings") "showResources"))
+  else if strict_eq value42 (str "cards")
+    set (lookup context scopeObject locals "settings") "showCards" (lnot (get (lookup context scopeObject locals "settings") "showCards"))
+  else if strict_eq value42 (str "meters")
+    set (lookup context scopeObject locals "settings") "showMeters" (lnot (get (lookup context scopeObject locals "settings") "showMeters"))
+  else if strict_eq value42 (str "combine")
+    set (lookup context scopeObject locals "settings") "cpuCombined" (lnot (get (lookup context scopeObject locals "settings") "cpuCombined"))
+  else if strict_eq value42 (str "tint")
+    set (lookup context scopeObject locals "settings") "tintColumns" (lnot (get (lookup context scopeObject locals "settings") "tintColumns"))
+  else if strict_eq value42 (str "kernel")
+    set (lookup context scopeObject locals "settings") "showKernel" (lnot (get (lookup context scopeObject locals "settings") "showKernel"))
+    call_method (lookup context scopeObject locals "mon") "set_show_kernel" [(get (lookup context scopeObject locals "settings") "showKernel")]
+    call_method (lookup context scopeObject locals "table") "refreshRows" []
+  else if strict_eq value42 (str "zoom-in")
+    set (lookup context scopeObject locals "settings") "fontDelta" (call_method (lookup context scopeObject locals "Math") "min" [(num 8.0), (add (get (lookup context scopeObject locals "settings") "fontDelta") (num 0.5))])
+  else if strict_eq value42 (str "zoom-out")
+    set (lookup context scopeObject locals "settings") "fontDelta" (call_method (lookup context scopeObject locals "Math") "max" [(neg (num 4.0)), (sub (get (lookup context scopeObject locals "settings") "fontDelta") (num 0.5))])
+  else if strict_eq value42 (str "zoom-reset")
+    set (lookup context scopeObject locals "settings") "fontDelta" (num 0.0)
+  else if strict_eq value42 (str "details")
+    if truthy (gt (get (lookup context scopeObject locals "table") "currentPid") (num 0.0))
+      call_method (lookup context scopeObject locals "table") "showDetails" [(get (lookup context scopeObject locals "table") "currentPid")]
+  else if strict_eq value42 (str "focus")
+    call_method (lookup context scopeObject locals "table") "toggleFocus" [(get (lookup context scopeObject locals "table") "currentPid")]
+  else if strict_eq value42 (str "nice-up")
+    call_method (lookup context scopeObject locals "table") "renice" [(num 1.0)]
+  else if strict_eq value42 (str "nice-down")
+    call_method (lookup context scopeObject locals "table") "renice" [(neg (num 1.0))]
+  else if strict_eq value42 (str "keys")
+    call_method (lookup context scopeObject locals "helpDialog") "open" []
   undefined
 
 pub def MacMenuItem_value_g context:i64 scopeObject:i64 -> Value
