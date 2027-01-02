@@ -555,8 +555,7 @@ pub def selectedPids context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value95 = if truthy (gt (get (lookup context scopeObject locals "t") "length") (num 0.0))
     (lookup context scopeObject locals "t")
   else
-    value96 = if truthy (gt (lookup context scopeObject locals "currentPid") (num 0.0)) then (arr [(lookup context scopeObject locals "currentPid")]) else (arr [])
-    value96
+    if truthy (gt (lookup context scopeObject locals "currentPid") (num 0.0)) then (arr [(lookup context scopeObject locals "currentPid")]) else (arr [])
   return value95
   undefined
 
@@ -836,8 +835,7 @@ pub def Rectangle_value_color2 context:i64 scopeObject:i64 -> Value
   if truthy (seq (get (lookup context scopeObject locals "modelData") "key") (get (lookup context scopeObject locals "table") "sortKey"))
     (str "#57c785")
   else
-    value124 = if truthy (get (lookup context scopeObject locals "hh") "hovered") then (str "#3bb06b") else (str "transparent")
-    value124
+    if truthy (get (lookup context scopeObject locals "hh") "hovered") then (str "#3bb06b") else (str "transparent")
 
 pub def Rectangle_value_visible2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -850,27 +848,23 @@ pub def Rectangle_value_text context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_opacity context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value130 = if truthy (seq (get (lookup context scopeObject locals "table") "dragKey") (get (lookup context scopeObject locals "modelData") "key")) then (num 0.45) else (num 1.0)
-  value130
+  if truthy (seq (get (lookup context scopeObject locals "table") "dragKey") (get (lookup context scopeObject locals "modelData") "key")) then (num 0.45) else (num 1.0)
 
 pub def Text_value_horizontalAlignment context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value131 = if truthy (get (lookup context scopeObject locals "modelData") "right") then (get (lookup context scopeObject locals "Text") "AlignRight") else (get (lookup context scopeObject locals "Text") "AlignLeft")
-  value131
+  if truthy (get (lookup context scopeObject locals "modelData") "right") then (get (lookup context scopeObject locals "Text") "AlignRight") else (get (lookup context scopeObject locals "Text") "AlignLeft")
 
 pub def Text_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value132 = if truthy (seq (get (lookup context scopeObject locals "modelData") "key") (get (lookup context scopeObject locals "table") "sortKey"))
-    value133 = if truthy (get (lookup context scopeObject locals "table") "sortDesc") then (str "▾") else (str "▴")
-    value133
+    if truthy (get (lookup context scopeObject locals "table") "sortDesc") then (str "▾") else (str "▴")
   else
     (str "")
   (add (get (lookup context scopeObject locals "modelData") "title") value132)
 
 pub def MouseArea_value_cursorShape context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value134 = if truthy (get (lookup context scopeObject locals "table") "dragKey") then (get (lookup context scopeObject locals "Qt") "ClosedHandCursor") else (get (lookup context scopeObject locals "Qt") "PointingHandCursor")
-  value134
+  if truthy (get (lookup context scopeObject locals "table") "dragKey") then (get (lookup context scopeObject locals "Qt") "ClosedHandCursor") else (get (lookup context scopeObject locals "Qt") "PointingHandCursor")
 
 pub def MouseArea_value_acceptedButtons context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -926,8 +920,7 @@ pub def MouseArea_clicked context:i64 scopeObject:i64 arguments:Array[Value] -> 
     value138 = if truthy (seq (get (lookup context scopeObject locals "modelData") "key") (str "command"))
       (str "pid")
     else
-      value139 = if truthy (seq (get (lookup context scopeObject locals "modelData") "key") (str "engines")) then (str "gpu") else (get (lookup context scopeObject locals "modelData") "key")
-      value139
+      if truthy (seq (get (lookup context scopeObject locals "modelData") "key") (str "engines")) then (str "gpu") else (get (lookup context scopeObject locals "modelData") "key")
     call_method (lookup context scopeObject locals "table") "sortBy" [value138]
   undefined
 
@@ -1033,8 +1026,7 @@ pub def fixedHtml context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     obj_put locals "c" (get_idx (lookup context scopeObject locals "cols") (lookup context scopeObject locals "ci"))
     obj_put locals "idx" (get_idx (lookup context scopeObject locals "ciMap") (get (lookup context scopeObject locals "c") "key"))
     value145 = if truthy (sne (lookup context scopeObject locals "idx") undefined)
-      value146 = orDefault (get_idx (lookup context scopeObject locals "ca") (lookup context scopeObject locals "idx")) (str "")
-      value146
+      orDefault (get_idx (lookup context scopeObject locals "ca") (lookup context scopeObject locals "idx")) (str "")
     else
       (str "")
     obj_put locals "raw" value145
@@ -1044,8 +1036,7 @@ pub def fixedHtml context:i64 scopeObject:i64 arguments:Array[Value] -> Value
       (lookup context scopeObject locals "hiCol")
     else
       value148 = andThen (sne (lookup context scopeObject locals "idx") undefined) (fn () -> Value = (get_idx (lookup context scopeObject locals "coa") (lookup context scopeObject locals "idx")))
-      value149 = if truthy value148 then (get_idx (lookup context scopeObject locals "coa") (lookup context scopeObject locals "idx")) else (lookup context scopeObject locals "baseFg")
-      value149
+      if truthy value148 then (get_idx (lookup context scopeObject locals "coa") (lookup context scopeObject locals "idx")) else (lookup context scopeObject locals "baseFg")
     obj_put locals "col" value147
     mut value150 = lookup context scopeObject locals "out"
     value151 = if truthy (seq (lookup context scopeObject locals "col") (lookup context scopeObject locals "baseFg")) then (lookup context scopeObject locals "esc") else (add (add (add (add (str "<font color='") (lookup context scopeObject locals "col")) (str "'>")) (lookup context scopeObject locals "esc")) (str "</font>"))
@@ -1066,13 +1057,11 @@ pub def Rectangle_value_visible3 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_x2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value153 = if truthy (lookup context scopeObject locals "col") then (add (num 4.0) (mul (sub (get (lookup context scopeObject locals "col") "at") (num 0.4)) (get (lookup context scopeObject locals "table") "cw"))) else (num 0.0)
-  value153
+  if truthy (lookup context scopeObject locals "col") then (add (num 4.0) (mul (sub (get (lookup context scopeObject locals "col") "at") (num 0.4)) (get (lookup context scopeObject locals "table") "cw"))) else (num 0.0)
 
 pub def Rectangle_value_width2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value154 = if truthy (lookup context scopeObject locals "col") then (mul (add (get (lookup context scopeObject locals "col") "chars") (num 0.8)) (get (lookup context scopeObject locals "table") "cw")) else (num 0.0)
-  value154
+  if truthy (lookup context scopeObject locals "col") then (mul (add (get (lookup context scopeObject locals "col") "chars") (num 0.8)) (get (lookup context scopeObject locals "table") "cw")) else (num 0.0)
 
 pub def Rectangle_value_color3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1082,8 +1071,7 @@ pub def Rectangle_value_opacity2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value156 = orElse (seq (lookup context scopeObject locals "modelData") (str "ior")) (fn () -> Value = (seq (lookup context scopeObject locals "modelData") (str "iow")))
   value155 = orElse (value156) (fn () -> Value = (seq (lookup context scopeObject locals "modelData") (str "net")))
-  value157 = if truthy value155 then (num 0.14) else (num 0.08)
-  value157
+  if truthy value155 then (num 0.14) else (num 0.08)
 
 pub def buildRectangle_delegate3 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view4
@@ -1109,13 +1097,11 @@ pub def Rectangle_value_v context:i64 scopeObject:i64 -> Value
   if truthy (seq (lookup context scopeObject locals "modelData") (str "cpu"))
     (get (lookup context scopeObject locals "rowItem") "cpu")
   else
-    value159 = if truthy (seq (lookup context scopeObject locals "modelData") (str "mem")) then (get (lookup context scopeObject locals "rowItem") "mem") else (get (lookup context scopeObject locals "rowItem") "gpu")
-    value159
+    if truthy (seq (lookup context scopeObject locals "modelData") (str "mem")) then (get (lookup context scopeObject locals "rowItem") "mem") else (get (lookup context scopeObject locals "rowItem") "gpu")
 
 pub def Rectangle_value_frac context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value160 = if truthy (seq (lookup context scopeObject locals "modelData") (str "mem")) then (call_method (lookup context scopeObject locals "Math") "sqrt" [(div (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (lookup context scopeObject locals "v")]) (num 100.0))]) else (div (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (lookup context scopeObject locals "v")]) (num 100.0))
-  value160
+  if truthy (seq (lookup context scopeObject locals "modelData") (str "mem")) then (call_method (lookup context scopeObject locals "Math") "sqrt" [(div (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (lookup context scopeObject locals "v")]) (num 100.0))]) else (div (call_method (lookup context scopeObject locals "Math") "max" [(num 0.0), (lookup context scopeObject locals "v")]) (num 100.0))
 
 pub def Rectangle_value_visible4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1124,8 +1110,7 @@ pub def Rectangle_value_visible4 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_x3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value162 = if truthy (lookup context scopeObject locals "col") then (add (num 4.0) (mul (get (lookup context scopeObject locals "col") "at") (get (lookup context scopeObject locals "table") "cw"))) else (num 0.0)
-  value162
+  if truthy (lookup context scopeObject locals "col") then (add (num 4.0) (mul (get (lookup context scopeObject locals "col") "at") (get (lookup context scopeObject locals "table") "cw"))) else (num 0.0)
 
 pub def Rectangle_value_height4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1133,13 +1118,11 @@ pub def Rectangle_value_height4 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_width3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value163 = if truthy (lookup context scopeObject locals "col") then (call_method (lookup context scopeObject locals "Math") "max" [(num 2.0), (mul (mul (call_method (lookup context scopeObject locals "Math") "min" [(num 1.0), (lookup context scopeObject locals "frac")]) (get (lookup context scopeObject locals "col") "chars")) (get (lookup context scopeObject locals "table") "cw"))]) else (num 0.0)
-  value163
+  if truthy (lookup context scopeObject locals "col") then (call_method (lookup context scopeObject locals "Math") "max" [(num 2.0), (mul (mul (call_method (lookup context scopeObject locals "Math") "min" [(num 1.0), (lookup context scopeObject locals "frac")]) (get (lookup context scopeObject locals "col") "chars")) (get (lookup context scopeObject locals "table") "cw"))]) else (num 0.0)
 
 pub def Rectangle_value_opacity3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value164 = if truthy (get (lookup context scopeObject locals "rowItem") "current") then (num 0.55) else (num 0.32)
-  value164
+  if truthy (get (lookup context scopeObject locals "rowItem") "current") then (num 0.55) else (num 0.32)
 
 pub def buildRectangle_delegate4 buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view5
@@ -1172,8 +1155,7 @@ pub def ToolTip_value_y context:i64 scopeObject:i64 -> Value
 
 pub def ToolTip_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value165 = if truthy (get (lookup context scopeObject locals "fixedText") "hoverCol") then (add (add (get (get (lookup context scopeObject locals "fixedText") "hoverCol") "title") (str ": ")) (get (lookup context scopeObject locals "fixedText") "hoverFull")) else (str "")
-  value165
+  if truthy (get (lookup context scopeObject locals "fixedText") "hoverCol") then (add (add (get (get (lookup context scopeObject locals "fixedText") "hoverCol") "title") (str ": ")) (get (lookup context scopeObject locals "fixedText") "hoverFull")) else (str "")
 
 pub def buildToolTip_sourceComponent buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view6
@@ -1239,8 +1221,7 @@ pub def badge_font_pointSize context:i64 scopeObject:i64 -> Value
 
 pub def badge_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value172 = if truthy (get (lookup context scopeObject locals "rowItem") "current") then (get (lookup context scopeObject locals "table") "highlightTextColor") else (get (lookup context scopeObject locals "rowItem") "chip")
-  value172
+  if truthy (get (lookup context scopeObject locals "rowItem") "current") then (get (lookup context scopeObject locals "table") "highlightTextColor") else (get (lookup context scopeObject locals "rowItem") "chip")
 
 pub def buildRectangle_sourceComponent buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view7
@@ -1283,14 +1264,12 @@ pub def rowItem_value_fg context:i64 scopeObject:i64 -> Value
     (get (lookup context scopeObject locals "table") "highlightTextColor")
   else
     value175 = orElse (lookup context scopeObject locals "kernel") (fn () -> Value = (lookup context scopeObject locals "exited"))
-    value176 = if truthy value175 then (get (lookup context scopeObject locals "table") "dimColor") else (get (lookup context scopeObject locals "table") "textColor")
-    value176
+    if truthy value175 then (get (lookup context scopeObject locals "table") "dimColor") else (get (lookup context scopeObject locals "table") "textColor")
 
 pub def rowItem_value_chip context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value177 = andThen (gt (get (lookup context scopeObject locals "container") "length") (num 0.0)) (fn () -> Value = (sne (lookup context scopeObject locals "container") (str "Host")))
-  value178 = if truthy value177 then (call_method (lookup context scopeObject locals "Qt") "hsla" [(call_method (lookup context scopeObject locals "Fmt") "hue" [(lookup context scopeObject locals "container")]), (num 0.6), (num 0.55), (num 1.0)]) else (str "transparent")
-  value178
+  if truthy value177 then (call_method (lookup context scopeObject locals "Qt") "hsla" [(call_method (lookup context scopeObject locals "Fmt") "hue" [(lookup context scopeObject locals "container")]), (num 0.6), (num 0.55), (num 1.0)]) else (str "transparent")
 
 pub def rowItem_value_showBadge context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1312,19 +1291,14 @@ pub def rowItem_value_color context:i64 scopeObject:i64 -> Value
   if truthy (lookup context scopeObject locals "current")
     (get (lookup context scopeObject locals "table") "highlightColor")
   else
-    mut value185 = undefined
     if truthy (lookup context scopeObject locals "group")
-      value185 = (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (lookup context scopeObject locals "chip") "r"), (get (lookup context scopeObject locals "chip") "g"), (get (lookup context scopeObject locals "chip") "b"), (num 0.16)])
+      (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (lookup context scopeObject locals "chip") "r"), (get (lookup context scopeObject locals "chip") "g"), (get (lookup context scopeObject locals "chip") "b"), (num 0.16)])
     else
-      mut value186 = undefined
       if truthy (gt (get (lookup context scopeObject locals "container") "length") (num 0.0))
         value187 = if truthy (mod (lookup context scopeObject locals "index") (num 2.0)) then (get (lookup context scopeObject locals "table") "altColor") else (get (lookup context scopeObject locals "table") "baseColor")
-        value186 = (call_method (lookup context scopeObject locals "Qt") "tint" [value187, (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (lookup context scopeObject locals "chip") "r"), (get (lookup context scopeObject locals "chip") "g"), (get (lookup context scopeObject locals "chip") "b"), (num 0.06)])])
+        (call_method (lookup context scopeObject locals "Qt") "tint" [value187, (call_method (lookup context scopeObject locals "Qt") "rgba" [(get (lookup context scopeObject locals "chip") "r"), (get (lookup context scopeObject locals "chip") "g"), (get (lookup context scopeObject locals "chip") "b"), (num 0.06)])])
       else
-        value188 = if truthy (mod (lookup context scopeObject locals "index") (num 2.0)) then (get (lookup context scopeObject locals "table") "altColor") else (get (lookup context scopeObject locals "table") "baseColor")
-        value186 = value188
-      value185 = value186
-    value185
+        if truthy (mod (lookup context scopeObject locals "index") (num 2.0)) then (get (lookup context scopeObject locals "table") "altColor") else (get (lookup context scopeObject locals "table") "baseColor")
 
 pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1332,13 +1306,11 @@ pub def Repeater_value_model context:i64 scopeObject:i64 -> Value
 
 pub def fixedText_value_hoverCol context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value189 = if truthy (get (lookup context scopeObject locals "cellHover") "hovered") then (call_method (lookup context scopeObject locals "table") "colAt" [(add (get (get (get (lookup context scopeObject locals "cellHover") "point") "position") "x") (num 4.0))]) else nullValue
-  value189
+  if truthy (get (lookup context scopeObject locals "cellHover") "hovered") then (call_method (lookup context scopeObject locals "table") "colAt" [(add (get (get (get (lookup context scopeObject locals "cellHover") "point") "position") "x") (num 4.0))]) else nullValue
 
 pub def fixedText_value_hoverFull context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value190 = if truthy (lookup context scopeObject locals "hoverCol") then (invoke context scopeObject locals "String" [(call_method (lookup context scopeObject locals "rowItem") "cell" [(get (lookup context scopeObject locals "hoverCol") "key")])]) else (str "")
-  value190
+  if truthy (lookup context scopeObject locals "hoverCol") then (invoke context scopeObject locals "String" [(call_method (lookup context scopeObject locals "rowItem") "cell" [(get (lookup context scopeObject locals "hoverCol") "key")])]) else (str "")
 
 pub def Loader_value_active context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1352,8 +1324,7 @@ pub def Row_value_x context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_color5 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value193 = if truthy (get (lookup context scopeObject locals "rowItem") "group") then (str "transparent") else (get (lookup context scopeObject locals "rowItem") "chip")
-  value193
+  if truthy (get (lookup context scopeObject locals "rowItem") "group") then (str "transparent") else (get (lookup context scopeObject locals "rowItem") "chip")
 
 pub def treeBox_value_canToggle context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1373,8 +1344,7 @@ pub def treeBox_value_containerPad context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value197 = andThen (gt (get (lookup context scopeObject locals "rowItem") "depth") (num 0.0)) (fn () -> Value = (seq (get (lookup context scopeObject locals "table") "view") (str "containers")))
   value196 = andThen (value197) (fn () -> Value = (seq (get (lookup context scopeObject locals "rowItem") "prefix") (str "")))
-  value198 = if truthy value196 then (lookup context scopeObject locals "levelW") else (num 0.0)
-  value198
+  if truthy value196 then (lookup context scopeObject locals "levelW") else (num 0.0)
 
 pub def treeBox_value_treeW context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1382,13 +1352,11 @@ pub def treeBox_value_treeW context:i64 scopeObject:i64 -> Value
 
 pub def treeBox_value_lineCol context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value199 = if truthy (get (lookup context scopeObject locals "rowItem") "current") then (get (lookup context scopeObject locals "table") "highlightTextColor") else (get (lookup context scopeObject locals "table") "dimColor")
-  value199
+  if truthy (get (lookup context scopeObject locals "rowItem") "current") then (get (lookup context scopeObject locals "table") "highlightTextColor") else (get (lookup context scopeObject locals "table") "dimColor")
 
 pub def treeBox_value_lineOp context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value200 = if truthy (get (lookup context scopeObject locals "rowItem") "current") then (num 0.85) else (num 0.65)
-  value200
+  if truthy (get (lookup context scopeObject locals "rowItem") "current") then (num 0.85) else (num 0.65)
 
 pub def treeBox_value_midY context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1396,13 +1364,11 @@ pub def treeBox_value_midY context:i64 scopeObject:i64 -> Value
 
 pub def treeBox_value_branchIdx context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value201 = if truthy (gt (lookup context scopeObject locals "levels") (num 0.0)) then (sub (lookup context scopeObject locals "levels") (num 1.0)) else (neg (num 1.0))
-  value201
+  if truthy (gt (lookup context scopeObject locals "levels") (num 0.0)) then (sub (lookup context scopeObject locals "levels") (num 1.0)) else (neg (num 1.0))
 
 pub def treeBox_value_branchCh context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value202 = if truthy (ge (lookup context scopeObject locals "branchIdx") (num 0.0)) then (call_method (get (lookup context scopeObject locals "rowItem") "prefix") "charAt" [(mul (lookup context scopeObject locals "branchIdx") (num 3.0))]) else (str "")
-  value202
+  if truthy (ge (lookup context scopeObject locals "branchIdx") (num 0.0)) then (call_method (get (lookup context scopeObject locals "rowItem") "prefix") "charAt" [(mul (lookup context scopeObject locals "branchIdx") (num 3.0))]) else (str "")
 
 pub def treeBox_value_hasArm context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1415,8 +1381,7 @@ pub def treeBox_value_armX context:i64 scopeObject:i64 -> Value
 
 pub def treeBox_value_armEnd context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value204 = if truthy (lookup context scopeObject locals "canToggle") then (add (lookup context scopeObject locals "treeW") (num 1.0)) else (add (lookup context scopeObject locals "treeW") (call_method (lookup context scopeObject locals "Math") "floor" [(mul (lookup context scopeObject locals "levelW") (num 0.72))]))
-  value204
+  if truthy (lookup context scopeObject locals "canToggle") then (add (lookup context scopeObject locals "treeW") (num 1.0)) else (add (lookup context scopeObject locals "treeW") (call_method (lookup context scopeObject locals "Math") "floor" [(mul (lookup context scopeObject locals "levelW") (num 0.72))]))
 
 pub def treeBox_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1449,8 +1414,7 @@ pub def Rectangle_value_width5 context:i64 scopeObject:i64 -> Value
 pub def arrow_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (get (lookup context scopeObject locals "treeBox") "canToggle")
-    value213 = if truthy (get (lookup context scopeObject locals "rowItem") "expanded") then (str "▾") else (str "▸")
-    value213
+    if truthy (get (lookup context scopeObject locals "rowItem") "expanded") then (str "▾") else (str "▸")
   else
     (str "")
 
@@ -1460,8 +1424,7 @@ pub def arrow_font_pointSize context:i64 scopeObject:i64 -> Value
 
 pub def arrow_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value214 = if truthy (get (lookup context scopeObject locals "expHover") "hovered") then (str "#56b6e0") else (get (lookup context scopeObject locals "rowItem") "fg")
-  value214
+  if truthy (get (lookup context scopeObject locals "expHover") "hovered") then (str "#56b6e0") else (get (lookup context scopeObject locals "rowItem") "fg")
 
 pub def TapHandler_tapped context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -1474,8 +1437,7 @@ pub def TapHandler_tapped context:i64 scopeObject:i64 arguments:Array[Value] -> 
 
 pub def Item_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value215 = if truthy (get (lookup context scopeObject locals "rowItem") "showBadge") then (num 6.0) else (num 0.0)
-  value215
+  if truthy (get (lookup context scopeObject locals "rowItem") "showBadge") then (num 6.0) else (num 0.0)
 
 pub def Text_value_visible context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1487,8 +1449,7 @@ pub def Text_value_text2 context:i64 scopeObject:i64 -> Value
 
 pub def Text_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value216 = if truthy (get (lookup context scopeObject locals "rowItem") "current") then (get (lookup context scopeObject locals "table") "highlightTextColor") else (str "#56b6e0")
-  value216
+  if truthy (get (lookup context scopeObject locals "rowItem") "current") then (get (lookup context scopeObject locals "table") "highlightTextColor") else (str "#56b6e0")
 
 pub def Text_value_visible2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1502,14 +1463,12 @@ pub def Text_value_text3 context:i64 scopeObject:i64 -> Value
 pub def Text_value_text4 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value221 = orElse (get (lookup context scopeObject locals "rowItem") "group") (fn () -> Value = (get (lookup context scopeObject locals "rowItem") "exited"))
-  value222 = if truthy value221 then (call_method (lookup context scopeObject locals "Fmt") "escape" [(get (lookup context scopeObject locals "rowItem") "cmdText")]) else (call_method (lookup context scopeObject locals "rowItem") "commandHtml" [])
-  value222
+  if truthy value221 then (call_method (lookup context scopeObject locals "Fmt") "escape" [(get (lookup context scopeObject locals "rowItem") "cmdText")]) else (call_method (lookup context scopeObject locals "rowItem") "commandHtml" [])
 
 pub def Text_value_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   if truthy (get (lookup context scopeObject locals "rowItem") "group")
-    value224 = if truthy (get (lookup context scopeObject locals "rowItem") "current") then (get (lookup context scopeObject locals "table") "highlightTextColor") else (get (lookup context scopeObject locals "table") "dimColor")
-    value224
+    if truthy (get (lookup context scopeObject locals "rowItem") "current") then (get (lookup context scopeObject locals "table") "highlightTextColor") else (get (lookup context scopeObject locals "table") "dimColor")
   else
     (get (lookup context scopeObject locals "rowItem") "fg")
 
@@ -1938,13 +1897,11 @@ pub def table_value_tintColors context:i64 scopeObject:i64 -> Value
 
 pub def table_value_tintKeys context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value235 = if truthy (lookup context scopeObject locals "tintColumns") then (call_method (call_method (lookup context scopeObject locals "fixedColumns") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "key")))]) "filter" [(fun "" (fn (invocation:Call) -> Value = (sne (get_idx (lookup context scopeObject locals "tintColors") (arg invocation.args 0)) undefined)))]) else (arr [])
-  value235
+  if truthy (lookup context scopeObject locals "tintColumns") then (call_method (call_method (lookup context scopeObject locals "fixedColumns") "map" [(fun "" (fn (invocation:Call) -> Value = (get (arg invocation.args 0) "key")))]) "filter" [(fun "" (fn (invocation:Call) -> Value = (sne (get_idx (lookup context scopeObject locals "tintColors") (arg invocation.args 0)) undefined)))]) else (arr [])
 
 pub def table_value_effectiveStoreStyle context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value236 = if truthy (lookup context scopeObject locals "shortenStorePaths") then (lookup context scopeObject locals "storeStyle") else (str "full")
-  value236
+  if truthy (lookup context scopeObject locals "shortenStorePaths") then (lookup context scopeObject locals "storeStyle") else (str "full")
 
 pub def table_value_frozen context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1954,8 +1911,7 @@ pub def table_value_frozen context:i64 scopeObject:i64 -> Value
 
 pub def table_value_cw context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value239 = if truthy (gt (get (lookup context scopeObject locals "cwProbe") "implicitWidth") (num 0.0)) then (div (get (lookup context scopeObject locals "cwProbe") "implicitWidth") (num 100.0)) else (call_method (lookup context scopeObject locals "fm") "advanceWidth" [(str "0")])
-  value239
+  if truthy (gt (get (lookup context scopeObject locals "cwProbe") "implicitWidth") (num 0.0)) then (div (get (lookup context scopeObject locals "cwProbe") "implicitWidth") (num 100.0)) else (call_method (lookup context scopeObject locals "fm") "advanceWidth" [(str "0")])
 
 pub def table_value_rowHeight context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -1963,8 +1919,7 @@ pub def table_value_rowHeight context:i64 scopeObject:i64 -> Value
 
 pub def table_value_columns context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value240 = if truthy (lookup context scopeObject locals "monitor") then (call_method (lookup context scopeObject locals "JSON") "parse" [(call_method (lookup context scopeObject locals "monitor") "columns" [])]) else (arr [])
-  value240
+  if truthy (lookup context scopeObject locals "monitor") then (call_method (lookup context scopeObject locals "JSON") "parse" [(call_method (lookup context scopeObject locals "monitor") "columns" [])]) else (arr [])
 
 pub def bind_cellIndex_302Callback context:i64 scopeObject:i64 parentEnv:Arc[Object] arguments:Array[Value] -> Value
   locals = childScope parentEnv
@@ -1984,8 +1939,7 @@ pub def table_value_cellIndex context:i64 scopeObject:i64 -> Value
 
 pub def table_value_forcedColumns context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value244 = if truthy (seq (lookup context scopeObject locals "view") (str "gpu")) then (arr [(str "gpu"), (str "vram"), (str "gpus"), (str "engines")]) else (arr [])
-  value244
+  if truthy (seq (lookup context scopeObject locals "view") (str "gpu")) then (arr [(str "gpu"), (str "vram"), (str "gpus"), (str "engines")]) else (arr [])
 
 pub def table_value_widthOverride context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2008,8 +1962,7 @@ pub def bind_columnsEff_308Callback context:i64 scopeObject:i64 parentEnv:Arc[Ob
     if truthy (seq (get (lookup context scopeObject callbackScope4 "c") "key") (str "command"))
       (num 1.0e9)
     else
-      value248 = if truthy (ge (call_method (lookup context scopeObject callbackScope4 "columnOrder") "indexOf" [(get (lookup context scopeObject callbackScope4 "c") "key")]) (num 0.0)) then (call_method (lookup context scopeObject callbackScope4 "columnOrder") "indexOf" [(get (lookup context scopeObject callbackScope4 "c") "key")]) else (add (num 1.0e6) (lookup context scopeObject callbackScope4 "i"))
-      value248
+      if truthy (ge (call_method (lookup context scopeObject callbackScope4 "columnOrder") "indexOf" [(get (lookup context scopeObject callbackScope4 "c") "key")]) (num 0.0)) then (call_method (lookup context scopeObject callbackScope4 "columnOrder") "indexOf" [(get (lookup context scopeObject callbackScope4 "c") "key")]) else (add (num 1.0e6) (lookup context scopeObject callbackScope4 "i"))
   obj_put locals "rank" (fun "" onResult4)
   onResult5 = fn (inputs5:Call) -> Value
     callbackScope5 = childScope locals
@@ -2290,8 +2243,7 @@ pub def Rectangle_value_visible6 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_x5 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value282 = if truthy (get (lookup context scopeObject locals "table") "dropTarget") then (sub (get (get (lookup context scopeObject locals "table") "dropTarget") "x") (get (lookup context scopeObject locals "list") "contentX")) else (num 0.0)
-  value282
+  if truthy (get (lookup context scopeObject locals "table") "dropTarget") then (sub (get (get (lookup context scopeObject locals "table") "dropTarget") "x") (get (lookup context scopeObject locals "list") "contentX")) else (num 0.0)
 
 pub def MouseArea_clicked3 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2306,8 +2258,7 @@ pub def Rectangle_value_width6 context:i64 scopeObject:i64 -> Value
 
 pub def Rectangle_value_color7 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value283 = if truthy (get (lookup context scopeObject locals "colHover") "hovered") then (str "#57c785") else (str "#2e9e5b")
-  value283
+  if truthy (get (lookup context scopeObject locals "colHover") "hovered") then (str "#57c785") else (str "#2e9e5b")
 
 pub def Rectangle_value_visible7 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2316,8 +2267,7 @@ pub def Rectangle_value_visible7 context:i64 scopeObject:i64 -> Value
 
 pub def colBtn_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value288 = if truthy (gt (get (get (lookup context scopeObject locals "table") "hiddenColumns") "length") (num 0.0)) then (add (add (str "⋯ columns (") (get (get (lookup context scopeObject locals "table") "hiddenColumns") "length")) (str " hidden)")) else (str "⋯ columns")
-  value288
+  if truthy (gt (get (get (lookup context scopeObject locals "table") "hiddenColumns") "length") (num 0.0)) then (add (add (str "⋯ columns (") (get (get (lookup context scopeObject locals "table") "hiddenColumns") "length")) (str " hidden)")) else (str "⋯ columns")
 
 pub def TapHandler_tapped2 context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope
@@ -2330,16 +2280,14 @@ pub def ScrollBar_value_opacity context:i64 scopeObject:i64 -> Value
   value294 = orElse (get (lookup context scopeObject locals "table") "scrollShown") (fn () -> Value = (get (lookup context scopeObject locals "list") "moving"))
   value293 = orElse (value294) (fn () -> Value = (lookup context scopeObject locals "hovered"))
   value292 = orElse (value293) (fn () -> Value = (lookup context scopeObject locals "pressed"))
-  value295 = if truthy value292 then (num 1.0) else (num 0.0)
-  value295
+  if truthy value292 then (num 1.0) else (num 0.0)
 
 pub def hbar_value_opacity context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value299 = orElse (get (lookup context scopeObject locals "table") "scrollShown") (fn () -> Value = (get (lookup context scopeObject locals "list") "moving"))
   value298 = orElse (value299) (fn () -> Value = (lookup context scopeObject locals "hovered"))
   value297 = orElse (value298) (fn () -> Value = (lookup context scopeObject locals "pressed"))
-  value300 = if truthy value297 then (num 1.0) else (num 0.0)
-  value300
+  if truthy value297 then (num 1.0) else (num 0.0)
 
 pub def list_value_contentWidth context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2474,13 +2422,11 @@ pub def tipCloseTimer_triggered context:i64 scopeObject:i64 arguments:Array[Valu
 
 pub def cmdTip_value_winW context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value320 = if truthy (get (get (lookup context scopeObject locals "table") "Window") "window") then (get (get (get (lookup context scopeObject locals "table") "Window") "window") "width") else (num 1280.0)
-  value320
+  if truthy (get (get (lookup context scopeObject locals "table") "Window") "window") then (get (get (get (lookup context scopeObject locals "table") "Window") "window") "width") else (num 1280.0)
 
 pub def cmdTip_value_winH context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value321 = if truthy (get (get (lookup context scopeObject locals "table") "Window") "window") then (get (get (get (lookup context scopeObject locals "table") "Window") "window") "height") else (num 860.0)
-  value321
+  if truthy (get (get (lookup context scopeObject locals "table") "Window") "window") then (get (get (get (lookup context scopeObject locals "table") "Window") "window") "height") else (num 860.0)
 
 pub def cmdTip_value_maxW context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2541,8 +2487,7 @@ pub def tipFlick_value_contentHeight context:i64 scopeObject:i64 -> Value
 
 pub def ScrollBar_value_policy context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value328 = if truthy (get (lookup context scopeObject locals "tipFlick") "overflows") then (get (lookup context scopeObject locals "ScrollBar") "AlwaysOn") else (get (lookup context scopeObject locals "ScrollBar") "AsNeeded")
-  value328
+  if truthy (get (lookup context scopeObject locals "tipFlick") "overflows") then (get (lookup context scopeObject locals "ScrollBar") "AlwaysOn") else (get (lookup context scopeObject locals "ScrollBar") "AsNeeded")
 
 pub def cmdText_value_width context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -2666,8 +2611,7 @@ pub def menu_value_model context:i64 scopeObject:i64 -> Value
   value350 = if truthy (gt (get (lookup context scopeObject locals "pids") "length") (num 1.0))
     (add (get (lookup context scopeObject locals "pids") "length") (str " tagged processes"))
   else
-    value351 = if truthy (seq (get (lookup context scopeObject locals "pids") "length") (num 1.0)) then (add (str "PID ") (get_idx (lookup context scopeObject locals "pids") (num 0.0))) else (str "No process")
-    value351
+    if truthy (seq (get (lookup context scopeObject locals "pids") "length") (num 1.0)) then (add (str "PID ") (get_idx (lookup context scopeObject locals "pids") (num 0.0))) else (str "No process")
   obj_put value349 "text" value350
   obj_put value349 "icon" (str "documentinfo")
   obj_put value349 "enabled" (bool false)

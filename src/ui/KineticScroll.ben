@@ -133,13 +133,10 @@ pub def k_wheel context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value29 = if truthy (lt (lookup context scopeObject locals "gap") (num 40.0))
     (num 4.0)
   else
-    mut value30 = undefined
     if truthy (lt (lookup context scopeObject locals "gap") (num 80.0))
-      value30 = (num 2.8)
+      (num 2.8)
     else
-      value31 = if truthy (lt (lookup context scopeObject locals "gap") (num 160.0)) then (num 1.7) else (num 1.0)
-      value30 = value31
-    value30
+      if truthy (lt (lookup context scopeObject locals "gap") (num 160.0)) then (num 1.7) else (num 1.0)
   obj_put locals "fast" value29
   mut value32 = (lookup context scopeObject locals "touch")
   if truthy value32

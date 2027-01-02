@@ -12,8 +12,7 @@ pub def disarm context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def Connections_value_target context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value0 = if truthy (get (lookup context scopeObject locals "gate") "parent") then (get (get (get (lookup context scopeObject locals "gate") "parent") "Window") "window") else nullValue
-  value0
+  if truthy (get (lookup context scopeObject locals "gate") "parent") then (get (get (get (lookup context scopeObject locals "gate") "parent") "Window") "window") else nullValue
 
 pub def gate_pointChanged context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   locals = rootScope

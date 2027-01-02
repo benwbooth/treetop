@@ -78,8 +78,7 @@ pub def tempColor context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value15 = if truthy (ge (lookup context scopeObject locals "t") (num 80.0))
     (str "#e05a4f")
   else
-    value16 = if truthy (ge (lookup context scopeObject locals "t") (num 60.0)) then (str "#e3c25a") else (str "#43c96b")
-    value16
+    if truthy (ge (lookup context scopeObject locals "t") (num 60.0)) then (str "#e3c25a") else (str "#43c96b")
   return value15
   undefined
 
@@ -99,8 +98,7 @@ pub def lbl context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value20 = if truthy value18
     (lookup context scopeObject locals "full")
   else
-    value21 = if truthy (seq (get (lookup context scopeObject locals "cfg") "labels") (str "none")) then (str "") else (lookup context scopeObject locals "letter")
-    value21
+    if truthy (seq (get (lookup context scopeObject locals "cfg") "labels") (str "none")) then (str "") else (lookup context scopeObject locals "letter")
   return value20
   undefined
 
@@ -172,8 +170,7 @@ pub def topText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   value37 = if truthy (seq (lookup context scopeObject locals "kind") (str "mem"))
     (get (lookup context scopeObject locals "topData") "memTotal")
   else
-    value38 = if truthy (seq (lookup context scopeObject locals "kind") (str "vram")) then (get (lookup context scopeObject locals "topData") "vramTotal") else (num 0.0)
-    value38
+    if truthy (seq (lookup context scopeObject locals "kind") (str "vram")) then (get (lookup context scopeObject locals "topData") "vramTotal") else (num 0.0)
   obj_put locals "total" value37
   for value39 in for_of_values (lookup context scopeObject locals "list")
     obj_put locals "x" value39
@@ -282,12 +279,10 @@ pub def Item_vCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] argumen
     value60 = if truthy (get (get (lookup context scopeObject locals "root") "gpuIndexes") "length")
       (get_idx (get (lookup context scopeObject locals "root") "gpuIndexes") (num 0.0))
     else
-      mut value61 = undefined
       if truthy (get (get (lookup context scopeObject locals "root") "gpuPresent") "length")
-        value61 = (get_idx (get (lookup context scopeObject locals "root") "gpuPresent") (num 0.0))
+        (get_idx (get (lookup context scopeObject locals "root") "gpuPresent") (num 0.0))
       else
-        value61 = (neg (num 1.0))
-      value61
+        (neg (num 1.0))
     obj_put locals "i" value60
     value62 = if truthy (ge (lookup context scopeObject locals "i") (num 0.0))
       (call_method (lookup context scopeObject locals "gpuSensors") "objectAt" [(lookup context scopeObject locals "i")])
@@ -473,8 +468,7 @@ pub def root_gpuPresentCallback context:i64 scopeObject:i64 parentEnv:Arc[Object
   onResult1 = fn (inputs1:Call) -> Value
     callbackScope1 = childScope locals
     obj_put callbackScope1 "i" (arg inputs1.args 0)
-    value80 = orDefault (invoke context scopeObject callbackScope1 "Number" [(get (get (call_method (lookup context scopeObject callbackScope1 "gpuSensors") "objectAt" [(lookup context scopeObject callbackScope1 "i")]) "vramTotal") "value")]) (num 0.0)
-    value80
+    orDefault (invoke context scopeObject callbackScope1 "Number" [(get (get (call_method (lookup context scopeObject callbackScope1 "gpuSensors") "objectAt" [(lookup context scopeObject callbackScope1 "i")]) "vramTotal") "value")]) (num 0.0)
   obj_put locals "vram" (fun "" onResult1)
   onResult2 = fn (inputs2:Call) -> Value
     callbackScope2 = childScope locals
@@ -506,8 +500,7 @@ pub def root_gpuTempCCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] 
   value87 = if truthy (get (lookup context scopeObject locals "gpuIndexes") "length")
     (get_idx (lookup context scopeObject locals "gpuIndexes") (num 0.0))
   else
-    value88 = if truthy (get (lookup context scopeObject locals "gpuPresent") "length") then (get_idx (lookup context scopeObject locals "gpuPresent") (num 0.0)) else (neg (num 1.0))
-    value88
+    if truthy (get (lookup context scopeObject locals "gpuPresent") "length") then (get_idx (lookup context scopeObject locals "gpuPresent") (num 0.0)) else (neg (num 1.0))
   obj_put locals "i" value87
   value89 = if truthy (ge (lookup context scopeObject locals "i") (num 0.0))
     (call_method (lookup context scopeObject locals "gpuSensors") "objectAt" [(lookup context scopeObject locals "i")])
@@ -515,8 +508,7 @@ pub def root_gpuTempCCallback context:i64 scopeObject:i64 parentEnv:Arc[Object] 
     nullValue
   obj_put locals "g" value89
   value90 = if truthy (lookup context scopeObject locals "g")
-    value91 = orDefault (invoke context scopeObject locals "Number" [(get (get (lookup context scopeObject locals "g") "temp") "value")]) (num 0.0)
-    value91
+    orDefault (invoke context scopeObject locals "Number" [(get (get (lookup context scopeObject locals "g") "temp") "value")]) (num 0.0)
   else
     (num 0.0)
   return value90
@@ -576,12 +568,10 @@ pub def netLabel_font_pixelSize context:i64 scopeObject:i64 -> Value
   if truthy (get (lookup context scopeObject locals "root") "slabels")
     (call_method (lookup context scopeObject locals "Math") "max" [(num 5.0), (call_method (lookup context scopeObject locals "Math") "floor" [(mul (div (mul (get (lookup context scopeObject locals "compact") "h") (num 0.92)) (num 4.0)) (num 0.8))])])
   else
-    mut value153 = undefined
     if truthy (get (lookup context scopeObject locals "root") "vlabels")
-      value153 = (call_method (lookup context scopeObject locals "Math") "max" [(num 6.0), (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "compact") "h") (num 0.2))])])
+      (call_method (lookup context scopeObject locals "Math") "max" [(num 6.0), (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "compact") "h") (num 0.2))])])
     else
-      value153 = (call_method (lookup context scopeObject locals "Math") "max" [(num 7.0), (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "compact") "h") (num 0.22))])])
-    value153
+      (call_method (lookup context scopeObject locals "Math") "max" [(num 7.0), (call_method (lookup context scopeObject locals "Math") "round" [(mul (get (lookup context scopeObject locals "compact") "h") (num 0.22))])])
 
 pub def Text_font_family context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -808,8 +798,7 @@ def view4 -> ui.Entry
       (object value85)
     ui.bind "cpuTempC" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
-      value86 = orDefault (invoke context scopeObject locals "Number" [(get (lookup context scopeObject locals "cpuTemp") "value")]) (num 0.0)
-      value86
+      orDefault (invoke context scopeObject locals "Number" [(get (lookup context scopeObject locals "cpuTemp") "value")]) (num 0.0)
     ui.bind "gpuTempC" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
       (root_gpuTempCCallback context scopeObject locals [])
@@ -854,12 +843,10 @@ def view4 -> ui.Entry
       if truthy (lnot (ui.lookup s "hoverKind"))
         (str "treetop")
       else
-        mut value110 = undefined
         if truthy (seq (ui.lookup s "hoverKind") (str "temp"))
-          value110 = (get (ui.lookup s "kindTitle") "temp")
+          (get (ui.lookup s "kindTitle") "temp")
         else
-          value110 = (add (get_idx (ui.lookup s "kindTitle") (ui.lookup s "hoverKind")) (str " — top programs"))
-        value110
+          (add (get_idx (ui.lookup s "kindTitle") (ui.lookup s "hoverKind")) (str " — top programs"))
     toolTipTextFormat: get (ui.lookup s "Text") "RichText"
     ui.bind "toolTipSubText" fn (context:i64, scopeObject:i64) -> ui.Value
       locals = rootScope
@@ -1084,14 +1071,12 @@ def view4 -> ui.Entry
               if truthy (get (ui.lookup s "root") "slabels")
                 (get (ui.lookup s "netStacked") "implicitWidth")
               else
-                value144 = if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "netLabel") "implicitHeight") else (get (ui.lookup s "netLabel") "implicitWidth")
-                value144
+                if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "netLabel") "implicitHeight") else (get (ui.lookup s "netLabel") "implicitWidth")
             implicitHeight:
               if truthy (get (ui.lookup s "root") "slabels")
                 (get (ui.lookup s "netStacked") "implicitHeight")
               else
-                value146 = if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "netLabel") "implicitWidth") else (get (ui.lookup s "netLabel") "implicitHeight")
-                value146
+                if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "netLabel") "implicitWidth") else (get (ui.lookup s "netLabel") "implicitHeight")
             StackedLabel
               @id netStacked
               visible: get (ui.lookup s "root") "slabels"
@@ -1158,14 +1143,12 @@ def view4 -> ui.Entry
               if truthy (get (ui.lookup s "root") "slabels")
                 (get (ui.lookup s "tempStacked") "implicitWidth")
               else
-                value160 = if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "tempLabel") "implicitHeight") else (get (ui.lookup s "tempLabel") "implicitWidth")
-                value160
+                if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "tempLabel") "implicitHeight") else (get (ui.lookup s "tempLabel") "implicitWidth")
             implicitHeight:
               if truthy (get (ui.lookup s "root") "slabels")
                 (get (ui.lookup s "tempStacked") "implicitHeight")
               else
-                value162 = if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "tempLabel") "implicitWidth") else (get (ui.lookup s "tempLabel") "implicitHeight")
-                value162
+                if truthy (get (ui.lookup s "root") "vlabels") then (get (ui.lookup s "tempLabel") "implicitWidth") else (get (ui.lookup s "tempLabel") "implicitHeight")
             StackedLabel
               @id tempStacked
               visible: get (ui.lookup s "root") "slabels"
@@ -1236,8 +1219,7 @@ def view4 -> ui.Entry
     Sensors.Sensor
       @id diskUse
       sensorId:
-        value169 = orDefault (get (get (ui.lookup s "root") "cfg") "diskSensor") (str "disk/all/usedPercent")
-        value169
+        orDefault (get (get (ui.lookup s "root") "cfg") "diskSensor") (str "disk/all/usedPercent")
       updateRateLimit: 5000.0
     Sensors.Sensor
       @id diskR

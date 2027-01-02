@@ -25,8 +25,7 @@ pub def v context:i64 scopeObject:i64 arguments:Array[Value] -> Value
 
 pub def Meter_value_val context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value3 = if truthy (get (get (lookup context scopeObject locals "panel") "gpu") "engines") then (get_idx (get (get (lookup context scopeObject locals "panel") "gpu") "engines") (lookup context scopeObject locals "index")) else (num 0.0)
-  value3
+  if truthy (get (get (lookup context scopeObject locals "panel") "gpu") "engines") then (get_idx (get (get (lookup context scopeObject locals "panel") "gpu") "engines") (lookup context scopeObject locals "index")) else (num 0.0)
 
 pub def Meter_value_label context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -96,8 +95,7 @@ pub def Meter_value_segments2 context:i64 scopeObject:i64 -> Value
 pub def Meter_value_text3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
   value13 = if truthy (get (lookup context scopeObject locals "modelData") "idle")
-    value14 = if truthy (get (lookup context scopeObject locals "modelData") "guess") then (str "idle? ") else (str "idle ")
-    value14
+    if truthy (get (lookup context scopeObject locals "modelData") "guess") then (str "idle? ") else (str "idle ")
   else
     (str "")
   value15 = orDefault (get (lookup context scopeObject locals "modelData") "pct") (num 0.0)
@@ -142,13 +140,11 @@ def view2 -> ui.Entry
 
 pub def Text_value_color context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value22 = if truthy (seq (lookup context scopeObject locals "index") (num 0.0)) then (get (lookup context scopeObject locals "panel") "dimColor") else (get (lookup context scopeObject locals "panel") "textColor")
-  value22
+  if truthy (seq (lookup context scopeObject locals "index") (num 0.0)) then (get (lookup context scopeObject locals "panel") "dimColor") else (get (lookup context scopeObject locals "panel") "textColor")
 
 pub def Text_value_alignment context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value24 = if truthy (seq (lookup context scopeObject locals "index") (num 0.0)) then (get (lookup context scopeObject locals "Qt") "AlignLeft") else (get (lookup context scopeObject locals "Qt") "AlignRight")
-  value24
+  if truthy (seq (lookup context scopeObject locals "index") (num 0.0)) then (get (lookup context scopeObject locals "Qt") "AlignLeft") else (get (lookup context scopeObject locals "Qt") "AlignRight")
 
 pub def buildText_delegate buildRequest:ui_core.BuildReq -> i64
   ui.mount "" buildRequest view3
@@ -208,8 +204,7 @@ pub def MacMenuItem_value_text context:i64 scopeObject:i64 -> Value
 
 pub def Text_value_color2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value27 = if truthy (get (lookup context scopeObject locals "panelHide") "hovered") then (get (lookup context scopeObject locals "panel") "accent") else (get (lookup context scopeObject locals "panel") "dimColor")
-  value27
+  if truthy (get (lookup context scopeObject locals "panelHide") "hovered") then (get (lookup context scopeObject locals "panel") "accent") else (get (lookup context scopeObject locals "panel") "dimColor")
 
 pub def Text_value_text context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -217,8 +212,7 @@ pub def Text_value_text context:i64 scopeObject:i64 -> Value
 
 pub def Text_value_text2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value28 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "name") (str "")
-  value28
+  orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "name") (str "")
 
 pub def Text_value_text3 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -287,8 +281,7 @@ pub def Meter_value_labelWidth5 context:i64 scopeObject:i64 -> Value
 
 pub def Meter_value_maximum context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value50 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "vramTotal") (num 1.0)
-  value50
+  orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "vramTotal") (num 1.0)
 
 pub def Meter_value_segments5 context:i64 scopeObject:i64 -> Value
   locals = rootScope
@@ -313,8 +306,7 @@ pub def Meter_value_labelWidth6 context:i64 scopeObject:i64 -> Value
 
 pub def Meter_value_maximum2 context:i64 scopeObject:i64 -> Value
   locals = rootScope
-  value55 = orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "gttTotal") (num 1.0)
-  value55
+  orDefault (get (get (lookup context scopeObject locals "panel") "gpu") "gttTotal") (num 1.0)
 
 pub def Meter_value_segments6 context:i64 scopeObject:i64 -> Value
   locals = rootScope
