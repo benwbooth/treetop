@@ -119,9 +119,7 @@ pub def updateTrayIcon context:i64 scopeObject:i64 arguments:Array[Value] -> Val
     value15 = orDefault (get_idx (lookup context scopeObject locals "v") (lookup context scopeObject locals "i")) (num 0.0)
     obj_put locals "h" (call_method (lookup context scopeObject locals "Math") "max" [(num 2.0), (mul (call_method (lookup context scopeObject locals "Math") "min" [(num 1.0), value15]) (lookup context scopeObject locals "n"))])
     assign context scopeObject locals "svg" (add (lookup context scopeObject locals "svg") (add (add (add (add (str "<rect x=\"") (lookup context scopeObject locals "x")) (str "\" y=\"0\" width=\"")) (lookup context scopeObject locals "w")) (str "\" height=\"64\" rx=\"2\" fill=\"#ffffff\" fill-opacity=\"0.15\"/>")))
-    mut value17 = lookup context scopeObject locals "svg"
-    value17 = assign context scopeObject locals "svg" (add value17 (add (add (add (add (add (add (add (add (add (add (str "<rect x=\"") (lookup context scopeObject locals "x")) (str "\" y=\"")) (sub (lookup context scopeObject locals "n") (lookup context scopeObject locals "h"))) (str "\" width=\"")) (lookup context scopeObject locals "w")) (str "\" height=\"")) (lookup context scopeObject locals "h")) (str "\" rx=\"2\" fill=\"")) (get_idx (lookup context scopeObject locals "c") (lookup context scopeObject locals "i"))) (str "\"/>")))
-    value17
+    assign context scopeObject locals "svg" (add (lookup context scopeObject locals "svg") (add (add (add (add (add (add (add (add (add (add (str "<rect x=\"") (lookup context scopeObject locals "x")) (str "\" y=\"")) (sub (lookup context scopeObject locals "n") (lookup context scopeObject locals "h"))) (str "\" width=\"")) (lookup context scopeObject locals "w")) (str "\" height=\"")) (lookup context scopeObject locals "h")) (str "\" rx=\"2\" fill=\"")) (get_idx (lookup context scopeObject locals "c") (lookup context scopeObject locals "i"))) (str "\"/>")))
     assign context scopeObject locals "i" (add (num (to_num (lookup context scopeObject locals "i"))) (num 1.0))
   call_method (lookup context scopeObject locals "mon") "write_tray_icon" [(add (lookup context scopeObject locals "svg") (str "</svg>"))]
   undefined
@@ -2090,9 +2088,7 @@ pub def bind_sensorGroups_337Callback context:i64 scopeObject:i64 parentEnv:Arc[
     obj_put locals "g" (get_idx (lookup context scopeObject locals "byKey") (get (lookup context scopeObject locals "info") "key"))
     if truthy (lt (call_method (get (lookup context scopeObject locals "g") "rawDev") "indexOf" [(get (lookup context scopeObject locals "x") "dev")]) (num 0.0))
       value277 = (lookup context scopeObject locals "g")
-      mut value276 = get value277 "rawDev"
-      value276 = set value277 "rawDev" (add value276 (add (str ", ") (get (lookup context scopeObject locals "x") "dev")))
-      value276
+      set value277 "rawDev" (add (get value277 "rawDev") (add (str ", ") (get (lookup context scopeObject locals "x") "dev")))
     value278 = new_obj
     obj_put value278 "label" (invoke context scopeObject locals "cleanLabel" [(get (lookup context scopeObject locals "x") "dev"), (get (lookup context scopeObject locals "x") "label"), (get (get (lookup context scopeObject locals "g") "items") "length")])
     obj_put value278 "rawLabel" (get (lookup context scopeObject locals "x") "label")

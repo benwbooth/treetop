@@ -57,9 +57,7 @@ pub def fmtRate context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     value9 = andThen (ge (lookup context scopeObject locals "bytes") (num 1024.0)) (fn () -> Value = (lt (lookup context scopeObject locals "i") (num 3.0)))
     if not (truthy value9)
       break
-    mut value10 = lookup context scopeObject locals "bytes"
-    value10 = assign context scopeObject locals "bytes" (div value10 (num 1024.0))
-    value10
+    assign context scopeObject locals "bytes" (div (lookup context scopeObject locals "bytes") (num 1024.0))
     value11 = num (to_num (lookup context scopeObject locals "i"))
     value12 = add value11 (num 1.0)
     assign context scopeObject locals "i" value12
@@ -125,13 +123,9 @@ pub def sensorsText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
   if truthy value27
     obj_put locals "t" (str "<table cellspacing='1'>")
     if truthy (gt (lookup context scopeObject locals "cpuTempC") (num 0.0))
-      mut value28 = lookup context scopeObject locals "t"
-      value28 = assign context scopeObject locals "t" (add value28 (add (add (str "<tr><td><b>CPU</b></td><td align='right'>&nbsp;&nbsp;") (invoke context scopeObject locals "c" [(invoke context scopeObject locals "tempColor" [(lookup context scopeObject locals "cpuTempC")]), (add (add (str "<b>") (call_method (lookup context scopeObject locals "cpuTempC") "toFixed" [(num 0.0)])) (str "°C</b>"))])) (str "</td></tr>")))
-      value28
+      assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (add (add (str "<tr><td><b>CPU</b></td><td align='right'>&nbsp;&nbsp;") (invoke context scopeObject locals "c" [(invoke context scopeObject locals "tempColor" [(lookup context scopeObject locals "cpuTempC")]), (add (add (str "<b>") (call_method (lookup context scopeObject locals "cpuTempC") "toFixed" [(num 0.0)])) (str "°C</b>"))])) (str "</td></tr>")))
     if truthy (gt (lookup context scopeObject locals "gpuTempC") (num 0.0))
-      mut value29 = lookup context scopeObject locals "t"
-      value29 = assign context scopeObject locals "t" (add value29 (add (add (str "<tr><td><b>GPU</b></td><td align='right'>&nbsp;&nbsp;") (invoke context scopeObject locals "c" [(invoke context scopeObject locals "tempColor" [(lookup context scopeObject locals "gpuTempC")]), (add (add (str "<b>") (call_method (lookup context scopeObject locals "gpuTempC") "toFixed" [(num 0.0)])) (str "°C</b>"))])) (str "</td></tr>")))
-      value29
+      assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (add (add (str "<tr><td><b>GPU</b></td><td align='right'>&nbsp;&nbsp;") (invoke context scopeObject locals "c" [(invoke context scopeObject locals "tempColor" [(lookup context scopeObject locals "gpuTempC")]), (add (add (str "<b>") (call_method (lookup context scopeObject locals "gpuTempC") "toFixed" [(num 0.0)])) (str "°C</b>"))])) (str "</td></tr>")))
     return (add (add (lookup context scopeObject locals "t") (str "</table><br>")) (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "Open treetop for every sensor and fan.")]))
   obj_put locals "t" (str "<table cellspacing='1'>")
   obj_put locals "last" (str "")
@@ -183,14 +177,10 @@ pub def topText context:i64 scopeObject:i64 arguments:Array[Value] -> Value
     value43 = if truthy (gt (get (lookup context scopeObject locals "x") "n") (num 1.0)) then (add (str "×") (get (lookup context scopeObject locals "x") "n")) else (str "")
     value40 = assign context scopeObject locals "t" (add value40 (add (add (add (add (add (add (add (add (str "<tr><td align='right'>") (invoke context scopeObject locals "c" [(get_idx (lookup context scopeObject locals "kindColor") (lookup context scopeObject locals "kind")), (add (add (str "<b>") (invoke context scopeObject locals "fmtTop" [(lookup context scopeObject locals "kind"), (get (lookup context scopeObject locals "x") "v")])) (str "</b>"))])) (str "</td>")) value41) (str "<td>&nbsp;&nbsp;")) (invoke context scopeObject locals "esc" [(get (lookup context scopeObject locals "x") "name")])) (str "</td><td>&nbsp;")) (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), value43])) (str "</td></tr>")))
     value40
-  mut value44 = lookup context scopeObject locals "t"
-  value44 = assign context scopeObject locals "t" (add value44 (str "</table>"))
-  value44
+  assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (str "</table>"))
   value45 = orElse (seq (lookup context scopeObject locals "kind") (str "net")) (fn () -> Value = (seq (lookup context scopeObject locals "kind") (str "disk")))
   if truthy value45
-    mut value46 = lookup context scopeObject locals "t"
-    value46 = assign context scopeObject locals "t" (add value46 (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "<br>Other users' processes need root access in treetop.")]))
-    value46
+    assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "<br>Other users' processes need root access in treetop.")]))
   value47 = if truthy (lookup context scopeObject locals "extra") then (add (str "<br>") (lookup context scopeObject locals "extra")) else (str "")
   return (add (lookup context scopeObject locals "t") value47)
   undefined
@@ -205,22 +195,16 @@ pub def gpuUnattributedText context:i64 scopeObject:i64 arguments:Array[Value] -
   value49 = orElse (get (lookup context scopeObject locals "topData") "gpuCompute") (fn () -> Value = (arr []))
   obj_put locals "holders" value49
   if truthy (get (lookup context scopeObject locals "holders") "length")
-    mut value50 = lookup context scopeObject locals "t"
-    value50 = assign context scopeObject locals "t" (add value50 (add (add (str "<br>") (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "Holding ROCm compute queues (not measured per program):")])) (str "<table cellspacing='1'>")))
-    value50
+    assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (add (add (str "<br>") (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "Holding ROCm compute queues (not measured per program):")])) (str "<table cellspacing='1'>")))
     for value51 in for_of_values (lookup context scopeObject locals "holders")
       obj_put locals "x" value51
       mut value52 = lookup context scopeObject locals "t"
       value53 = if truthy (gt (get (lookup context scopeObject locals "x") "n") (num 1.0)) then (add (str "×") (get (lookup context scopeObject locals "x") "n")) else (str "")
       value52 = assign context scopeObject locals "t" (add value52 (add (add (add (add (add (add (str "<tr><td align='right'>") (invoke context scopeObject locals "c" [(get (lookup context scopeObject locals "palette") "vram"), (add (add (str "<b>") (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "x") "v")])) (str "</b>"))])) (str "</td><td>&nbsp;&nbsp;")) (invoke context scopeObject locals "esc" [(get (lookup context scopeObject locals "x") "name")])) (str "</td><td>&nbsp;")) (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), value53])) (str "</td></tr>")))
       value52
-    mut value54 = lookup context scopeObject locals "t"
-    value54 = assign context scopeObject locals "t" (add value54 (str "</table>"))
-    value54
+    assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (str "</table>"))
   else
-    mut value55 = lookup context scopeObject locals "t"
-    value55 = assign context scopeObject locals "t" (add value55 (add (str "<br>") (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "Other users' work (turn on root in treetop) or a stuck GPU job.")])))
-    value55
+    assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (add (str "<br>") (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "Other users' work (turn on root in treetop) or a stuck GPU job.")])))
   return (lookup context scopeObject locals "t")
   undefined
 
@@ -525,9 +509,7 @@ pub def root_summaryTextCallback context:i64 scopeObject:i64 parentEnv:Arc[Objec
     (str "")
   value94 = assign context scopeObject locals "t" (add value94 (invoke context scopeObject locals "row" [(str "CPU"), (get (lookup context scopeObject locals "palette") "cpu"), (invoke context scopeObject locals "pct" [(get (lookup context scopeObject locals "cpu") "value")]), value95]))
   value94
-  mut value96 = lookup context scopeObject locals "t"
-  value96 = assign context scopeObject locals "t" (add value96 (invoke context scopeObject locals "row" [(str "Memory"), (get (lookup context scopeObject locals "palette") "mem"), (invoke context scopeObject locals "pct" [(get (lookup context scopeObject locals "mem") "value")]), (add (add (get (lookup context scopeObject locals "memUsed") "formattedValue") (str " of ")) (get (lookup context scopeObject locals "memTotal") "formattedValue"))]))
-  value96
+  assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (invoke context scopeObject locals "row" [(str "Memory"), (get (lookup context scopeObject locals "palette") "mem"), (invoke context scopeObject locals "pct" [(get (lookup context scopeObject locals "mem") "value")]), (add (add (get (lookup context scopeObject locals "memUsed") "formattedValue") (str " of ")) (get (lookup context scopeObject locals "memTotal") "formattedValue"))]))
   for value97 in for_of_values (get (lookup context scopeObject locals "root") "gpuIndexes")
     obj_put locals "i" value97
     obj_put locals "g" (call_method (lookup context scopeObject locals "gpuSensors") "objectAt" [(lookup context scopeObject locals "i")])
@@ -550,12 +532,8 @@ pub def root_summaryTextCallback context:i64 scopeObject:i64 parentEnv:Arc[Objec
     value103 = orDefault (invoke context scopeObject locals "Number" [(get (get (lookup context scopeObject locals "g") "vramTotal") "value")]) (num 0.0)
     value101 = assign context scopeObject locals "t" (add value101 (invoke context scopeObject locals "row" [(str "VRAM"), (get (lookup context scopeObject locals "palette") "vram"), (add (call_method (mul (div value102 (call_method (lookup context scopeObject locals "Math") "max" [(num 1.0), value103])) (num 100.0)) "toFixed" [(num 0.0)]) (str "%")), (get (get (lookup context scopeObject locals "g") "vram") "formattedValue")]))
     value101
-  mut value104 = lookup context scopeObject locals "t"
-  value104 = assign context scopeObject locals "t" (add value104 (invoke context scopeObject locals "row" [(str "Disk"), (get (lookup context scopeObject locals "palette") "disk"), (invoke context scopeObject locals "pct" [(get (lookup context scopeObject locals "diskUse") "value")]), (add (add (add (add (str "read ") (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "diskR") "value")])) (str "/s · write ")) (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "diskW") "value")])) (str "/s"))]))
-  value104
-  mut value105 = lookup context scopeObject locals "t"
-  value105 = assign context scopeObject locals "t" (add value105 (invoke context scopeObject locals "row" [(str "Network"), (get (lookup context scopeObject locals "palette") "net"), (add (str "↓") (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "netDown") "value")])), (add (add (str "↑") (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "netUp") "value")])) (str "/s"))]))
-  value105
+  assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (invoke context scopeObject locals "row" [(str "Disk"), (get (lookup context scopeObject locals "palette") "disk"), (invoke context scopeObject locals "pct" [(get (lookup context scopeObject locals "diskUse") "value")]), (add (add (add (add (str "read ") (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "diskR") "value")])) (str "/s · write ")) (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "diskW") "value")])) (str "/s"))]))
+  assign context scopeObject locals "t" (add (lookup context scopeObject locals "t") (invoke context scopeObject locals "row" [(str "Network"), (get (lookup context scopeObject locals "palette") "net"), (add (str "↓") (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "netDown") "value")])), (add (add (str "↑") (invoke context scopeObject locals "fmtRate" [(get (lookup context scopeObject locals "netUp") "value")])) (str "/s"))]))
   return (add (add (lookup context scopeObject locals "t") (str "</table><br>")) (invoke context scopeObject locals "c" [(get (get (lookup context scopeObject locals "Kirigami") "Theme") "disabledTextColor"), (str "Click to open treetop · hover an item for its top users")]))
   undefined
 

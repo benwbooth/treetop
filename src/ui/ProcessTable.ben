@@ -2046,9 +2046,7 @@ pub def bind_fixedChars_319Callback context:i64 scopeObject:i64 parentEnv:Arc[Ob
   for value261 in for_of_values (lookup context scopeObject locals "visibleColumns")
     obj_put locals "c" value261
     if truthy (gt (get (lookup context scopeObject locals "c") "chars") (num 0.0))
-      mut value262 = lookup context scopeObject locals "n"
-      value262 = assign context scopeObject locals "n" (add value262 (add (get (lookup context scopeObject locals "c") "chars") (num 1.0)))
-      value262
+      assign context scopeObject locals "n" (add (lookup context scopeObject locals "n") (add (get (lookup context scopeObject locals "c") "chars") (num 1.0)))
   return (lookup context scopeObject locals "n")
   undefined
 
@@ -2090,9 +2088,7 @@ pub def bind_columnStart_326Callback context:i64 scopeObject:i64 parentEnv:Arc[O
     obj_put value267 "at" (lookup context scopeObject locals "n")
     obj_put value267 "chars" (get (lookup context scopeObject locals "c") "chars")
     set_idx (lookup context scopeObject locals "m") (get (lookup context scopeObject locals "c") "key") (object value267)
-    mut value268 = lookup context scopeObject locals "n"
-    value268 = assign context scopeObject locals "n" (add value268 (add (get (lookup context scopeObject locals "c") "chars") (num 1.0)))
-    value268
+    assign context scopeObject locals "n" (add (lookup context scopeObject locals "n") (add (get (lookup context scopeObject locals "c") "chars") (num 1.0)))
   return (lookup context scopeObject locals "m")
   undefined
 
